@@ -10,6 +10,7 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
     public void RegisterServices(IServiceCollection serviceCollection, IServerApplicationHost applicationHost)
     {
         serviceCollection.AddSingleton<SubtitleGenerator>();
+        serviceCollection.AddSingleton<ItemRefresher>();
         serviceCollection.AddHostedService<AutoProcessor>();
     }
 }

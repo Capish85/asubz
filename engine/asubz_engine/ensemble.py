@@ -17,17 +17,22 @@ def _sim(a: str, b: str) -> float:
     if not a or not b: return 0.0
     return max(0.0, 1 - jiwer.wer(a, b))
 
-def transcribe_ensemble(wav: Path, separate_dialogue: bool = True, pad: float = 0.4, p_bonus: float = 0.15) -> T.Result:
+def transcribe_ensemble(wav: Path, separate_dialogue: bool = True, pad: float = 0.4, p_bonus: float = 0.15,
+                        check=None) -> T.Result:
+    """`check` is called between separation pieces and speech regions; it raises to cancel the job."""
+    check = check or (lambda: None)
     mix = T._read_wav(wav)
     voc = None
     if separate_dialogue:
-        voc = separate.vocals(mix); separate.unload()
+        try: voc = separate.vocals(mix, check=check)
+        finally: separate.unload()
     srcs = {"mix": mix, **({"voc": voc} if voc is not None else {})}
     reg = T._regions(list(srcs.values()))
     cuts = [(reg[i][1] + reg[i + 1][0]) / 2 for i in range(len(reg) - 1)]
     pk = P._load(); wh = T.load(T.MODELS["default"])
     chosen = []
     for i, (a, b) in enumerate(reg):
+        check()
         lo = -1.0 if i == 0 else cuts[i - 1]; hi = 1e9 if i == len(reg) - 1 else cuts[i]
         a0, b0 = max(0.0, a - pad), min(len(mix) / 16000, b + pad)
         cands: dict[str, list] = {}

@@ -3,10 +3,18 @@ using Microsoft.Extensions.Logging;
 
 namespace Asubz.Plugin.Local;
 
-/// <summary>Downloads the speech model on first use into the plugin's data folder (pinned revision, SHA-256 checked).</summary>
+/// <summary>Downloads the models on first use into the plugin's data folder (pinned revisions, SHA-256 checked).</summary>
 public sealed class ModelStore
 {
-    public sealed record ModelFile(string Name, long Size, string Sha256);
+    /// <param name="Name">Local file name.</param>
+    /// <param name="Remote">Path in the repository, when it differs from <paramref name="Name"/>.</param>
+    public sealed record ModelFile(string Name, long Size, string Sha256, string? Remote = null);
+
+    /// <param name="Key">Folder name under the models folder.</param>
+    public sealed record ModelSet(string Key, string What, string BaseUrl, ModelFile[] Files)
+    {
+        public long TotalBytes => Files.Sum(f => f.Size);
+    }
 
     public const string ParakeetRepo = "istupakov/parakeet-tdt-0.6b-v2-onnx";
     public const string ParakeetRevision = "41d4fb3bd557d47b9d48e0af8160f2fe7d3c05b9";
@@ -19,62 +27,161 @@ public sealed class ModelStore
         new("encoder-model.int8.onnx", 636386400, "cae99be49f7c3534ca5325aa268a824cea7892041683d52e2827d6797b1da93f"),
     };
 
+    public static readonly ModelSet Parakeet = new("parakeet-tdt-0.6b-v2-int8", "speech model",
+        $"https://huggingface.co/{ParakeetRepo}/resolve/{ParakeetRevision}/", ParakeetFiles);
+
+    // Helsinki-NLP Opus-MT (Apache-2.0), ONNX export by Xenova (int8 encoder + merged decoder)
+    public static readonly ModelSet OpusEnSv = new("opus-mt-en-sv-int8", "English→Swedish translation model",
+        "https://huggingface.co/Xenova/opus-mt-en-sv/resolve/33d522d806c041cdebecd549c558d22a2b9b4ea4/", new ModelFile[]
+        {
+            new("config.json", 1376, "5e2d3cf07dc92aa6c6dd82b9d552a4c1d7ef43f60c5054804ac2e4ee232e552d"),
+            new("vocab.json", 1404356, "460d831ec477916c208f144b0d2368385d78626b946dca077a3e86ae33f0f644"),
+            new("source.spm", 790085, "70d69a2c08a7a2c18e4529c8ff62886aad2f8fd0e94fedeafe4bafc47a5f0d69"),
+            new("encoder_model_int8.onnx", 48340249, "9cb3ab1d4cc47259e7950c1478b36edd17ffe869202fded42d284cadebe191a3", "onnx/encoder_model_int8.onnx"),
+            new("decoder_model_merged_int8.onnx", 55592446, "4c7a2d6d78ede57d86040898e41d00ae3b163cd3e18ceaa680f47a847c4c1084", "onnx/decoder_model_merged_int8.onnx"),
+        });
+
+    public static readonly ModelSet OpusEnEs = new("opus-mt-en-es-int8", "English→Spanish translation model",
+        "https://huggingface.co/Xenova/opus-mt-en-es/resolve/4b002a4c7edd54a7ced58877258b87f7efd3f892/", new ModelFile[]
+        {
+            new("config.json", 1468, "499eae1f97eeba63172fc884f92fd727ae803b7ceb79c0f653aa4b011152af2f"),
+            new("vocab.json", 1720044, "b074b4cca0036ade5a39ea97faabd534e1015482c480fc2cb02c6481983eb163"),
+            new("source.spm", 801636, "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791"),
+            new("encoder_model_int8.onnx", 52726553, "6527d0b9983fca39166e97475b6328c8d49c34749b0ac7ab4e5457711f140ee1", "onnx/encoder_model_int8.onnx"),
+            new("decoder_model_merged_int8.onnx", 60013018, "f5025bc7b2f391da048b13deb8ec5217e3dba3039181362d139562335fb4aaef", "onnx/decoder_model_merged_int8.onnx"),
+        });
+
+    /// <summary>The English→<paramref name="lang"/> translation model.</summary>
+    public static ModelSet Translation(string lang) => lang switch
+    {
+        "sv" => OpusEnSv,
+        "es" => OpusEnEs,
+        _ => throw new ArgumentException($"no built-in translation model for '{lang}'", nameof(lang)),
+    };
+
     private readonly string _root;
+    private readonly ModelSet _parakeet;
     private readonly HttpClient _http;
     private readonly ILogger _log;
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
-    public ModelStore(string root, HttpClient http, ILogger log) { _root = root; _http = http; _log = log; }
+    /// <summary>A download that receives nothing for this long is abandoned and resumed.</summary>
+    public TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(60);
 
-    public string ParakeetDir => Path.Combine(_root, "parakeet-tdt-0.6b-v2-int8");
+    public int MaxAttempts { get; init; } = 4;
 
-    public static long TotalBytes => ParakeetFiles.Sum(f => f.Size);
+    public ModelStore(string root, HttpClient http, ILogger log, ModelFile[]? files = null, string? baseUrl = null)
+    {
+        _root = root; _http = http; _log = log;
+        _parakeet = files is null && baseUrl is null ? Parakeet
+            : Parakeet with { BaseUrl = baseUrl ?? Parakeet.BaseUrl, Files = files ?? Parakeet.Files };
+    }
 
-    /// <summary>True when every file is present with the expected size (hashes are checked when downloading).</summary>
-    public bool IsReady() => ParakeetFiles.All(f => new FileInfo(Path.Combine(ParakeetDir, f.Name)) is { Exists: true } fi && fi.Length == f.Size);
+    public string DirOf(ModelSet set) => Path.Combine(_root, set.Key);
 
-    public async Task<string> EnsureParakeetAsync(IProgress<double>? progress, CancellationToken ct)
+    public string ParakeetDir => DirOf(_parakeet);
+
+    public static long TotalBytes => Parakeet.TotalBytes;
+
+    /// <summary>True when the speech model is complete (hashes are checked when downloading).</summary>
+    public bool IsReady() => IsReady(_parakeet);
+
+    /// <summary>True when every file of the set is present with the expected size.</summary>
+    public bool IsReady(ModelSet set) =>
+        set.Files.All(f => new FileInfo(Path.Combine(DirOf(set), f.Name)) is { Exists: true } fi && fi.Length == f.Size);
+
+    public Task<string> EnsureParakeetAsync(IProgress<double>? progress, CancellationToken ct) => EnsureAsync(_parakeet, progress, ct);
+
+    /// <summary>Downloads whatever is missing of <paramref name="set"/> and returns its folder.</summary>
+    public async Task<string> EnsureAsync(ModelSet set, IProgress<double>? progress, CancellationToken ct)
     {
         await Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            Directory.CreateDirectory(ParakeetDir);
-            long done = 0;
-            foreach (var f in ParakeetFiles)
+            var dir = DirOf(set);
+            Directory.CreateDirectory(dir);
+            long total = set.TotalBytes, done = 0;
+            foreach (var f in set.Files)
             {
-                var dest = Path.Combine(ParakeetDir, f.Name);
+                var dest = Path.Combine(dir, f.Name);
                 if (new FileInfo(dest) is { Exists: true } fi && fi.Length == f.Size) { done += f.Size; continue; }
-                var url = $"https://huggingface.co/{ParakeetRepo}/resolve/{ParakeetRevision}/{f.Name}";
-                _log.LogInformation("Asubz: downloading speech model file {Name} ({MB} MB)", f.Name, f.Size / 1048576);
-                var tmp = dest + ".part";
-                using (var r = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
+                _log.LogInformation("Asubz: downloading {What} file {Name} ({MB} MB)", set.What, f.Name, Math.Max(1, f.Size / 1048576));
+                for (var attempt = 1; ; attempt++)
                 {
-                    r.EnsureSuccessStatusCode();
-                    await using var src = await r.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                    await using var dst = File.Create(tmp);
-                    using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                    var buf = new byte[1 << 20];
-                    long got = 0;
-                    int n;
-                    while ((n = await src.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
+                    try
                     {
-                        await dst.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
-                        sha.AppendData(buf, 0, n);
-                        got += n;
-                        progress?.Report((done + got) / (double)TotalBytes);
+                        var start = done;
+                        await DownloadAsync(set.BaseUrl + (f.Remote ?? f.Name), f, dest + ".part", got => progress?.Report((start + got) / (double)total), ct).ConfigureAwait(false);
+                        break;
                     }
-                    var hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
-                    if (got != f.Size || hash != f.Sha256)
+                    catch (Exception e) when (attempt < MaxAttempts && !ct.IsCancellationRequested
+                        && e is HttpRequestException or IOException or TimeoutException)
                     {
-                        dst.Close(); File.Delete(tmp);
-                        throw new InvalidDataException($"download of {f.Name} is corrupt (size {got}, sha256 {hash})");
+                        _log.LogWarning("Asubz: download of {Name} interrupted ({Error}); resuming (attempt {N})", f.Name, e.Message, attempt + 1);
+                        await Task.Delay(TimeSpan.FromSeconds(Math.Min(30, 2 * attempt)), ct).ConfigureAwait(false);
                     }
                 }
-                File.Move(tmp, dest, overwrite: true);
+                File.Move(dest + ".part", dest, overwrite: true);
                 done += f.Size;
             }
-            return ParakeetDir;
+            progress?.Report(1);
+            return dir;
         }
         finally { Gate.Release(); }
+    }
+
+    /// <summary>Downloads into <paramref name="part"/>, resuming what is already there (HTTP Range), and verifies size and
+    /// SHA-256. A read that delivers nothing for <see cref="StallTimeout"/> throws <see cref="TimeoutException"/>.</summary>
+    private async Task DownloadAsync(string url, ModelFile f, string part, Action<long> onBytes, CancellationToken ct)
+    {
+        long have = File.Exists(part) ? new FileInfo(part).Length : 0;
+        if (have >= f.Size) { File.Delete(part); have = 0; }
+
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            if (have > 0) req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
+            stall.CancelAfter(StallTimeout);
+            using var r = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, stall.Token).ConfigureAwait(false);
+            r.EnsureSuccessStatusCode();
+            if (have > 0 && r.StatusCode != System.Net.HttpStatusCode.PartialContent) have = 0;   // server ignored the range
+
+            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buf = new byte[1 << 20];
+            await using (var dst = new FileStream(part, have > 0 ? FileMode.Open : FileMode.Create, FileAccess.ReadWrite))
+            {
+                // hash what we already have, then append
+                int n;
+                if (have > 0)
+                {
+                    dst.SetLength(have);
+                    while ((n = await dst.ReadAsync(buf, ct).ConfigureAwait(false)) > 0) sha.AppendData(buf, 0, n);
+                }
+                await using var src = await r.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
+                long got = have;
+                while (true)
+                {
+                    stall.CancelAfter(StallTimeout);
+                    n = await src.ReadAsync(buf, stall.Token).ConfigureAwait(false);
+                    if (n == 0) break;
+                    await dst.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
+                    sha.AppendData(buf, 0, n);
+                    got += n;
+                    onBytes(got);
+                }
+                if (got < f.Size) throw new IOException($"connection closed after {got} of {f.Size} bytes");
+                var hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+                if (got != f.Size || hash != f.Sha256)
+                {
+                    dst.Close(); File.Delete(part);
+                    throw new InvalidDataException($"download of {f.Name} is corrupt (size {got}, sha256 {hash})");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException($"no data from the model server for {StallTimeout.TotalSeconds:F0} s");
+        }
     }
 }

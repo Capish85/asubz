@@ -18,12 +18,12 @@ public class MissingLanguageTests
     }
 
     [Fact]
-    public void Built_in_engine_only_asks_for_english_until_it_can_translate()
+    public void Built_in_engine_asks_for_all_three_languages()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
         var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "");
-        Assert.Equal(new[] { "en" }, SubtitleGenerator.Missing(Array.Empty<MediaStream>(), media, new PluginConfiguration()));
-        Assert.Empty(SubtitleGenerator.Missing(new[] { Sub("eng") }, media, new PluginConfiguration()));
+        Assert.Equal(new[] { "en", "sv", "es" }, SubtitleGenerator.Missing(Array.Empty<MediaStream>(), media, new PluginConfiguration()));
+        Assert.Equal(new[] { "sv", "es" }, SubtitleGenerator.Missing(new[] { Sub("eng") }, media, new PluginConfiguration()));
     }
 
     [Fact]

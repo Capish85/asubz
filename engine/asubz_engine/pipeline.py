@@ -19,7 +19,7 @@ def to_wav16k(src: Path, dst: Path, ffmpeg: str = "ffmpeg") -> Path:
         if streams: chans = pick_stream(streams).channels
     except Exception:
         pass
-    af = "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR,aresample=16000" if chans > 2 else "aresample=16000"
+    af = "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR,aresample=16000:async=1:first_pts=0" if chans > 2 else "aresample=16000:async=1:first_pts=0"
     subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(src), "-vn", "-sn", "-af", af, "-ac", "1", "-ar", "16000",
                     "-c:a", "pcm_s16le", str(dst)], check=True)
     return dst
@@ -34,18 +34,23 @@ def process(audio: Path, targets=("sv", "es"), on_stage: Callable[[str, float], 
         stage("prepare", 0.02); wav = to_wav16k(audio, Path(d) / "a.wav"); check()
         stage("language", 0.05); lang, _ = T.detect_language(wav); check()
         stage("transcribe", 0.10)
-        if lang == "en":
-            from .ensemble import transcribe_ensemble
-            en = transcribe_ensemble(wav)
-        else:
-            en = T.transcribe_robust(wav, lang, task="translate")
-        check()
-    T._cache.clear()
+        try:
+            if lang == "en":
+                from .ensemble import transcribe_ensemble
+                en = transcribe_ensemble(wav, check=check)
+            else:
+                en = T.transcribe_robust(wav, lang, task="translate", check=check)
+            check()
+        finally:
+            T._cache.clear()   # free GPU memory also when the job fails or is cancelled
     srt = {"en": to_srt(en.cues)}; counts = {"en": len(en.cues)}
-    for i, t in enumerate(targets):
-        stage(f"translate:{t}", 0.7 + 0.28 * i / max(1, len(targets)))
-        tc = translate_cues(en.cues, "en", t); srt[t] = to_srt(tc); counts[t] = len(tc); check()
-    unload(); stage("done", 1.0)
+    try:
+        for i, t in enumerate(targets):
+            stage(f"translate:{t}", 0.7 + 0.28 * i / max(1, len(targets)))
+            tc = translate_cues(en.cues, "en", t); srt[t] = to_srt(tc); counts[t] = sum(1 for c in tc if c.text.strip()); check()
+    finally:
+        unload()
+    stage("done", 1.0)
     return dict(language=lang, srt=srt, cues=counts)
 
 def run(media: Path, out_dir: Path | None = None, targets=("sv", "es")) -> dict[str, Path]:

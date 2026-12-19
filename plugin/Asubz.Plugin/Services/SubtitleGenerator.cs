@@ -8,6 +8,16 @@ using Microsoft.Extensions.Logging;
 
 namespace Asubz.Plugin.Services;
 
+/// <summary>The item can't be processed as it is (wrong language for the built-in engine, no speech): not an error,
+/// remembered so it isn't retried until the file changes.</summary>
+public sealed class SkipItemException(string reason) : Exception(reason);
+
+/// <summary>Reports immediately on the caller's thread (Progress&lt;T&gt; posts later and can arrive after "100 %").</summary>
+public sealed class SyncProgress(Action<double> report) : IProgress<double>
+{
+    public void Report(double value) => report(value);
+}
+
 /// <summary>Generates missing subtitles for one item. Shared by the scheduled task and the new-item auto processor;
 /// a gate makes sure only one item is extracted/transcribed at a time.</summary>
 public sealed class SubtitleGenerator
@@ -18,6 +28,7 @@ public sealed class SubtitleGenerator
     private readonly ILogger<SubtitleGenerator> _log;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private FailureStore? _failures;
+    private GeneratedStore? _generated;
     private ModelStore? _models;
 
     public SubtitleGenerator(IMediaSourceManager sources, IMediaEncoder encoder, IHttpClientFactory http, ILogger<SubtitleGenerator> log)
@@ -29,6 +40,11 @@ public sealed class SubtitleGenerator
 
     public FailureStore Failures => _failures ??= new FailureStore(DataFolder);
 
+    /// <summary>The subtitle files this plugin wrote (replaced videos, deleted subtitles, orphans).</summary>
+    public GeneratedStore Generated => _generated ??= new GeneratedStore(DataFolder);
+
+    private static string TempFolder => Plugin.Instance?.TempFolder ?? Path.GetTempPath();
+
     public ModelStore Models => _models ??= new ModelStore(Path.Combine(DataFolder, "models"), CreateDownloadClient(), _log);
 
     private HttpClient CreateDownloadClient()
@@ -38,38 +54,70 @@ public sealed class SubtitleGenerator
         return c;
     }
 
-    /// <summary>The built-in engine only produces English so far; Swedish/Spanish need the remote engine for now.</summary>
-    public static bool BuiltInCanTranslate => false;
+    /// <summary>Sentences translated per batch by the built-in translator (about 4× faster than one at a time).</summary>
+    public const int TranslateBatch = 8;
 
     public static List<string> WantedLanguages(PluginConfiguration cfg)
     {
         var w = new List<string>();
-        var translate = cfg.UseRemoteEngine || BuiltInCanTranslate;
         if (cfg.GenerateEnglish) w.Add("en");
-        if (cfg.GenerateSwedish && translate) w.Add("sv");
-        if (cfg.GenerateSpanish && translate) w.Add("es");
+        if (cfg.GenerateSwedish) w.Add("sv");
+        if (cfg.GenerateSpanish) w.Add("es");
         return w;
     }
 
     public static int Threads(PluginConfiguration cfg) =>
         cfg.CpuThreads > 0 ? cfg.CpuThreads : Math.Max(1, Environment.ProcessorCount / 2);
 
+    /// <summary>.strm (a link to a stream, not a file ffmpeg can read here) and disc images are never processed.</summary>
+    private static readonly string[] NotVideoFiles = { ".strm", ".iso", ".img" };
+
     public static bool IsCandidate(BaseItem item) =>
         item is MediaBrowser.Controller.Entities.Movies.Movie or MediaBrowser.Controller.Entities.TV.Episode
-        && !item.IsVirtualItem && !string.IsNullOrEmpty(item.Path) && File.Exists(item.Path);
+        && !item.IsVirtualItem && !item.IsShortcut && !string.IsNullOrEmpty(item.Path)
+        && !NotVideoFiles.Contains(Path.GetExtension(item.Path), StringComparer.OrdinalIgnoreCase)
+        && File.Exists(item.Path);
 
-    /// <summary>Languages still missing. Forced-only tracks (foreign-dialogue parts) and untagged tracks don't count.</summary>
-    public static List<string> Missing(IEnumerable<MediaStream> streams, string mediaPath, PluginConfiguration cfg)
+    /// <summary>Jellyfin's per-item metadata folder, where subtitles go when the media folder is read-only.</summary>
+    public static string? MetadataFolder(BaseItem item)
     {
-        var have = streams.Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced)
+        try { return item.GetInternalMetadataPath() is { Length: > 0 } p ? p : null; }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>Every place a subtitle of ours for this language can be: both naming styles, media and metadata folder.</summary>
+    public static IEnumerable<string> OurPaths(string mediaPath, string lang, PluginConfiguration cfg, string? metadataFolder)
+    {
+        foreach (var folder in metadataFolder is null ? new string?[] { null } : new[] { null, metadataFolder })
+        {
+            yield return SubtitleNaming.PathFor(mediaPath, lang, cfg.TagGeneratedFiles, folder);
+            yield return SubtitleNaming.PathFor(mediaPath, lang, !cfg.TagGeneratedFiles, folder);
+        }
+    }
+
+    /// <summary>Languages still missing. Forced-only tracks (foreign-dialogue parts) and untagged tracks don't count.
+    /// With <paramref name="generated"/>: our own subtitles made for an older version of the video count as missing
+    /// (they get replaced), and a language whose subtitle the user deleted counts as present (not regenerated).</summary>
+    public static List<string> Missing(IEnumerable<MediaStream> streams, string mediaPath, PluginConfiguration cfg,
+        GeneratedStore? generated = null, string? metadataFolder = null)
+    {
+        var have = (streams ?? Enumerable.Empty<MediaStream>()).Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced
+                                      && !(s.IsExternal && s.Path is not null && generated?.IsOurs(s.Path) == true))   // ours: judged below
             .Select(s => SubtitleNaming.Normalize(s.Language)).OfType<string>().ToHashSet();
         var wanted = WantedLanguages(cfg);
-        // our own earlier output that Jellyfin has not indexed yet
-        foreach (var l in wanted.Where(l => File.Exists(SubtitleNaming.PathFor(mediaPath, l, cfg.TagGeneratedFiles)))) have.Add(l);
+        foreach (var l in wanted)
+            foreach (var p in OurPaths(mediaPath, l, cfg, metadataFolder))
+            {
+                var st = generated?.Check(p) ?? GeneratedStore.State.Unknown;
+                if (st is GeneratedStore.State.Current or GeneratedStore.State.Edited or GeneratedStore.State.Deleted
+                    || (st == GeneratedStore.State.Unknown && File.Exists(p)))
+                    have.Add(l);
+            }
         return wanted.Where(l => !have.Contains(l)).ToList();
     }
 
-    public List<string> Missing(BaseItem item, PluginConfiguration cfg) => Missing(_sources.GetMediaStreams(item.Id), item.Path, cfg);
+    public List<string> Missing(BaseItem item, PluginConfiguration cfg) =>
+        Missing(_sources.GetMediaStreams(item.Id), item.Path, cfg, Generated, MetadataFolder(item));
 
     /// <summary>Client for the remote engine, or null when the built-in engine is used.</summary>
     public EngineClient? CreateEngine(PluginConfiguration cfg) =>
@@ -90,14 +138,28 @@ public sealed class SubtitleGenerator
             if (missing.Count == 0) return false;
 
             // external audio files have their own index space; only streams inside the media file can be mapped
-            var audio = StreamPicker.Pick(streams.Where(s => s.Type == MediaStreamType.Audio && !s.IsExternal).Select(s =>
-                new AudioCandidate(s.Index, s.Language, s.Channels ?? 2, s.IsDefault, s.Title, false)));
+            var candidates = streams.Where(s => s.Type == MediaStreamType.Audio && !s.IsExternal).Select(s =>
+                new AudioCandidate(s.Index, s.Language, s.Channels ?? 2, s.IsDefault, s.Title, false)).ToList();
+            // the built-in engine only understands English: prefer an English track (e.g. the original under a default dub)
+            var audio = StreamPicker.Pick(candidates, engine is null ? "en" : null);
             if (audio is null) throw new InvalidOperationException("no audio stream");
+            if (engine is null && !StreamPicker.LanguageUnknown(audio) && !StreamPicker.IsLanguage(audio, "en"))
+            {
+                var reason = $"audio is in '{audio.Language}'; the built-in engine only transcribes English (the GPU engine handles other languages)";
+                Failures.RecordPermanent(item.Path, reason);
+                _log.LogInformation("Asubz: {Path}: skipped, {Reason}", item.Path, reason);
+                return false;
+            }
 
             string? tmp = null;
+            var written = new List<string>();
             try
             {
                 progress?.Report(0);
+                // our subtitles made for the previous version of a replaced video go first
+                foreach (var lang in missing)
+                    foreach (var p in OurPaths(item.Path, lang, cfg, MetadataFolder(item)))
+                        if (Generated.RemoveStale(p)) _log.LogInformation("Asubz: removed {Path}, made for an earlier version of the video", p);
                 var srts = engine is null
                     ? await BuiltInAsync(item, audio, cfg, missing, f => tmp = f, progress, ct).ConfigureAwait(false)
                     : await RemoteAsync(item, audio, engine, cfg, missing, f => tmp = f, progress, ct).ConfigureAwait(false);
@@ -105,14 +167,18 @@ public sealed class SubtitleGenerator
                 foreach (var lang in missing)
                 {
                     if (!srts.TryGetValue(lang, out var srt)) continue;
-                    var dest = SubtitleNaming.PathFor(item.Path, lang, cfg.TagGeneratedFiles);
-                    await File.WriteAllTextAsync(dest + ".tmp", srt, new System.Text.UTF8Encoding(false), ct).ConfigureAwait(false);
-                    File.Move(dest + ".tmp", dest, overwrite: false);   // never replace an existing file
-                    _log.LogInformation("Asubz: wrote {Dest}", dest);
+                    var dest = await WriteSubtitleAsync(item, lang, srt, cfg, ct).ConfigureAwait(false);
+                    if (dest is not null) written.Add(dest);
                 }
                 Failures.RecordSuccess(item.Path);
                 progress?.Report(100);
-                return true;
+                return written.Count > 0;
+            }
+            catch (SkipItemException e)
+            {
+                Failures.RecordPermanent(item.Path, e.Message);
+                _log.LogInformation("Asubz: {Path}: skipped, {Reason}", item.Path, e.Message);
+                return false;
             }
             catch (OperationCanceledException) { throw; }
             catch (EngineUnavailableException) { throw; }   // engine outage / model download: not this file's fault
@@ -124,27 +190,88 @@ public sealed class SubtitleGenerator
             finally
             {
                 if (tmp is not null && File.Exists(tmp)) File.Delete(tmp);
-                foreach (var l in missing) { var t = SubtitleNaming.PathFor(item.Path, l, cfg.TagGeneratedFiles) + ".tmp"; if (File.Exists(t)) File.Delete(t); }
+                foreach (var l in missing)
+                    foreach (var t in OurPaths(item.Path, l, cfg, MetadataFolder(item)).Select(x => x + ".tmp"))
+                        try { if (File.Exists(t)) File.Delete(t); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
         }
         finally { _gate.Release(); }
     }
 
+    /// <summary>Writes next to the video, or into Jellyfin's metadata folder for the item when the media folder is
+    /// read-only (NAS mounts, read-only Docker volumes). Never replaces an existing file. Returns the path or null.</summary>
+    public async Task<string?> WriteSubtitleAsync(BaseItem item, string lang, string srt, PluginConfiguration cfg, CancellationToken ct)
+    {
+        var meta = MetadataFolder(item);
+        foreach (var folder in meta is null ? new string?[] { null } : new[] { null, meta })
+        {
+            var dest = SubtitleNaming.PathFor(item.Path, lang, cfg.TagGeneratedFiles, folder);
+            if (File.Exists(dest))
+            {
+                _log.LogInformation("Asubz: {Dest} already exists, left as it is", dest);
+                return null;
+            }
+            try
+            {
+                if (folder is not null) Directory.CreateDirectory(folder);
+                await File.WriteAllTextAsync(dest + ".tmp", srt, new System.Text.UTF8Encoding(false), ct).ConfigureAwait(false);
+                File.Move(dest + ".tmp", dest, overwrite: false);
+                Generated.Record(dest, item.Path, lang, srt);
+                _log.LogInformation("Asubz: wrote {Dest}", dest);
+                return dest;
+            }
+            catch (Exception e) when ((e is UnauthorizedAccessException || (e is IOException && !File.Exists(dest))) && folder is null && meta is not null)
+            {
+                _log.LogInformation("Asubz: cannot write next to {Path} ({Error}); using Jellyfin's metadata folder", item.Path, e.Message);
+                try { File.Delete(dest + ".tmp"); } catch (Exception) { /* nothing written */ }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Free memory (respects container limits). Null when the runtime can't tell.</summary>
+    public static long? FreeMemoryBytes()
+    {
+        var info = GC.GetGCMemoryInfo();
+        if (info.TotalAvailableMemoryBytes <= 0) return null;
+        return Math.Max(0, info.TotalAvailableMemoryBytes - info.MemoryLoadBytes);
+    }
+
+    /// <summary>Approximate peak memory of the built-in speech engine: model and ONNX Runtime buffers, plus the audio.</summary>
+    public static long SpeechMemoryNeeded(long samples) => 1300L * 1024 * 1024 + samples * 6;   // measured: ~1.2 GB peak for a 10-min clip
+
     private async Task<Dictionary<string, string>> BuiltInAsync(BaseItem item, AudioCandidate audio, PluginConfiguration cfg,
         List<string> missing, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
     {
-        string modelDir;
+        // check the platform before downloading 650 MB that could never be used
+        if (Local.NativeLoader.NativePath() is null)
+            throw new EngineUnavailableException($"the built-in speech engine has no ONNX Runtime for this platform ({Local.NativeLoader.Rid()}); use the separate GPU engine");
+
+        // English is always transcribed; Swedish/Spanish are translated from it
+        var targets = missing.Where(l => l != "en").ToList();
+        var sets = new List<ModelStore.ModelSet> { ModelStore.Parakeet };
+        sets.AddRange(targets.Select(ModelStore.Translation));
+        var dirs = new Dictionary<ModelStore.ModelSet, string>();
         try
         {
-            if (!Models.IsReady()) _log.LogInformation("Asubz: first run, downloading the speech model ({MB} MB)", ModelStore.TotalBytes / 1048576);
-            modelDir = await Models.EnsureParakeetAsync(new Progress<double>(p => progress?.Report(5 * p)), ct).ConfigureAwait(false);
+            long total = sets.Sum(x => x.TotalBytes), before = 0;
+            foreach (var set in sets)
+            {
+                if (!Models.IsReady(set)) _log.LogInformation("Asubz: downloading the {What} ({MB} MB), only needed once", set.What, set.TotalBytes / 1048576);
+                var start = before;
+                dirs[set] = set == ModelStore.Parakeet
+                    ? await Models.EnsureParakeetAsync(new SyncProgress(p => progress?.Report(5 * (start + p * set.TotalBytes) / total)), ct).ConfigureAwait(false)
+                    : await Models.EnsureAsync(set, new SyncProgress(p => progress?.Report(5 * (start + p * set.TotalBytes) / total)), ct).ConfigureAwait(false);
+                before += set.TotalBytes;
+            }
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or TimeoutException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            throw new EngineUnavailableException($"could not download the speech model: {e.Message}", e);
+            throw new EngineUnavailableException($"could not download a model: {e.Message}", e);
         }
+        var modelDir = dirs[ModelStore.Parakeet];
 
-        var wav = Path.Combine(Path.GetTempPath(), $"asubz-{Guid.NewGuid():N}.wav");
+        var wav = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.wav");
         setTmp(wav);
         _log.LogInformation("Asubz: {Path}: extracting audio stream {Idx} ({Ch} ch)", item.Path, audio.Index, audio.Channels);
         await new AudioExtractor(_encoder.EncoderPath, _log).ExtractAsync(item.Path, audio.Index, audio.Channels, wav, ct).ConfigureAwait(false);
@@ -152,8 +279,15 @@ public sealed class SubtitleGenerator
         File.Delete(wav);
         progress?.Report(10);
 
+        // a small server (2 GB Raspberry Pi, a tight container limit) could have Jellyfin itself killed for lack of memory
+        GC.Collect();
+        if (FreeMemoryBytes() is { } free && free < SpeechMemoryNeeded(pcm.Length))
+            throw new EngineUnavailableException($"not enough free memory for the built-in speech engine ({free / 1048576} MB free, " +
+                $"about {SpeechMemoryNeeded(pcm.Length) / 1048576} MB needed); free some memory or use the separate engine");
+
         var threads = Threads(cfg);
         var started = DateTime.UtcNow;
+        var asrShare = targets.Count == 0 ? 85.0 : 60.0;   // progress: 10..95, transcription then translation
         var cues = await Task.Run(() =>
         {
             LocalTranscriber tr;
@@ -162,19 +296,36 @@ public sealed class SubtitleGenerator
             {
                 throw new EngineUnavailableException($"the built-in speech engine cannot run on this platform ({Local.NativeLoader.Rid()}): {e.Message}", e);
             }
-            using (tr) return tr.Transcribe(pcm, new Progress<double>(p => progress?.Report(10 + 85 * p)), ct);
+            using (tr) return tr.Transcribe(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
         }, ct).ConfigureAwait(false);
         _log.LogInformation("Asubz: {Path}: {Cues} English cues in {Sec:F0} s ({Threads} threads)", item.Path, cues.Count, (DateTime.UtcNow - started).TotalSeconds, threads);
 
+        if (cues.Count == 0) throw new SkipItemException("no speech found");
         var srts = new Dictionary<string, string>();
         if (missing.Contains("en")) srts["en"] = Srt.Write(cues);
+
+        for (var t = 0; t < targets.Count; t++)
+        {
+            var lang = targets[t];
+            var from = 10 + asrShare + (85 - asrShare) * t / targets.Count;
+            var span = (85 - asrShare) / targets.Count;
+            started = DateTime.UtcNow;
+            var translated = await Task.Run(() =>
+            {
+                using var mt = new OpusMt(dirs[ModelStore.Translation(lang)], threads);
+                return CueTranslator.Translate(cues, texts =>
+                    OpusMtTranslator.TranslateAll(mt, texts, TranslateBatch, ct, new SyncProgress(p => progress?.Report(from + span * p))));
+            }, ct).ConfigureAwait(false);
+            _log.LogInformation("Asubz: {Path}: translated to {Lang} in {Sec:F0} s", item.Path, lang, (DateTime.UtcNow - started).TotalSeconds);
+            srts[lang] = Srt.Write(translated);
+        }
         return srts;
     }
 
     private async Task<Dictionary<string, string>> RemoteAsync(BaseItem item, AudioCandidate audio, EngineClient engine, PluginConfiguration cfg,
         List<string> missing, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
     {
-        var flac = Path.Combine(Path.GetTempPath(), $"asubz-{Guid.NewGuid():N}.flac");
+        var flac = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.flac");
         setTmp(flac);
         _log.LogInformation("Asubz: {Path}: extracting audio stream {Idx} ({Ch} ch)", item.Path, audio.Index, audio.Channels);
         await new AudioExtractor(_encoder.EncoderPath, _log).ExtractAsync(item.Path, audio.Index, audio.Channels, flac, ct).ConfigureAwait(false);

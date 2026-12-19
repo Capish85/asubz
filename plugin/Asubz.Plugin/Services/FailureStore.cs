@@ -33,10 +33,13 @@ public sealed class FailureStore
         try
         {
             if (File.Exists(_file))
-                return JsonSerializer.Deserialize<Dictionary<string, Entry>>(File.ReadAllText(_file)) ?? new();
+            {
+                var d = JsonSerializer.Deserialize<Dictionary<string, Entry>>(File.ReadAllText(_file));
+                if (d is not null) return new Dictionary<string, Entry>(d, PathCompare.Comparer);
+            }
         }
         catch (Exception) { /* corrupt file: start over rather than block the plugin */ }
-        return new(StringComparer.OrdinalIgnoreCase);
+        return new(PathCompare.Comparer);
     }
 
     private void Save()
@@ -46,11 +49,7 @@ public sealed class FailureStore
         File.Move(tmp, _file, overwrite: true);
     }
 
-    private static (long Size, long MTime) Stamp(string mediaPath)
-    {
-        var fi = new FileInfo(mediaPath);
-        return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc.Ticks) : (-1, -1);
-    }
+    private static (long Size, long MTime) Stamp(string mediaPath) => PathCompare.Stamp(mediaPath);
 
     /// <summary>True when the item failed MaxAttempts times and the file hasn't changed since.</summary>
     public bool ShouldSkip(string mediaPath)
@@ -78,6 +77,18 @@ public sealed class FailureStore
         }
     }
 
+    /// <summary>The item cannot be done as it is (e.g. not English for the built-in engine, no speech): skip it until the
+    /// file changes or someone clears it, without spending further attempts.</summary>
+    public void RecordPermanent(string mediaPath, string reason)
+    {
+        lock (_lock)
+        {
+            var (size, mtime) = Stamp(mediaPath);
+            _entries[mediaPath] = new Entry { Size = size, MTimeTicks = mtime, Attempts = MaxAttempts, LastError = reason, LastAttemptUtc = DateTime.UtcNow };
+            Save();
+        }
+    }
+
     public void RecordSuccess(string mediaPath)
     {
         lock (_lock) { if (_entries.Remove(mediaPath)) Save(); }
@@ -96,5 +107,5 @@ public sealed class FailureStore
         }
     }
 
-    public IReadOnlyDictionary<string, Entry> Snapshot() { lock (_lock) return new Dictionary<string, Entry>(_entries); }
+    public IReadOnlyDictionary<string, Entry> Snapshot() { lock (_lock) return new Dictionary<string, Entry>(_entries, PathCompare.Comparer); }
 }

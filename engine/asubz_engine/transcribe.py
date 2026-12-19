@@ -130,17 +130,19 @@ def _chunk_words(model, arr, a, b, language, task, pad=0.4):
     return _derepeat(ws), info
 
 def transcribe_robust(wav: Path, language: str | None = None, task: str = "transcribe",
-                      model_name: str | None = None, separate_dialogue: bool = True) -> Result:
+                      model_name: str | None = None, separate_dialogue: bool = True, check=None) -> Result:
     """Per speech region, transcribe the raw mix and (optionally) the Demucs dialogue stem as isolated chunks and
     keep the more confident transcript. Isolated chunks avoid Whisper's long-form skipping on noisy audio."""
     from . import separate
+    check = check or (lambda: None)
     mix = _read_wav(wav)
     name = model_name or MODELS.get(language or "", MODELS["default"])
     if task == "translate" and not model_name:
         name = MODELS["default"]
     voc = None
     if separate_dialogue:
-        voc = separate.vocals(mix); separate.unload()
+        try: voc = separate.vocals(mix, check=check)
+        finally: separate.unload()
     model = load(name)
     lang = language
     if lang is None:
@@ -150,6 +152,7 @@ def transcribe_robust(wav: Path, language: str | None = None, task: str = "trans
     reg = _regions(srcs)
     cuts = [(reg[i][1] + reg[i + 1][0]) / 2 for i in range(len(reg) - 1)]
     for i, (a, b) in enumerate(reg):
+        check()
         lo = -1.0 if i == 0 else cuts[i - 1]; hi = 1e9 if i == len(reg) - 1 else cuts[i]
         best, best_score = [], -1.0
         for arr in srcs:
@@ -163,14 +166,30 @@ def transcribe_robust(wav: Path, language: str | None = None, task: str = "trans
     return Result(lang, 1.0, build_cues([w[:3] for w in chosen]))
 
 
+def decide_language(samples: list[tuple[str, float, float]], min_speech: float = 5.0) -> tuple[str, float]:
+    """samples: (language, probability, seconds of speech) per 30 s sample. English is the pivot and the default:
+    only samples with real speech vote, and another language wins only with a majority of those samples, twice
+    English's score and decent confidence, so a song or one foreign scene can't send an English film down the
+    translate path."""
+    votes: dict[str, float] = {}; count: dict[str, int] = {}
+    for lang, prob, speech in samples:
+        if speech < min_speech: continue
+        votes[lang] = votes.get(lang, 0.0) + prob; count[lang] = count.get(lang, 0) + 1
+    if not votes: return "en", 0.0
+    top = max(votes, key=votes.get); voted = sum(count.values())
+    en = (votes.get("en", 0.0), count.get("en", 0))
+    if top != "en" and count[top] >= 2 and count[top] * 2 > voted and votes[top] >= 2 * en[0] \
+            and votes[top] / count[top] >= 0.6:
+        return top, votes[top] / count[top]
+    return "en", en[0] / max(1, en[1])
+
 def detect_language(wav: Path, model_name: str | None = None) -> tuple[str, float]:
-    """Vote over three 30 s samples spread across the file (the opening is often music or silence)."""
+    """Five 30 s samples spread across the file (the opening is often music or silence), see decide_language."""
     arr = _read_wav(wav); n = len(arr); model = load(model_name or MODELS["default"])
-    votes: dict[str, float] = {}
-    for frac in (0.15, 0.45, 0.75):
+    samples = []
+    for frac in (0.1, 0.3, 0.5, 0.7, 0.9):
         a = int(n * frac); x = arr[a:a + 16000 * 30]
         if len(x) < 16000 * 5: continue
         _, info = model.transcribe(x, language=None, vad_filter=True, vad_parameters=_VAD_MAIN, beam_size=1)
-        votes[info.language] = votes.get(info.language, 0.0) + info.language_probability
-    if not votes: return "en", 0.0
-    lang = max(votes, key=votes.get); return lang, votes[lang] / 3
+        samples.append((info.language, info.language_probability, getattr(info, "duration_after_vad", len(x) / 16000)))
+    return decide_language(samples)

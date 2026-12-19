@@ -64,4 +64,15 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda") ->
         hyp = sp.decode(r.hypotheses[0][1:])
         for i, part in zip(u, _split(hyp, [len(cues[i].text) for i in u])):
             out[i] = Cue(cues[i].start, cues[i].end, _wrap(part))
-    return out
+    return _merge_empty(out)
+
+def _merge_empty(cues: list[Cue]) -> list[Cue]:
+    """A translation can be shorter than the English (fewer words than cues). Empty cues are dropped and the previous
+    cue stays up through their time instead, so no subtitle block is ever written without text."""
+    res: list[Cue] = []
+    for c in cues:
+        if c.text.strip():
+            res.append(c)
+        elif res and c.start - res[-1].end < 1.0:
+            res[-1] = Cue(res[-1].start, c.end, res[-1].text)
+    return res

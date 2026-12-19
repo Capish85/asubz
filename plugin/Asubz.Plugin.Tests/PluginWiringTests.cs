@@ -1,3 +1,4 @@
+using Asubz.Plugin.Local;
 using Asubz.Plugin;
 using Asubz.Plugin.Configuration;
 using Asubz.Plugin.Services;
@@ -46,6 +47,8 @@ public class PluginWiringTests
         sc.AddLogging(b => b.AddProvider(Microsoft.Extensions.Logging.Abstractions.NullLoggerProvider.Instance));
         sc.AddHttpClient();
         sc.AddSingleton(lib.Object); sc.AddSingleton(src.Object); sc.AddSingleton(enc.Object);
+        sc.AddSingleton(new Mock<MediaBrowser.Controller.Providers.IProviderManager>().Object);   // provided by Jellyfin
+        sc.AddSingleton(new Mock<MediaBrowser.Model.IO.IFileSystem>().Object);
         new PluginServiceRegistrator().RegisterServices(sc, new Mock<IServerApplicationHost>().Object);
         return sc.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
@@ -107,11 +110,13 @@ public class PluginWiringTests
     /// <summary>Built-in engine end to end: real ffmpeg, real Parakeet on the CPU. The model files are copied from
     /// ASUBZ_PARAKEET_DIR into the plugin's model folder so nothing is downloaded.</summary>
     [Fact]
-    public async Task Full_item_run_with_the_built_in_engine_writes_english()
+    public async Task Full_item_run_with_the_built_in_engine_writes_all_three_languages()
     {
         var models = Environment.GetEnvironmentVariable("ASUBZ_PARAKEET_DIR");
         var sample = Environment.GetEnvironmentVariable("ASUBZ_TEST_MEDIA");
-        if (string.IsNullOrEmpty(models) || string.IsNullOrEmpty(sample)) return;
+        var sv = Environment.GetEnvironmentVariable("ASUBZ_OPUS_SV");   // Hugging Face snapshots of Xenova/opus-mt-en-sv / -es
+        var es = Environment.GetEnvironmentVariable("ASUBZ_OPUS_ES");
+        if (string.IsNullOrEmpty(models) || string.IsNullOrEmpty(sample) || string.IsNullOrEmpty(sv) || string.IsNullOrEmpty(es)) return;
 
         var dir = Directory.CreateTempSubdirectory("asubz-lib").FullName;
         var media = Path.Combine(dir, "Sample Film (2026).mkv");
@@ -129,17 +134,27 @@ public class PluginWiringTests
         using var sp = Services(new Mock<ILibraryManager>(), src, "ffmpeg");
         var gen = sp.GetRequiredService<SubtitleGenerator>();
         Assert.Null(gen.CreateEngine(cfg));
-        Assert.Equal(new[] { "en" }, SubtitleGenerator.WantedLanguages(cfg));
-        Directory.CreateDirectory(gen.Models.ParakeetDir);
-        foreach (var f in Asubz.Plugin.Local.ModelStore.ParakeetFiles)
-            File.Copy(Path.Combine(models, f.Name), Path.Combine(gen.Models.ParakeetDir, f.Name), overwrite: true);
-        Assert.True(gen.Models.IsReady());
+        Assert.Equal(new[] { "en", "sv", "es" }, SubtitleGenerator.WantedLanguages(cfg));
+        foreach (var (set, from) in new[] { (ModelStore.Parakeet, models), (ModelStore.OpusEnSv, sv), (ModelStore.OpusEnEs, es) })
+        {
+            Directory.CreateDirectory(gen.Models.DirOf(set));
+            foreach (var f in set.Files)
+                File.Copy(Path.Combine(from, f.Remote ?? f.Name), Path.Combine(gen.Models.DirOf(set), f.Name), overwrite: true);
+            Assert.True(gen.Models.IsReady(set));
+        }
 
         var reported = new List<double>();
         Assert.True(await gen.ProcessAsync(item, null, new SyncProgress(reported.Add), CancellationToken.None));
         var en = Path.Combine(dir, "Sample Film (2026).en.asubz.srt");
         Assert.Contains("weather", File.ReadAllText(en), StringComparison.OrdinalIgnoreCase);
-        Assert.False(File.Exists(Path.Combine(dir, "Sample Film (2026).sv.asubz.srt")));
+        var enCues = File.ReadAllText(en).Split("\n\n").Length;
+        foreach (var (lang, word) in new[] { ("sv", "vädret"), ("es", "tiempo") })
+        {
+            var text = File.ReadAllText(Path.Combine(dir, $"Sample Film (2026).{lang}.asubz.srt"));
+            Assert.Contains(word, text, StringComparison.OrdinalIgnoreCase);
+            Assert.InRange(text.Split("\n\n").Length, enCues / 2, enCues);   // same timing, a few cues may merge
+            File.Copy(Path.Combine(dir, $"Sample Film (2026).{lang}.asubz.srt"), Path.Combine(Path.GetTempPath(), $"asubz-e2e.{lang}.srt"), true);
+        }
         Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
         Assert.Equal(100, reported[^1]);
         Assert.False(await gen.ProcessAsync(item, null, null, CancellationToken.None));

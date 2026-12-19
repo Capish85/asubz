@@ -31,8 +31,30 @@ public class ManifestTests
         }
         Assert.NotNull(meta);
         var m = JsonSerializer.Deserialize<MediaBrowser.Common.Plugins.PluginManifest>(File.ReadAllText(meta!), JsonDefaults.Options);
-        Assert.Equal(new[] { "Asubz.Plugin.dll", "Microsoft.ML.OnnxRuntime.dll" }, m!.Assemblies);
-        Assert.Equal(Guid.Parse("6f1c2a4e-3b7d-4c55-9a0e-5d8b1e2f7a10"), m.Id);
+        Assert.Equal(Guid.Parse("6f1c2a4e-3b7d-4c55-9a0e-5d8b1e2f7a10"), m!.Id);
+        Assert.Equal(PrivateDependencies(), m.Assemblies.OrderBy(x => x, StringComparer.Ordinal));
+    }
+
+    /// <summary>Every assembly the plugin needs at run time that neither .NET nor Jellyfin provides: these must ship in
+    /// the zip (and so be listed), or the plugin fails inside Jellyfin while every test here passes.</summary>
+    private static List<string> PrivateDependencies()
+    {
+        var bin = AppContext.BaseDirectory;
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        var todo = new Stack<string>(new[] { "Asubz.Plugin" });
+        while (todo.Count > 0)
+        {
+            var name = todo.Pop();
+            var file = Path.Combine(bin, name + ".dll");
+            if (!File.Exists(file) || !found.Add(name + ".dll")) continue;   // in the shared framework, or seen
+            // Jellyfin's own assemblies and the ASP.NET Core shared framework it runs on
+            if (new[] { "Jellyfin", "MediaBrowser", "Emby", "Microsoft.Extensions.", "Microsoft.AspNetCore." }
+                .Any(p => name.StartsWith(p, StringComparison.Ordinal))) { found.Remove(name + ".dll"); continue; }
+            using var pe = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(file));
+            var md = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+            foreach (var h in md.AssemblyReferences) todo.Push(md.GetString(md.GetAssemblyReference(h).Name));
+        }
+        return found.ToList();
     }
 
     [Fact]

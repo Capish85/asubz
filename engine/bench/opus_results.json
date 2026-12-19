@@ -1,0 +1,22 @@
+{
+ "en->sv beam1": {
+  "chrf2": 63.9,
+  "bleu": 40.3,
+  "sec_per_sentence": 0.385
+ },
+ "en->sv beam4": {
+  "chrf2": 64.1,
+  "bleu": 40.5,
+  "sec_per_sentence": 0.689
+ },
+ "en->es beam1": {
+  "chrf2": 52.8,
+  "bleu": 25.9,
+  "sec_per_sentence": 0.482
+ },
+ "en->es beam4": {
+  "chrf2": 52.9,
+  "bleu": 26.3,
+  "sec_per_sentence": 0.878
+ }
+}

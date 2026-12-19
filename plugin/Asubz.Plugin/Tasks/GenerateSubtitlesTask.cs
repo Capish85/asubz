@@ -12,11 +12,12 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
 {
     private readonly ILibraryManager _library;
     private readonly SubtitleGenerator _generator;
+    private readonly ItemRefresher _refresher;
     private readonly ILogger<GenerateSubtitlesTask> _log;
 
-    public GenerateSubtitlesTask(ILibraryManager library, SubtitleGenerator generator, ILogger<GenerateSubtitlesTask> log)
+    public GenerateSubtitlesTask(ILibraryManager library, SubtitleGenerator generator, ItemRefresher refresher, ILogger<GenerateSubtitlesTask> log)
     {
-        _library = library; _generator = generator; _log = log;
+        _library = library; _generator = generator; _refresher = refresher; _log = log;
     }
 
     public string Name => "Generate subtitles (Asubz)";
@@ -35,12 +36,17 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
         if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
             throw new InvalidOperationException($"Asubz engine not reachable at {cfg.EngineUrl} (or turn off 'Use a separate engine' to use the built-in one)");
 
+        var orphans = _generator.Generated.CleanOrphans();
+        if (orphans > 0) _log.LogInformation("Asubz: removed {Count} generated subtitle(s) whose video is gone", orphans);
+
         var todo = _library.GetItemList(new InternalItemsQuery
             {
                 IncludeItemTypes = new[] { BaseItemKind.Movie, BaseItemKind.Episode },
                 IsVirtualItem = false,
                 Recursive = true,
             })
+            .SelectMany(i => ItemRefresher.WithVersions(i, _library))   // every version of a movie, not only the primary file
+            .DistinctBy(i => i.Id)
             .Where(SubtitleGenerator.IsCandidate)
             .Where(i => !_generator.Failures.ShouldSkip(i.Path))
             .Where(i => _generator.Missing(i, cfg).Count > 0)
@@ -49,20 +55,26 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
         _log.LogInformation("Asubz: {Count} item(s) need subtitles", todo.Count);
 
         int generated = 0, failed = 0;
+        EngineUnavailableException? outage = null;
         for (var n = 0; n < todo.Count; n++)
         {
             ct.ThrowIfCancellationRequested();
             var item = todo[n];
             var idx = n;   // Progress<T> callbacks run later; don't capture the loop variable
-            var itemProgress = new Progress<double>(p => progress.Report((idx + p / 100.0) * 100.0 / todo.Count));
+            var itemProgress = new SyncProgress(p => progress.Report((idx + p / 100.0) * 100.0 / todo.Count));
             try
             {
-                if (await _generator.ProcessAsync(item, engine, itemProgress, ct).ConfigureAwait(false)) generated++;
+                if (await _generator.ProcessAsync(item, engine, itemProgress, ct).ConfigureAwait(false))
+                {
+                    generated++;
+                    _refresher.Refresh(item);   // lets Jellyfin index the new subtitle files of this item
+                }
             }
             catch (OperationCanceledException) { throw; }
             catch (EngineUnavailableException e)
             {
                 _log.LogError(e, "Asubz: {Reason}; stopping this run (remaining items are retried next run)", e.Message);
+                outage = e;
                 break;
             }
             catch (Exception e)
@@ -71,8 +83,9 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
                 _log.LogError(e, "Asubz: failed for {Path}", item.Path);
             }
         }
-        if (generated > 0) _library.QueueLibraryScan();   // lets Jellyfin index the new external subtitle files
-        progress.Report(100);
         _log.LogInformation("Asubz: finished, generated for {Gen} item(s), {Failed} failed", generated, failed);
+        // make the dashboard show the run as failed, with the reason, instead of "Completed"
+        if (outage is not null) throw new InvalidOperationException($"Asubz stopped: {outage.Message}", outage);
+        progress.Report(100);
     }
 }

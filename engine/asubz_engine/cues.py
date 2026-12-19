@@ -33,7 +33,11 @@ def _wrap(text: str) -> str:
         a, b = " ".join(words[:i]), " ".join(words[i:])
         if len(a) <= MAX_CHARS_LINE and len(b) <= MAX_CHARS_LINE and abs(len(a) - len(b)) < best_diff:
             best, best_diff = f"{a}\n{b}", abs(len(a) - len(b))
-    return best or text
+    if best or len(words) < 2:
+        return best or text
+    # too long for two lines (a translation running longer than the English): the most even two lines, never one
+    cut = min(range(1, len(words)), key=lambda i: max(len(" ".join(words[:i])), len(" ".join(words[i:]))))
+    return " ".join(words[:cut]) + "\n" + " ".join(words[cut:])
 
 def build_cues(words: list[tuple[float, float, str]]) -> list[Cue]:
     """words: (start, end, token) in order. Split on sentence ends, pauses, length and duration limits."""
@@ -80,4 +84,6 @@ def _ts(t: float) -> str:
     return f"{h:02}:{m:02}:{s:02},{ms:03}"
 
 def to_srt(cues: list[Cue]) -> str:
-    return "\n".join(f"{i}\n{_ts(c.start)} --> {_ts(c.end)}\n{c.text}\n" for i, c in enumerate(cues, 1))
+    """Cues without text are skipped: an empty text line would end the SRT block early."""
+    keep = [c for c in cues if c.text.strip()]
+    return "\n".join(f"{i}\n{_ts(c.start)} --> {_ts(c.end)}\n{c.text}\n" for i, c in enumerate(keep, 1))

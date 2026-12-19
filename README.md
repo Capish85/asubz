@@ -3,17 +3,18 @@
 Jellyfin plugin that writes subtitles from the audio of movies and TV shows, entirely inside Jellyfin: install it from
 the plugin catalog and it works, no other software needed.
 
-- **Built in (default):** English subtitles, transcribed on the server's CPU with NVIDIA Parakeet-TDT 0.6B (ONNX).
-  About 40× faster than real time on 8 threads, so a 2-hour film takes roughly 3 minutes on a modern CPU.
-- **Optional GPU engine:** a separate Python service that adds a Parakeet + Whisper ensemble with dialogue separation
-  and Swedish/Spanish translation. Swedish and Spanish currently need it.
+- **Built in (default):** English subtitles transcribed on the server's CPU with NVIDIA Parakeet-TDT 0.6B, then
+  translated to Swedish and Spanish with Helsinki-NLP Opus-MT (all ONNX). Transcription runs about 45× faster than real
+  time on 8 threads (roughly 3 minutes for a 2-hour film); each translation adds about a minute or two.
+- **Optional GPU engine:** a separate Python service with a Parakeet + Whisper ensemble, dialogue separation and the
+  larger NLLB translation model. It also handles films whose dialogue isn't English.
 
 Design, decisions and benchmark numbers: [DESIGN.md](DESIGN.md).
 
 ## Requirements
 - Jellyfin **12.x** (built against the 12.0 API, `targetAbi` 12.0.0.0) on Linux x64/arm64, Windows x64 or macOS arm64
   (Jellyfin's official Docker images included).
-- About 1 GB of free disk for the speech model and 1.5 GB of RAM while a film is transcribed.
+- About 1 GB of free disk for the models and 1.5 GB of RAM while a film is transcribed.
 
 ## Install
 1. Dashboard → Plugins → **Repositories** (manage repositories) → add
@@ -23,16 +24,23 @@ Design, decisions and benchmark numbers: [DESIGN.md](DESIGN.md).
 3. Dashboard → Scheduled Tasks → **Generate subtitles (Asubz)** → run it once for the existing library
    (add a schedule if you want). New items are processed automatically unless you turn that off.
 
-The first run downloads the speech model (about 650 MB, from Hugging Face, checksum-verified) into the plugin's data
-folder. The plugin page shows whether it is downloaded and how many CPU threads are used (default: half the cores, so
+The first run downloads the models (from Hugging Face, checksum-verified) into the plugin's data folder: the speech
+model is about 650 MB and each translation model about 110 MB (only the languages you enable are fetched). The plugin page shows whether it is downloaded and how many CPU threads are used (default: half the cores, so
 transcoding keeps its share; changeable there).
 
 Manual install instead: download `asubz_<version>.zip` from the GitHub Releases page and unzip it into
 `<jellyfin data>/plugins/Asubz_<version>/`, then restart Jellyfin.
 
-Output: `Movie.en.asubz.srt` (and `.sv` / `.es` with the GPU engine) next to the video; Jellyfin shows it as
-"English - asubz". Existing subtitle files are never overwritten; languages that already have a (non-forced) subtitle
-are skipped. Items that fail 3 times are listed on the plugin page and skipped until the file changes.
+Output: `Movie.en.asubz.srt`, `Movie.sv.asubz.srt` and `Movie.es.asubz.srt` next to the video (or in Jellyfin's
+metadata folder for the item when the media folder is read-only); Jellyfin shows them as "English - asubz" and so on.
+- Existing subtitle files are never overwritten; languages that already have a (non-forced) subtitle are skipped.
+- When a video is replaced by a different release (e.g. a Radarr/Sonarr upgrade), its Asubz subtitles are replaced too.
+  Subtitles whose video was removed are cleaned up. Files you edited by hand are never touched.
+- A subtitle you delete is not generated again ("Allow regenerating deleted subtitles" on the plugin page undoes that).
+- Every version of a movie (e.g. 1080p and 4K files) gets its own subtitles.
+- New items are processed automatically, but when a whole library is added at once (more than 20 items within
+  30 minutes) the rest is left for the scheduled task, so the server isn't busy for days unannounced.
+- Items that fail 3 times are listed on the plugin page and skipped until the file changes.
 
 ## Optional: GPU engine (Swedish, Spanish, best accuracy)
 On a machine with an NVIDIA GPU (12 GB tested: RTX 3060), Python 3.13 and ffmpeg:
@@ -65,9 +73,11 @@ The *Release plugin* workflow tests and builds the plugin, publishes `asubz_0.5.
 the version (with its MD5 checksum) to `manifest.json` on `main`. Jellyfin servers pick it up on their next repository refresh.
 
 ## Known limits
-- The built-in engine writes English only; Swedish/Spanish translation inside the plugin is the next step.
-- The built-in engine expects English dialogue; films in other languages need the GPU engine.
-- Single video files only: DVD/Blu-ray folders, ISO images and multi-part films are skipped.
+- The built-in engine only transcribes English. It prefers an English audio track; items whose audio is tagged
+  with another language (or that have no speech) are skipped and listed on the plugin page. Other languages need the GPU engine.
+- Single video files only: DVD/Blu-ray folders, ISO images, `.strm` links and multi-part films are skipped.
+- The built-in engine needs about 1.3 GB of free memory; with less it doesn't start (the run stops with a message on the
+  dashboard) rather than risk Jellyfin being killed.
 - Speech in very loud scenes is still missed (built-in: 96% word recall at 10 dB SNR, 79% at -3 dB in our benchmark).
 - Not yet run inside a live Jellyfin server.
 

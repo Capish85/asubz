@@ -1,7 +1,7 @@
 """Build the Jellyfin plugin zip from a `dotnet build -o <out>` folder.
 
 Usage: python scripts/package_plugin.py --build-dir out --version 0.4.0.0 --zip asubz_0.4.0.0.zip [--meta-out pkg_meta.json]
-The zip holds the plugin dll, ONNX Runtime (managed + native for the platforms Jellyfin runs on), meta.json and notices.
+The zip holds the managed dlls listed in meta.json, ONNX Runtime native libraries for the platforms Jellyfin runs on), meta.json and notices.
 """
 import argparse, json, zipfile
 from datetime import datetime, timezone
@@ -14,7 +14,6 @@ NATIVE = {
     "win-x64": "onnxruntime.dll",
     "osx-arm64": "libonnxruntime.dylib",
 }
-MANAGED = ["Asubz.Plugin.dll", "Microsoft.ML.OnnxRuntime.dll"]
 
 def main():
     ap = argparse.ArgumentParser()
@@ -25,7 +24,8 @@ def main():
     meta = json.loads((ROOT / "plugin" / "Asubz.Plugin" / "meta.json").read_text(encoding="utf-8"))
     meta["version"] = a.version
     meta["timestamp"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    files = [(out / f, f) for f in MANAGED]
+    # meta.json's assemblies list is the managed part of the zip (Jellyfin loads exactly those)
+    files = [(out / f, f) for f in meta["assemblies"]]
     files += [(out / "runtimes" / rid / "native" / lib, f"runtimes/{rid}/native/{lib}") for rid, lib in NATIVE.items()]
     files.append((ROOT / "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md"))
     missing = [str(p) for p, _ in files if not p.exists()]

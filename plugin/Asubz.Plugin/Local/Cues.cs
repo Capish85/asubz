@@ -44,7 +44,11 @@ public static class CueBuilder
                 best = a + "\n" + b; bestDiff = Math.Abs(a.Length - b.Length);
             }
         }
-        return best ?? text;
+        if (best is not null || w.Length < 2) return best ?? text;
+        // too long for two lines (a translation running longer than the English): the most even two lines, never one
+        var cut = Enumerable.Range(1, w.Length - 1)
+            .MinBy(i => Math.Max(string.Join(' ', w[..i]).Length, string.Join(' ', w[i..]).Length));
+        return string.Join(' ', w[..cut]) + "\n" + string.Join(' ', w[cut..]);
     }
 
     private static string Join(IEnumerable<Word> ws) => string.Join(' ', ws.Select(x => x.Text.Trim())).Trim();

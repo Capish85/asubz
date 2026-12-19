@@ -12,6 +12,20 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         : base(applicationPaths, xmlSerializer)
     {
         Instance = this;
+        _paths = applicationPaths;
+    }
+
+    private readonly IApplicationPaths _paths;
+
+    /// <summary>Jellyfin's temp folder (often on a bigger disk than /tmp in Docker), else the system one.</summary>
+    public string TempFolder
+    {
+        get
+        {
+            var t = _paths.TempDirectory;
+            if (string.IsNullOrEmpty(t)) return Path.GetTempPath();
+            try { Directory.CreateDirectory(t); return t; } catch (Exception) { return Path.GetTempPath(); }
+        }
     }
 
     public static Plugin? Instance { get; private set; }

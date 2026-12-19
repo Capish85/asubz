@@ -20,8 +20,9 @@ public sealed class LocalTranscriber : IDisposable
     }
 
     /// <summary>Speech regions in seconds: VAD spans merged across gaps under <paramref name="gap"/> while a region stays
-    /// within <paramref name="maxLen"/>; longer single spans are cut into equal parts (the encoder's input is limited).</summary>
-    public static List<(double A, double B)> Regions(IEnumerable<(int Start, int End)> spans, double gap = 1.0, double maxLen = 25.0)
+    /// within <paramref name="maxLen"/>. Unbroken speech longer than 2×maxLen is cut where speech is least likely
+    /// (lowest VAD probability between maxLen and 2×maxLen in), or into equal parts when no probabilities are given.</summary>
+    public static List<(double A, double B)> Regions(IEnumerable<(int Start, int End)> spans, double gap = 1.0, double maxLen = 25.0, float[]? probs = null)
     {
         var outp = new List<(double A, double B)>();
         foreach (var (s, e) in spans.OrderBy(x => x.Start))
@@ -32,10 +33,26 @@ public sealed class LocalTranscriber : IDisposable
             else outp.Add((a, b));
         }
         var res = new List<(double A, double B)>();
-        foreach (var (a, b) in outp)
+        const double window = 512.0 / SampleRate;
+        foreach (var (a0, b) in outp)
         {
-            var n = (int)Math.Ceiling((b - a) / (maxLen * 2));   // only spans over 2×maxLen of unbroken speech are cut
-            for (var k = 0; k < Math.Max(1, n); k++) res.Add((a + (b - a) * k / Math.Max(1, n), a + (b - a) * (k + 1) / Math.Max(1, n)));
+            if (probs is null)
+            {
+                var n = Math.Max(1, (int)Math.Ceiling((b - a0) / (maxLen * 2)));
+                for (var k = 0; k < n; k++) res.Add((a0 + (b - a0) * k / n, a0 + (b - a0) * (k + 1) / n));
+                continue;
+            }
+            var a = a0;
+            while (b - a > 2 * maxLen)
+            {
+                int lo = (int)((a + maxLen) / window), hi = Math.Min(probs.Length - 1, (int)((a + 2 * maxLen) / window));
+                var best = lo;
+                for (var w = lo; w <= hi; w++) if (probs[w] < probs[best]) best = w;
+                var cut = Math.Clamp((best + 0.5) * window, a + maxLen, a + 2 * maxLen);
+                res.Add((a, cut));
+                a = cut;
+            }
+            res.Add((a, b));
         }
         return res;
     }
@@ -44,7 +61,7 @@ public sealed class LocalTranscriber : IDisposable
     {
         var probs = _vad.Probabilities(pcm, ct);
         var spans = SileroVad.SpeechTimestamps(probs, pcm.Length, threshold: 0.3f, minSpeechMs: 250, minSilenceMs: 250, speechPadMs: 150);
-        var reg = Regions(spans);
+        var reg = Regions(spans, probs: probs);
         var duration = pcm.Length / (double)SampleRate;
         var words = new List<Word>();
         for (var i = 0; i < reg.Count; i++)

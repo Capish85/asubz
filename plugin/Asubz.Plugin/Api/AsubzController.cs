@@ -27,15 +27,34 @@ public sealed class AsubzController : ControllerBase
     [HttpDelete("Failures")]
     public ActionResult<int> ClearFailures([FromQuery] string? path) => Ok(_generator.Failures.Clear(path));
 
+    /// <summary>Asubz doesn't regenerate a subtitle the user deleted. This lets those (all, or one video's) be made again.</summary>
+    [HttpDelete("Deleted")]
+    public ActionResult<int> ForgetDeleted([FromQuery] string? path) => Ok(_generator.Generated.ForgetDeleted(path));
+
     [HttpGet("Engine/Health")]
     public async Task<ActionResult<object>> EngineHealth(CancellationToken ct)
     {
         var cfg = Plugin.Instance?.Configuration;
         if (cfg is null) return Problem("plugin not initialised");
+        if (cfg.UseRemoteEngine && EngineClient.UrlProblem(cfg.EngineUrl) is { } bad)
+            return Ok(new { ok = false, builtIn = false, url = cfg.EngineUrl, problem = bad });
         var engine = _generator.CreateEngine(cfg);
         if (engine is null)
-            return Ok(new { ok = true, builtIn = true, modelReady = _generator.Models.IsReady(), modelMB = Local.ModelStore.TotalBytes / 1048576, threads = SubtitleGenerator.Threads(cfg) });
-        var ok = await engine.IsHealthyAsync(ct).ConfigureAwait(false);
-        return Ok(new { ok, builtIn = false, url = cfg.EngineUrl });
+        {
+            var platformOk = Local.NativeLoader.NativePath() is not null;
+            // the speech model plus a translation model for each wanted translation
+            var sets = SubtitleGenerator.WantedLanguages(cfg).Where(l => l != "en").Select(Local.ModelStore.Translation)
+                .Prepend(Local.ModelStore.Parakeet).ToList();
+            return Ok(new
+            {
+                ok = platformOk, builtIn = true, platform = Local.NativeLoader.Rid(), platformOk,
+                modelReady = sets.All(_generator.Models.IsReady),
+                modelMB = sets.Sum(x => x.TotalBytes) / 1048576,
+                missingMB = sets.Where(x => !_generator.Models.IsReady(x)).Sum(x => x.TotalBytes) / 1048576,
+                threads = SubtitleGenerator.Threads(cfg),
+            });
+        }
+        var (ok, problem) = await engine.CheckAsync(ct).ConfigureAwait(false);
+        return Ok(new { ok, builtIn = false, url = cfg.EngineUrl, problem });
     }
 }

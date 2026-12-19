@@ -25,19 +25,50 @@ public sealed class EngineClient
     private readonly HttpClient _http;
     private readonly ILogger _log;
 
+    /// <summary>Limit for everything except the upload (health, status, results): a hung engine must not stall a run
+    /// for the 30 minutes an upload of a long film may take.</summary>
+    public TimeSpan ShortTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>A usable engine address, or a message saying what is wrong with it.</summary>
+    public static string? UrlProblem(string? url) =>
+        Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)
+            ? null : $"the Engine URL '{url}' is not a valid http(s) address (example: http://192.168.1.20:8765)";
+
     public EngineClient(HttpClient http, string baseUrl, string apiKey, ILogger log)
     {
+        if (UrlProblem(baseUrl) is { } problem) throw new EngineUnavailableException(problem);
         _http = http;
-        _http.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+        _http.BaseAddress = new Uri(baseUrl.Trim().TrimEnd('/') + "/");
         _http.Timeout = TimeSpan.FromMinutes(30);   // uploads of long films
         if (!string.IsNullOrWhiteSpace(apiKey)) _http.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
         _log = log;
     }
 
-    public async Task<bool> IsHealthyAsync(CancellationToken ct)
+    public async Task<bool> IsHealthyAsync(CancellationToken ct) => (await CheckAsync(ct).ConfigureAwait(false)).Ok;
+
+    /// <summary>Reachable and, when the engine requires a key, the configured key accepted (engines that don't report
+    /// "key_ok" are taken as accepting it).</summary>
+    public async Task<(bool Ok, string? Problem)> CheckAsync(CancellationToken ct)
     {
-        try { using var r = await _http.GetAsync("v1/health", ct).ConfigureAwait(false); return r.IsSuccessStatusCode; }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return false; }
+        using var cts = Short(ct);
+        try
+        {
+            using var r = await _http.GetAsync("v1/health", cts.Token).ConfigureAwait(false);
+            if (!r.IsSuccessStatusCode) return (false, $"engine answered {(int)r.StatusCode}");
+            using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
+            if (doc.RootElement.TryGetProperty("key_ok", out var k) && k.ValueKind == JsonValueKind.False)
+                return (false, "the engine rejected the API key");
+            return (true, null);
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return (false, $"no answer within {ShortTimeout.TotalSeconds:F0} s"); }
+        catch (Exception e) when (e is HttpRequestException or JsonException) { return (false, e.Message); }
+    }
+
+    private CancellationTokenSource Short(CancellationToken ct)
+    {
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(ShortTimeout);
+        return cts;
     }
 
     private static async Task<T> Transport<T>(Func<Task<T>> call, CancellationToken ct)
@@ -45,6 +76,11 @@ public sealed class EngineClient
         try { return await call().ConfigureAwait(false); }
         catch (HttpRequestException e) when (e.StatusCode is null or >= System.Net.HttpStatusCode.InternalServerError)
         { throw new EngineUnavailableException($"engine unavailable: {e.Message}", e); }
+        // configuration problems are not the media file's fault either: stop the run instead of marking files failed
+        catch (HttpRequestException e) when (e.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        { throw new EngineUnavailableException("the engine rejected the API key (check it on the plugin page)", e); }
+        catch (HttpRequestException e) when (e.StatusCode is System.Net.HttpStatusCode.NotFound)
+        { throw new EngineUnavailableException("the engine no longer knows this job (was it restarted?)", e); }
         catch (TaskCanceledException e) when (!ct.IsCancellationRequested)
         { throw new EngineUnavailableException("engine request timed out", e); }
     }
@@ -67,15 +103,22 @@ public sealed class EngineClient
     }
 
     public Task<JobStatus> GetStatusAsync(string id, CancellationToken ct) => Transport(async () =>
-        await _http.GetFromJsonAsync<JobStatus>($"v1/jobs/{id}", ct).ConfigureAwait(false)
-            ?? throw new InvalidOperationException("empty status"), ct);
+    {
+        using var cts = Short(ct);
+        return await _http.GetFromJsonAsync<JobStatus>($"v1/jobs/{id}", cts.Token).ConfigureAwait(false)
+               ?? throw new InvalidOperationException("empty status");
+    }, ct);
 
-    public Task<string> GetSrtAsync(string id, string lang, CancellationToken ct) =>
-        Transport(() => _http.GetStringAsync($"v1/jobs/{id}/srt/{lang}", ct), ct);
+    public Task<string> GetSrtAsync(string id, string lang, CancellationToken ct) => Transport(async () =>
+    {
+        using var cts = Short(ct);
+        return await _http.GetStringAsync($"v1/jobs/{id}/srt/{lang}", cts.Token).ConfigureAwait(false);
+    }, ct);
 
     public async Task DeleteAsync(string id)
     {
-        try { using var r = await _http.DeleteAsync($"v1/jobs/{id}").ConfigureAwait(false); }
+        using var cts = Short(CancellationToken.None);
+        try { using var r = await _http.DeleteAsync($"v1/jobs/{id}", cts.Token).ConfigureAwait(false); }
         catch (Exception e) { _log.LogDebug(e, "Asubz: failed to delete engine job {Id}", id); }
     }
 
@@ -83,12 +126,21 @@ public sealed class EngineClient
     public async Task<JobStatus> WaitAsync(string id, TimeSpan timeout, Action<JobStatus>? onProgress, CancellationToken ct)
     {
         var until = DateTime.UtcNow + timeout;
+        var misses = 0;
         try
         {
             while (true)
             {
                 ct.ThrowIfCancellationRequested();
-                var s = await GetStatusAsync(id, ct).ConfigureAwait(false);
+                JobStatus s;
+                try { s = await GetStatusAsync(id, ct).ConfigureAwait(false); misses = 0; }
+                catch (EngineUnavailableException e) when (++misses < 3 && e.InnerException is not HttpRequestException { StatusCode: not null })
+                {
+                    // one slow or dropped status poll (busy engine, network blip) is no reason to abandon the job
+                    _log.LogDebug("Asubz: status poll for job {Id} failed ({Error}), retrying", id, e.Message);
+                    await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+                    continue;
+                }
                 onProgress?.Invoke(s);
                 if (s.Status == "done") return s;
                 if (s.Status is "failed" or "cancelled") throw new InvalidOperationException($"engine job {s.Status}: {s.Error}");

@@ -3,16 +3,22 @@ using Microsoft.Extensions.Logging;
 
 namespace Asubz.Plugin.Services;
 
-/// <summary>Uses Jellyfin's own ffmpeg to turn any container/codec into a small 16 kHz mono FLAC for the engine.</summary>
+/// <summary>Uses Jellyfin's own ffmpeg to turn any container/codec into 16 kHz mono audio for the engines.</summary>
 public sealed class AudioExtractor
 {
+    /// <summary>ffmpeg is killed when its output hasn't grown for this long (a stalled network share, a broken file).</summary>
+    public static TimeSpan StallTimeout { get; set; } = TimeSpan.FromMinutes(5);
+
     private readonly string _ffmpeg;
     private readonly ILogger _log;
 
     public AudioExtractor(string ffmpegPath, ILogger log) { _ffmpeg = ffmpegPath; _log = log; }
 
+    /// <summary>The resampler keeps the audio on the file's timeline: async=1 fills timestamp gaps with silence (broken
+    /// TV recordings) and first_pts=0 pads an audio track that starts later than the file (delayed audio). Without it
+    /// every subtitle after a gap or delay would show up early by that amount.</summary>
     public static string BuildFilter(int channels) =>
-        channels > 2 ? "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR,aresample=16000" : "aresample=16000";
+        (channels > 2 ? "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR," : "") + "aresample=16000:async=1:first_pts=0";
 
     /// <summary>Output codec follows the file extension: .wav → 16-bit PCM (built-in engine), anything else → FLAC (remote engine).</summary>
     public static IReadOnlyList<string> BuildArgs(string input, int streamIndex, int channels, string output) => new[]
@@ -28,8 +34,30 @@ public sealed class AudioExtractor
         foreach (var a in BuildArgs(input, streamIndex, channels, output)) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("could not start ffmpeg");
         var err = p.StandardError.ReadToEndAsync(ct);
-        try { await p.WaitForExitAsync(ct).ConfigureAwait(false); }
+        var stalled = false;
+        try
+        {
+            // watchdog: the output must keep growing
+            long lastSize = -1; var lastGrowth = DateTime.UtcNow;
+            var exit = p.WaitForExitAsync(ct);
+            while (!exit.IsCompleted)
+            {
+                await Task.WhenAny(exit, Task.Delay(TimeSpan.FromSeconds(Math.Min(5, StallTimeout.TotalSeconds / 2)), ct)).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                var size = File.Exists(output) ? new FileInfo(output).Length : 0;
+                if (size != lastSize) { lastSize = size; lastGrowth = DateTime.UtcNow; }
+                else if (DateTime.UtcNow - lastGrowth > StallTimeout && !exit.IsCompleted)
+                {
+                    stalled = true;
+                    try { p.Kill(true); } catch { /* already gone */ }
+                    break;
+                }
+            }
+            await p.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+        }
         catch (OperationCanceledException) { try { p.Kill(true); } catch { /* already gone */ } throw; }
+        if (stalled)
+            throw new TimeoutException($"ffmpeg made no progress for {StallTimeout.TotalMinutes:F0} min reading {input} (stalled share or broken file)");
         if (p.ExitCode != 0)
             throw new InvalidOperationException($"ffmpeg failed ({p.ExitCode}): {await err.ConfigureAwait(false)}");
         _log.LogDebug("Asubz: extracted audio stream {Index} of {File}", streamIndex, input);

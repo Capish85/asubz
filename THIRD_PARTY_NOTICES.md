@@ -4,6 +4,8 @@
 
 - **ONNX Runtime** (Microsoft.ML.OnnxRuntime, managed and native libraries). MIT License, Copyright (c) Microsoft Corporation.
   https://github.com/microsoft/onnxruntime
+- **Microsoft.ML.Tokenizers** (SentencePiece tokenizer) and **System.Numerics.Tensors**. MIT License,
+  Copyright (c) .NET Foundation and Contributors. https://github.com/dotnet/machinelearning, https://github.com/dotnet/runtime
 - **Silero VAD v6** (`silero_vad_v6.onnx`, the batched export bundled with faster-whisper). MIT License,
   Copyright (c) 2020-present Silero Team; export Copyright (c) 2023 SYSTRAN. https://github.com/snakers4/silero-vad,
   https://github.com/SYSTRAN/faster-whisper
@@ -14,5 +16,8 @@
 
 - **NVIDIA Parakeet-TDT 0.6B v2**, ONNX int8 export `istupakov/parakeet-tdt-0.6b-v2-onnx` (pinned revision).
   Licensed CC-BY-4.0 by NVIDIA. https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2
+- **Helsinki-NLP Opus-MT en-sv and en-es**, ONNX int8 exports `Xenova/opus-mt-en-sv` and `Xenova/opus-mt-en-es`
+  (pinned revisions). Apache License 2.0, Language Technology Research Group at the University of Helsinki.
+  https://huggingface.co/Helsinki-NLP/opus-mt-en-sv, https://huggingface.co/Helsinki-NLP/opus-mt-en-es
 
 Full license texts are available at the linked repositories.

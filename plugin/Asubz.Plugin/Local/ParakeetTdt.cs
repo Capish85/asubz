@@ -25,6 +25,9 @@ public sealed class ParakeetTdt : IDisposable
         {
             var o = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR };
             o.IntraOpNumThreads = Math.Max(1, t); o.InterOpNumThreads = 1;
+            // don't busy-wait between runs: the decoder loop runs single-threaded and transcoding needs the cores
+            o.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+            o.AddSessionConfigEntry("session.inter_op.allow_spinning", "0");
             return o;
         }
         using (var o = Opts(threads)) _pre = new InferenceSession(preprocessor, o);

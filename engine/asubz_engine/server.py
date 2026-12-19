@@ -12,6 +12,7 @@ import os, queue, shutil, tempfile, threading, time, uuid, traceback
 from pathlib import Path
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse
+from starlette.concurrency import run_in_threadpool
 from . import pipeline
 
 app = FastAPI(title="Asubz engine")
@@ -26,11 +27,17 @@ def _auth(x_api_key: str | None):
     if KEY and x_api_key != KEY:
         raise HTTPException(401, "bad api key")
 
+def _unlink(p):
+    try: Path(p).unlink(missing_ok=True)
+    except OSError: pass
+
 def _worker():
     while True:
-        jid = q.get(); j = jobs.get(jid)
+        jid = q.get()
+        with lock: j = jobs.get(jid)
         if not j or j["cancel"].is_set():
-            if j: j["status"] = "cancelled"
+            if j:
+                j["status"] = "cancelled"; _unlink(j["path"])   # cancelled while queued: its upload is never processed
             continue
         j["status"] = "running"
         def on_stage(s, p, j=j): j["stage"], j["progress"] = s, p
@@ -42,8 +49,7 @@ def _worker():
         except Exception as e:
             j.update(status="failed", error=f"{type(e).__name__}: {e}"); traceback.print_exc()
         finally:
-            try: Path(j["path"]).unlink(missing_ok=True)
-            except OSError: pass
+            _unlink(j["path"])
 threading.Thread(target=_worker, daemon=True).start()
 
 def _prune():
@@ -52,8 +58,10 @@ def _prune():
         jobs.pop(k, None)
 
 @app.get("/v1/health")
-def health():
-    return {"ok": True, "queued": q.qsize(), "running": sum(1 for j in jobs.values() if j["status"] == "running")}
+def health(x_api_key: str | None = Header(None)):
+    """Unauthenticated, so clients can tell "unreachable" from "wrong key": key_ok says whether their key would work."""
+    with lock: running = sum(1 for j in jobs.values() if j["status"] == "running")
+    return {"ok": True, "queued": q.qsize(), "running": running, "key_ok": not KEY or x_api_key == KEY}
 
 @app.post("/v1/jobs")
 async def create(file: UploadFile = File(...), targets: str = Form("sv,es"), x_api_key: str | None = Header(None)):
@@ -61,7 +69,7 @@ async def create(file: UploadFile = File(...), targets: str = Form("sv,es"), x_a
     tg = tuple(t for t in (x.strip() for x in targets.split(",")) if t)
     if any(t not in VALID for t in tg): raise HTTPException(400, f"targets must be from {sorted(VALID)}")
     jid = uuid.uuid4().hex; dst = WORK / f"{jid}{Path(file.filename or 'a').suffix[:8]}"
-    with dst.open("wb") as f: shutil.copyfileobj(file.file, f)
+    await run_in_threadpool(_save_upload, file, dst)   # don't block the event loop while copying a large upload
     with lock:
         _prune()
         jobs[jid] = dict(id=jid, status="queued", stage="queued", progress=0.0, path=dst, targets=tg, created=time.time(),
@@ -69,15 +77,18 @@ async def create(file: UploadFile = File(...), targets: str = Form("sv,es"), x_a
         q.put(jid)
     return {"id": jid}
 
+def _save_upload(file: UploadFile, dst: Path):
+    with dst.open("wb") as f: shutil.copyfileobj(file.file, f)
+
 def _job(jid):
-    j = jobs.get(jid)
+    with lock: j = jobs.get(jid)
     if not j: raise HTTPException(404, "no such job")
     return j
 
 @app.get("/v1/jobs/{jid}")
 def status(jid: str, x_api_key: str | None = Header(None)):
     _auth(x_api_key); j = _job(jid)
-    return {k: j[k] for k in ("id", "status", "stage", "progress", "language", "cues", "error")}
+    with lock: return {k: j[k] for k in ("id", "status", "stage", "progress", "language", "cues", "error")}
 
 @app.get("/v1/jobs/{jid}/srt/{lang}", response_class=PlainTextResponse)
 def srt(jid: str, lang: str, x_api_key: str | None = Header(None)):
@@ -88,6 +99,7 @@ def srt(jid: str, lang: str, x_api_key: str | None = Header(None)):
 
 @app.delete("/v1/jobs/{jid}")
 def delete(jid: str, x_api_key: str | None = Header(None)):
-    _auth(x_api_key); j = _job(jid); j["cancel"].set()
-    if j["status"] in ("done", "failed", "cancelled"): jobs.pop(jid, None)
+    _auth(x_api_key); j = _job(jid); j["cancel"].set()   # a running job stops at its next check (per speech region)
+    with lock:
+        if j["status"] in ("done", "failed", "cancelled"): jobs.pop(jid, None)
     return {"ok": True}
