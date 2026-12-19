@@ -43,11 +43,9 @@ jobs:
 
       - name: Package
         run: |
-          mkdir pkg
-          cp out/Asubz.Plugin.dll pkg/
-          jq --arg v "$VERSION" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.version=$v | .timestamp=$t' \
-            plugin/Asubz.Plugin/meta.json > pkg/meta.json
-          (cd pkg && zip -X "../asubz_${VERSION}.zip" Asubz.Plugin.dll meta.json)
+          # plugin dll + ONNX Runtime (managed, native for linux-x64/arm64, win-x64, osx-arm64) + meta.json + notices
+          python3 scripts/package_plugin.py --build-dir out --version "$VERSION" \
+            --zip "asubz_${VERSION}.zip" --meta-out "$RUNNER_TEMP/meta.json"
           md5sum "asubz_${VERSION}.zip"
 
       - name: GitHub release
@@ -65,7 +63,7 @@ jobs:
           git checkout -B main origin/main
           python3 scripts/update_manifest.py --zip "asubz_${VERSION}.zip" --version "$VERSION" \
             --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/asubz_${VERSION}.zip" \
-            --changelog "$CHANGELOG"
+            --changelog "$CHANGELOG" --meta "$RUNNER_TEMP/meta.json"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json

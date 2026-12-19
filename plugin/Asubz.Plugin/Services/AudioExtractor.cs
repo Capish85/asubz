@@ -14,10 +14,12 @@ public sealed class AudioExtractor
     public static string BuildFilter(int channels) =>
         channels > 2 ? "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR,aresample=16000" : "aresample=16000";
 
+    /// <summary>Output codec follows the file extension: .wav → 16-bit PCM (built-in engine), anything else → FLAC (remote engine).</summary>
     public static IReadOnlyList<string> BuildArgs(string input, int streamIndex, int channels, string output) => new[]
     {
         "-v", "error", "-y", "-i", input, "-map", $"0:{streamIndex}", "-vn", "-sn", "-dn",
-        "-af", BuildFilter(channels), "-ac", "1", "-ar", "16000", "-c:a", "flac", output,
+        "-af", BuildFilter(channels), "-ac", "1", "-ar", "16000",
+        "-c:a", output.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) ? "pcm_s16le" : "flac", output,
     };
 
     public async Task ExtractAsync(string input, int streamIndex, int channels, string output, CancellationToken ct)

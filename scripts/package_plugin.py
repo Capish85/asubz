@@ -1,0 +1,47 @@
+"""Build the Jellyfin plugin zip from a `dotnet build -o <out>` folder.
+
+Usage: python scripts/package_plugin.py --build-dir out --version 0.4.0.0 --zip asubz_0.4.0.0.zip [--meta-out pkg_meta.json]
+The zip holds the plugin dll, ONNX Runtime (managed + native for the platforms Jellyfin runs on), meta.json and notices.
+"""
+import argparse, json, zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+NATIVE = {
+    "linux-x64": "libonnxruntime.so",
+    "linux-arm64": "libonnxruntime.so",
+    "win-x64": "onnxruntime.dll",
+    "osx-arm64": "libonnxruntime.dylib",
+}
+MANAGED = ["Asubz.Plugin.dll", "Microsoft.ML.OnnxRuntime.dll"]
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--build-dir", required=True); ap.add_argument("--version", required=True)
+    ap.add_argument("--zip", required=True); ap.add_argument("--meta-out")
+    a = ap.parse_args()
+    out = Path(a.build_dir)
+    meta = json.loads((ROOT / "plugin" / "Asubz.Plugin" / "meta.json").read_text(encoding="utf-8"))
+    meta["version"] = a.version
+    meta["timestamp"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    files = [(out / f, f) for f in MANAGED]
+    files += [(out / "runtimes" / rid / "native" / lib, f"runtimes/{rid}/native/{lib}") for rid, lib in NATIVE.items()]
+    files.append((ROOT / "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md"))
+    missing = [str(p) for p, _ in files if not p.exists()]
+    if missing:
+        raise SystemExit("missing build outputs:\n  " + "\n  ".join(missing))
+    with zipfile.ZipFile(a.zip, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for p, name in files:
+            info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))   # stable bytes for the same inputs
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            z.writestr(info, p.read_bytes())
+        info = zipfile.ZipInfo("meta.json", date_time=(2020, 1, 1, 0, 0, 0)); info.compress_type = zipfile.ZIP_DEFLATED
+        z.writestr(info, json.dumps(meta, indent=2) + "\n")
+    if a.meta_out:
+        Path(a.meta_out).write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    print(f"{a.zip}: {Path(a.zip).stat().st_size / 1e6:.1f} MB, {len(files) + 1} files")
+
+if __name__ == "__main__":
+    main()

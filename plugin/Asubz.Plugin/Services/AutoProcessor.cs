@@ -64,7 +64,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                 var cfg = Plugin.Instance!.Configuration;
                 if (_generator.Missing(item, cfg).Count == 0) continue;
                 var engine = _generator.CreateEngine(cfg);
-                if (!await engine.IsHealthyAsync(ct).ConfigureAwait(false))
+                if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
                 {
                     _log.LogWarning("Asubz: engine unreachable, {Path} left for the scheduled task", item.Path);
                     continue;

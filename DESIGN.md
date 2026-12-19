@@ -7,24 +7,29 @@ TV shows, whatever the container/codec (mkv, mp4, avi, ts, iso-extracted, DTS/Tr
 
 ```
 Jellyfin server
- └─ Asubz plugin (C#, net9.0)
-     ├─ Scheduled task + library-added hook  → finds items missing en/sv/es subs
-     ├─ AudioExtractor      → ffmpeg (Jellyfin's own) → 16 kHz mono WAV/FLAC, picks the right audio stream
-     ├─ SidecarClient       → HTTP to the Asubz engine
-     ├─ SubtitleWriter      → <media>.<lang>.srt next to the file (Jellyfin picks it up on refresh)
-     └─ Config page         → engine URL, languages, overwrite policy, GPU/CPU hints
+ └─ Asubz plugin (C#, net10.0, Jellyfin 12.x)
+     ├─ Scheduled task + library-added hook  → finds items missing subtitles
+     ├─ AudioExtractor (Jellyfin's ffmpeg)   → 16 kHz mono, dialogue-weighted down-mix, picks the right audio stream
+     ├─ Built-in engine (default, CPU, ONNX Runtime)
+     │    Silero VAD v6 → speech regions → Parakeet-TDT 0.6B v2 int8 per region (isolated chunks)
+     │    → word timings → cue shaping (42 chars/line, 2 lines, 1–7 s, CPS 17)  — writes English
+     ├─ EngineClient (optional)              → HTTP to the GPU engine below, for sv/es and the full ensemble
+     └─ Config page                          → engine choice, CPU threads, languages, failures, engine check
 
-Asubz engine (Python sidecar, FastAPI) – runs on the GPU box, not inside Jellyfin
- ├─ VAD (Silero)                    → segment speech, kills hallucinations on silence/music
- ├─ ASR: faster-whisper large-v3    → source language (auto-detect, per-file)
- │      Swedish: KBLab/kb-whisper-large (much better than stock Whisper for sv)
- ├─ Word-level timestamps + cue shaping (max 42 chars/line, 2 lines, 1–7 s, CPS ≤ 17)
- └─ Translation of cues (not of raw audio) to the other two languages
-        NLLB-200 / MADLAD-400 (local), optional LLM backend; cue-aware so line breaks and timing are kept
+Asubz GPU engine (optional, Python, FastAPI) – any machine with an NVIDIA GPU on the LAN
+ ├─ English: Parakeet + Whisper large-v3, each on the raw mix and a Demucs dialogue stem, best per region
+ ├─ Other spoken languages: Whisper large-v3 translate → English
+ └─ English cues → Swedish / Spanish with NLLB-200 1.3B (cue-aware)
 ```
 
-Why a sidecar: Whisper/CTranslate2/CUDA can't sensibly live in the Jellyfin .NET process, and a typical media server
-has neither the GPU nor the spare memory. The plugin stays thin and the engine can run on any GPU machine on the LAN.
+Why built in (v0.4): requiring a separate service defeated a one-click plugin install, and most Jellyfin servers have
+no usable GPU. Parakeet alone was our best single system and costs little against the full ensemble on the noisy
+LibriSpeech-over-film-stem benchmark (word recall 98.0 / 96.4 / 92.5 / 84.4 % vs 98.0 / 96.6 / 93.3 / 86.1 % at
+SNR 99 / 10 / 3 / -3 dB, regions from mix + dialogue stem). On the CPU it runs ~40× real time on 8 threads.
+The C# port matches the Python reference: same words within 0.8–1.6 % WER of each other, and byte-identical SRT
+from the same words. The model (~650 MB) is downloaded on first use from a pinned Hugging Face revision and
+SHA-256 checked; ONNX Runtime ships in the zip for linux-x64/arm64, win-x64 and osx-arm64, and meta.json's
+`assemblies` list stops Jellyfin from trying to load the native libraries as .NET assemblies.
 
 ## Modern-tooling policy
 Use current best-in-class components, chosen by benchmark on our corpus rather than habit:
@@ -65,7 +70,7 @@ always translated from that English, never from the original audio.
 4. Config UI, progress reporting, cancel/retry, per-library enable.
 5. Packaging: plugin manifest/repo zip, engine Docker/Windows service.
 
-## Plugin behaviour (v0.2)
+## Plugin behaviour
 - Scheduled task "Generate subtitles (Asubz)" (manual by default) + background auto-processing of newly added items
   (waits until the file is unchanged for 2 min). One item at a time across both paths.
 - Missing = wanted language without a non-forced subtitle track (forced-only and untagged tracks don't count).

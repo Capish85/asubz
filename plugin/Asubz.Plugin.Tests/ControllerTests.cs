@@ -9,11 +9,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
 
+[Collection("Plugin.Instance")]   // Plugin.Instance is global: tests that set it must not run in parallel
 public class ControllerTests
 {
     private static (AsubzController C, SubtitleGenerator G) Make(string engineUrl = "http://127.0.0.1:9")
     {
-        PluginWiringTests.EnsurePlugin(new PluginConfiguration { EngineUrl = engineUrl });
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration { UseRemoteEngine = true, EngineUrl = engineUrl });
         var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient());
         var g = new SubtitleGenerator(new Mock<IMediaSourceManager>().Object, new Mock<IMediaEncoder>().Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
         return (new AsubzController(g), g);

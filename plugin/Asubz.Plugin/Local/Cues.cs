@@ -1,0 +1,124 @@
+using System.Globalization;
+using System.Text;
+
+namespace Asubz.Plugin.Local;
+
+public readonly record struct Word(double Start, double End, string Text);
+
+public sealed class Cue
+{
+    public Cue(double start, double end, string text) { Start = start; End = end; Text = text; }
+    public double Start { get; set; }
+    public double End { get; set; }
+    public string Text { get; set; }
+}
+
+/// <summary>Word timings → readable subtitle cues (port of engine/asubz_engine/cues.py, keep the two in step).</summary>
+public static class CueBuilder
+{
+    public const int MaxCharsLine = 42;
+    public const double MinDur = 1.0, MaxDur = 7.0, MaxCps = 17.0, Gap = 0.04;
+    public const double Lead = 0.02, TailMin = 0.12, TailMax = 0.50;
+
+    private static readonly char[] SentenceEnd = { '.', '?', '!', '…' };
+
+    public static bool Fits(string text)
+    {
+        if (text.Length <= MaxCharsLine) return true;
+        var w = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 1; i < w.Length; i++)
+            if (string.Join(' ', w[..i]).Length <= MaxCharsLine && string.Join(' ', w[i..]).Length <= MaxCharsLine) return true;
+        return false;
+    }
+
+    public static string Wrap(string text)
+    {
+        if (text.Length <= MaxCharsLine) return text;
+        var w = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string? best = null; var bestDiff = int.MaxValue;
+        for (var i = 1; i < w.Length; i++)
+        {
+            string a = string.Join(' ', w[..i]), b = string.Join(' ', w[i..]);
+            if (a.Length <= MaxCharsLine && b.Length <= MaxCharsLine && Math.Abs(a.Length - b.Length) < bestDiff)
+            {
+                best = a + "\n" + b; bestDiff = Math.Abs(a.Length - b.Length);
+            }
+        }
+        return best ?? text;
+    }
+
+    private static string Join(IEnumerable<Word> ws) => string.Join(' ', ws.Select(x => x.Text.Trim())).Trim();
+
+    public static List<Cue> Build(IReadOnlyList<Word> words)
+    {
+        var cues = new List<Cue>();
+        var cur = new List<Word>();
+
+        void Flush()
+        {
+            if (cur.Count > 0)
+            {
+                var text = Join(cur);
+                if (text.Length > 0) cues.Add(new Cue(cur[0].Start, cur[^1].End, text));
+            }
+            cur = new List<Word>();
+        }
+
+        foreach (var w in words)
+        {
+            if (cur.Count > 0)
+            {
+                var pause = w.Start - cur[^1].End;
+                var shortCue = cur.Count < 3 && pause < 1.5;   // never strand a one/two-word cue on a short pause
+                if ((pause > 0.8 && !shortCue) || !Fits(Join(cur.Append(w))) || (w.End - cur[0].Start) > MaxDur) Flush();
+            }
+            cur.Add(w);
+            var t = w.Text.Trim();
+            if (t.Length > 0 && Array.IndexOf(SentenceEnd, t[^1]) >= 0 && (cur[^1].End - cur[0].Start) >= 1.2) Flush();
+        }
+        Flush();
+
+        // Timing: short lead-in, short tail, extension only up to MinDur or to reading speed within TailMax. No overlaps.
+        for (var i = 0; i < cues.Count; i++)
+        {
+            var c = cues[i];
+            double speechStart = c.Start, speechEnd = c.End;
+            c.Start = Math.Max(speechStart - Lead, i > 0 ? cues[i - 1].End + Gap : 0.0);
+            var need = c.Text.Replace('\n', ' ').Length / MaxCps;
+            var end = Math.Max(Math.Max(speechEnd + TailMin, c.Start + MinDur), Math.Min(speechEnd + TailMax, c.Start + need));
+            end = Math.Min(end, c.Start + MaxDur);
+            var last = i + 1 == cues.Count;
+            if (!last) end = Math.Min(end, cues[i + 1].Start - Lead - Gap);
+            c.End = Math.Max(Math.Max(end, last ? speechEnd : Math.Min(speechEnd, end)), c.Start + 0.3);
+            c.Text = Wrap(c.Text);
+        }
+        return cues;
+    }
+}
+
+public static class Srt
+{
+    public static string Timestamp(double t)
+    {
+        var ms = (long)Math.Round(t * 1000, MidpointRounding.ToEven);
+        var h = ms / 3600000; ms %= 3600000;
+        var m = ms / 60000; ms %= 60000;
+        var s = ms / 1000; ms %= 1000;
+        return string.Create(CultureInfo.InvariantCulture, $"{h:00}:{m:00}:{s:00},{ms:000}");
+    }
+
+    /// <summary>SRT text. Cues without text are dropped (an empty text line would end the block early).</summary>
+    public static string Write(IEnumerable<Cue> cues)
+    {
+        var sb = new StringBuilder();
+        var n = 0;
+        foreach (var c in cues)
+        {
+            var text = string.Join('\n', c.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
+            if (text.Length == 0) continue;
+            if (n > 0) sb.Append('\n');
+            sb.Append(++n).Append('\n').Append(Timestamp(c.Start)).Append(" --> ").Append(Timestamp(c.End)).Append('\n').Append(text).Append('\n');
+        }
+        return sb.ToString();
+    }
+}

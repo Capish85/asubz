@@ -32,7 +32,10 @@ public sealed class AsubzController : ControllerBase
     {
         var cfg = Plugin.Instance?.Configuration;
         if (cfg is null) return Problem("plugin not initialised");
-        var ok = await _generator.CreateEngine(cfg).IsHealthyAsync(ct).ConfigureAwait(false);
-        return Ok(new { ok, url = cfg.EngineUrl });
+        var engine = _generator.CreateEngine(cfg);
+        if (engine is null)
+            return Ok(new { ok = true, builtIn = true, modelReady = _generator.Models.IsReady(), modelMB = Local.ModelStore.TotalBytes / 1048576, threads = SubtitleGenerator.Threads(cfg) });
+        var ok = await engine.IsHealthyAsync(ct).ConfigureAwait(false);
+        return Ok(new { ok, builtIn = false, url = cfg.EngineUrl });
     }
 }

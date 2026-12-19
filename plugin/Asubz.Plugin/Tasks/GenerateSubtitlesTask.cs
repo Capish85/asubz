@@ -31,9 +31,9 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
         var cfg = Plugin.Instance?.Configuration ?? throw new InvalidOperationException("Asubz is not initialised");
         if (SubtitleGenerator.WantedLanguages(cfg).Count == 0) { _log.LogInformation("Asubz: no languages selected"); return; }
 
-        var engine = _generator.CreateEngine(cfg);
-        if (!await engine.IsHealthyAsync(ct).ConfigureAwait(false))
-            throw new InvalidOperationException($"Asubz engine not reachable at {cfg.EngineUrl}");
+        var engine = _generator.CreateEngine(cfg);   // null: built-in engine
+        if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
+            throw new InvalidOperationException($"Asubz engine not reachable at {cfg.EngineUrl} (or turn off 'Use a separate engine' to use the built-in one)");
 
         var todo = _library.GetItemList(new InternalItemsQuery
             {
@@ -62,7 +62,7 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             catch (OperationCanceledException) { throw; }
             catch (EngineUnavailableException e)
             {
-                _log.LogError(e, "Asubz: engine became unavailable, stopping this run (remaining items are retried next run)");
+                _log.LogError(e, "Asubz: {Reason}; stopping this run (remaining items are retried next run)", e.Message);
                 break;
             }
             catch (Exception e)

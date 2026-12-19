@@ -1,0 +1,138 @@
+using Microsoft.ML.OnnxRuntime;
+using Microsoft.ML.OnnxRuntime.Tensors;
+
+namespace Asubz.Plugin.Local;
+
+/// <summary>NVIDIA Parakeet-TDT 0.6B v2 (ONNX export by istupakov, int8) with greedy TDT decoding.
+/// Port of onnx-asr's NemoConformerTdt (MIT): nemo128 log-mel preprocessor → encoder → decoder/joint per frame.</summary>
+public sealed class ParakeetTdt : IDisposable
+{
+    private const double FrameSeconds = 0.01 * 8;   // 10 ms hop × subsampling 8
+    private const int MaxTokensPerStep = 10;
+    private readonly InferenceSession _pre, _enc, _dec;
+    private readonly string[] _vocab;
+    private readonly int _blank;
+    private readonly int _stateLayers, _stateSize;
+
+    public ParakeetTdt(string modelDir, byte[] preprocessor, int threads)
+    {
+        NativeLoader.Ensure();
+        _vocab = LoadVocab(Path.Combine(modelDir, "vocab.txt"));
+        _blank = Array.IndexOf(_vocab, "<blk>");
+        if (_blank < 0) throw new InvalidDataException("vocab.txt has no <blk> token");
+
+        SessionOptions Opts(int t)
+        {
+            var o = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR };
+            o.IntraOpNumThreads = Math.Max(1, t); o.InterOpNumThreads = 1;
+            return o;
+        }
+        using (var o = Opts(threads)) _pre = new InferenceSession(preprocessor, o);
+        using (var o = Opts(threads)) _enc = new InferenceSession(Path.Combine(modelDir, "encoder-model.int8.onnx"), o);
+        using (var o = Opts(1)) _dec = new InferenceSession(Path.Combine(modelDir, "decoder_joint-model.int8.onnx"), o);
+
+        var s = _dec.InputMetadata["input_states_1"].Dimensions;   // [layers, batch, size]
+        _stateLayers = s[0]; _stateSize = s[2];
+    }
+
+    private static string[] LoadVocab(string path)
+    {
+        var pairs = File.ReadAllLines(path).Where(l => l.Length > 0).Select(l =>
+        {
+            var k = l.LastIndexOf(' ');
+            return (Token: l[..k].Replace('▁', ' '), Id: int.Parse(l[(k + 1)..], System.Globalization.CultureInfo.InvariantCulture));
+        }).ToList();
+        var v = new string[pairs.Max(p => p.Id) + 1];
+        foreach (var (t, id) in pairs) v[id] = t;
+        return v;
+    }
+
+    public readonly record struct Token(string Text, double Start, double End);
+
+    /// <summary>Recognise one chunk of 16 kHz mono audio. Returns tokens with times relative to the chunk.</summary>
+    public (string Text, List<Token> Tokens) Recognize(float[] samples)
+    {
+        // features
+        var wave = new DenseTensor<float>(samples, new[] { 1, samples.Length });
+        var waveLen = new DenseTensor<long>(new long[] { samples.Length }, new[] { 1 });
+        using var pre = _pre.Run(new[] { NamedOnnxValue.CreateFromTensor("waveforms", wave), NamedOnnxValue.CreateFromTensor("waveforms_lens", waveLen) });
+        var feats = pre.First(x => x.Name == "features").AsTensor<float>();
+        var featsLen = pre.First(x => x.Name == "features_lens").AsTensor<long>();
+
+        // encoder: [1, 1024, T]
+        using var enc = _enc.Run(new[]
+        {
+            NamedOnnxValue.CreateFromTensor("audio_signal", feats.ToDenseTensor()),
+            NamedOnnxValue.CreateFromTensor("length", featsLen.ToDenseTensor()),
+        });
+        var encOut = enc.First(x => x.Name == "outputs").AsTensor<float>().ToDenseTensor();
+        var encLen = (int)enc.First(x => x.Name == "encoded_lengths").AsTensor<long>().GetValue(0);
+        int dim = encOut.Dimensions[1], frames = encOut.Dimensions[2];
+        encLen = Math.Min(encLen, frames);
+        var encBuf = encOut.Buffer.Span.ToArray();
+
+        // greedy TDT decoding
+        var tokens = new List<Token>();
+        var s1 = new DenseTensor<float>(new[] { _stateLayers, 1, _stateSize });
+        var s2 = new DenseTensor<float>(new[] { _stateLayers, 1, _stateSize });
+        var prev = _blank;
+        var frame = new DenseTensor<float>(new[] { 1, dim, 1 });
+        var targetLen = new DenseTensor<int>(new[] { 1 }, new[] { 1 });
+        int t = 0, emitted = 0;
+        while (t < encLen)
+        {
+            var fb = frame.Buffer.Span;
+            for (var d = 0; d < dim; d++) fb[d] = encBuf[d * frames + t];
+            using var res = _dec.Run(new[]
+            {
+                NamedOnnxValue.CreateFromTensor("encoder_outputs", frame),
+                NamedOnnxValue.CreateFromTensor("targets", new DenseTensor<int>(new[] { prev }, new[] { 1, 1 })),
+                NamedOnnxValue.CreateFromTensor("target_length", targetLen),
+                NamedOnnxValue.CreateFromTensor("input_states_1", s1),
+                NamedOnnxValue.CreateFromTensor("input_states_2", s2),
+            });
+            var outs = res.First(x => x.Name == "outputs").AsTensor<float>().ToArray();
+            var token = ArgMax(outs, 0, _vocab.Length);
+            var step = ArgMax(outs, _vocab.Length, outs.Length) - _vocab.Length;
+
+            if (token != _blank)
+            {
+                s1 = res.First(x => x.Name == "output_states_1").AsTensor<float>().ToDenseTensor();
+                s2 = res.First(x => x.Name == "output_states_2").AsTensor<float>().ToDenseTensor();
+                prev = token;
+                tokens.Add(new Token(_vocab[token], t * FrameSeconds, (t + step) * FrameSeconds));
+                emitted++;
+            }
+            if (step > 0) { t += step; emitted = 0; }
+            else if (token == _blank || emitted == MaxTokensPerStep) { t++; emitted = 0; }
+        }
+        return (string.Concat(tokens.Select(x => x.Text)).TrimStart(' '), tokens);
+    }
+
+    private static int ArgMax(float[] a, int from, int to)
+    {
+        var best = from;
+        for (var i = from + 1; i < to; i++) if (a[i] > a[best]) best = i;
+        return best;
+    }
+
+    /// <summary>Tokens → words: a token starting with a space begins a new word (port of parakeet.py _words).</summary>
+    public static List<Word> Words(IEnumerable<Token> tokens, double offset)
+    {
+        var words = new List<Word>();
+        string? text = null; double st = 0, en = 0;
+        foreach (var tk in tokens)
+        {
+            if (text is null || tk.Text.StartsWith(' '))
+            {
+                if (text is not null) words.Add(new Word(st, en, text));
+                st = tk.Start + offset; en = tk.End + offset; text = tk.Text.Trim();
+            }
+            else { en = tk.End + offset; text += tk.Text; }
+        }
+        if (text is not null) words.Add(new Word(st, en, text));
+        return words.Where(w => w.Text.Length > 0).ToList();
+    }
+
+    public void Dispose() { _pre.Dispose(); _enc.Dispose(); _dec.Dispose(); }
+}

@@ -12,9 +12,18 @@ public class MissingLanguageTests
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
         var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "");
-        var cfg = new PluginConfiguration();
+        var cfg = new PluginConfiguration { UseRemoteEngine = true };
         var missing = SubtitleGenerator.Missing(new[] { Sub("eng", forced: true), Sub(null), Sub("swe") }, media, cfg);
         Assert.Equal(new[] { "en", "es" }, missing);
+    }
+
+    [Fact]
+    public void Built_in_engine_only_asks_for_english_until_it_can_translate()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "");
+        Assert.Equal(new[] { "en" }, SubtitleGenerator.Missing(Array.Empty<MediaStream>(), media, new PluginConfiguration()));
+        Assert.Empty(SubtitleGenerator.Missing(new[] { Sub("eng") }, media, new PluginConfiguration()));
     }
 
     [Fact]
@@ -23,7 +32,7 @@ public class MissingLanguageTests
         var dir = Directory.CreateTempSubdirectory().FullName;
         var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "");
         File.WriteAllText(Path.Combine(dir, "Film.en.asubz.srt"), "1");
-        var cfg = new PluginConfiguration { GenerateSpanish = false };
+        var cfg = new PluginConfiguration { UseRemoteEngine = true, GenerateSpanish = false };
         Assert.Equal(new[] { "sv" }, SubtitleGenerator.Missing(Array.Empty<MediaStream>(), media, cfg));
     }
 }

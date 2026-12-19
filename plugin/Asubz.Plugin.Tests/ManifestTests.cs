@@ -18,6 +18,23 @@ public class ManifestTests
         return null;
     }
 
+    /// <summary>Jellyfin loads every *.dll in the plugin folder unless meta.json lists the assemblies; the native ONNX
+    /// Runtime libraries under runtimes/ must never be loaded as .NET assemblies.</summary>
+    [Fact]
+    public void Meta_json_limits_loading_to_the_managed_assemblies()
+    {
+        string? meta = null;
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null && meta is null; d = d.Parent)
+        {
+            var f = Path.Combine(d.FullName, "plugin", "Asubz.Plugin", "meta.json");
+            if (File.Exists(f)) meta = f;
+        }
+        Assert.NotNull(meta);
+        var m = JsonSerializer.Deserialize<MediaBrowser.Common.Plugins.PluginManifest>(File.ReadAllText(meta!), JsonDefaults.Options);
+        Assert.Equal(new[] { "Asubz.Plugin.dll", "Microsoft.ML.OnnxRuntime.dll" }, m!.Assemblies);
+        Assert.Equal(Guid.Parse("6f1c2a4e-3b7d-4c55-9a0e-5d8b1e2f7a10"), m.Id);
+    }
+
     [Fact]
     public void Manifest_is_valid_for_jellyfin()
     {

@@ -1,0 +1,126 @@
+using System.Text.RegularExpressions;
+
+namespace Asubz.Plugin.Local;
+
+/// <summary>English speech → cues, entirely inside the plugin on the CPU (port of engine/asubz_engine/parakeet.py):
+/// sensitive Silero VAD → speech regions → each region transcribed as an isolated chunk by Parakeet-TDT.</summary>
+public sealed class LocalTranscriber : IDisposable
+{
+    public const int SampleRate = 16000;
+    private const double Pad = 0.4;
+    private static readonly Regex Junk = new(@"(?i)(thanks for watching|subtitles by|amara\.org|undertexter|subtítulos (por|realizados))", RegexOptions.Compiled);
+
+    private readonly SileroVad _vad;
+    private readonly ParakeetTdt _asr;
+
+    public LocalTranscriber(string parakeetDir, int threads)
+    {
+        _vad = new SileroVad(Assets.Read("silero_vad_v6.onnx"));
+        _asr = new ParakeetTdt(parakeetDir, Assets.Read("nemo128.onnx"), threads);
+    }
+
+    /// <summary>Speech regions in seconds: VAD spans merged across gaps under <paramref name="gap"/> while a region stays
+    /// within <paramref name="maxLen"/>; longer single spans are cut into equal parts (the encoder's input is limited).</summary>
+    public static List<(double A, double B)> Regions(IEnumerable<(int Start, int End)> spans, double gap = 1.0, double maxLen = 25.0)
+    {
+        var outp = new List<(double A, double B)>();
+        foreach (var (s, e) in spans.OrderBy(x => x.Start))
+        {
+            double a = s / (double)SampleRate, b = e / (double)SampleRate;
+            if (outp.Count > 0 && a - outp[^1].B < gap && b - outp[^1].A <= maxLen)
+                outp[^1] = (outp[^1].A, Math.Max(outp[^1].B, b));
+            else outp.Add((a, b));
+        }
+        var res = new List<(double A, double B)>();
+        foreach (var (a, b) in outp)
+        {
+            var n = (int)Math.Ceiling((b - a) / (maxLen * 2));   // only spans over 2×maxLen of unbroken speech are cut
+            for (var k = 0; k < Math.Max(1, n); k++) res.Add((a + (b - a) * k / Math.Max(1, n), a + (b - a) * (k + 1) / Math.Max(1, n)));
+        }
+        return res;
+    }
+
+    public List<Word> TranscribeWords(short[] pcm, IProgress<double>? progress, CancellationToken ct)
+    {
+        var probs = _vad.Probabilities(pcm, ct);
+        var spans = SileroVad.SpeechTimestamps(probs, pcm.Length, threshold: 0.3f, minSpeechMs: 250, minSilenceMs: 250, speechPadMs: 150);
+        var reg = Regions(spans);
+        var duration = pcm.Length / (double)SampleRate;
+        var words = new List<Word>();
+        for (var i = 0; i < reg.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (a, b) = reg[i];
+            var lo = i == 0 ? -1.0 : (reg[i - 1].B + a) / 2;
+            var hi = i == reg.Count - 1 ? 1e9 : (b + reg[i + 1].A) / 2;   // partition: padding must not duplicate neighbours' words
+            double a0 = Math.Max(0, a - Pad), b0 = Math.Min(duration, b + Pad);
+            int from = (int)(a0 * SampleRate), to = Math.Min(pcm.Length, (int)(b0 * SampleRate));
+            if (to - from >= 1600)
+            {
+                var chunk = new float[to - from];
+                for (var k = 0; k < chunk.Length; k++) chunk[k] = pcm[from + k] / 32768f;
+                var (text, tokens) = _asr.Recognize(chunk);
+                if (!Junk.IsMatch(text))
+                    words.AddRange(ParakeetTdt.Words(tokens, a0).Where(w => (w.Start + w.End) / 2 >= lo && (w.Start + w.End) / 2 < hi));
+            }
+            progress?.Report((i + 1) / (double)reg.Count);
+        }
+        words.Sort((x, y) => x.Start.CompareTo(y.Start));
+        return words;
+    }
+
+    public List<Cue> Transcribe(short[] pcm, IProgress<double>? progress, CancellationToken ct) =>
+        CueBuilder.Build(TranscribeWords(pcm, progress, ct));
+
+    public void Dispose() { _vad.Dispose(); _asr.Dispose(); }
+}
+
+internal static class Assets
+{
+    public static byte[] Read(string name)
+    {
+        var asm = typeof(Assets).Assembly;
+        var res = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith("." + name, StringComparison.Ordinal))
+            ?? throw new FileNotFoundException($"embedded asset {name} missing");
+        using var s = asm.GetManifestResourceStream(res)!;
+        using var ms = new MemoryStream();
+        s.CopyTo(ms);
+        return ms.ToArray();
+    }
+}
+
+/// <summary>Reads the 16 kHz mono s16le WAV that ffmpeg writes.</summary>
+public static class Wav
+{
+    public static short[] ReadMono16k(string path)
+    {
+        using var fs = File.OpenRead(path);
+        using var br = new BinaryReader(fs);
+        if (new string(br.ReadChars(4)) != "RIFF") throw new InvalidDataException("not a WAV file");
+        br.ReadInt32();
+        if (new string(br.ReadChars(4)) != "WAVE") throw new InvalidDataException("not a WAV file");
+        while (fs.Position + 8 <= fs.Length)
+        {
+            var id = new string(br.ReadChars(4));
+            var size = br.ReadUInt32();
+            if (id == "fmt ")
+            {
+                var fmt = br.ReadBytes((int)size);
+                int ch = BitConverter.ToInt16(fmt, 2), rate = BitConverter.ToInt32(fmt, 4), bits = BitConverter.ToInt16(fmt, 14);
+                if (ch != 1 || rate != LocalTranscriber.SampleRate || bits != 16) throw new InvalidDataException($"expected 16 kHz mono 16-bit, got {rate} Hz {ch} ch {bits} bit");
+                if ((size & 1) == 1) br.ReadByte();
+            }
+            else if (id == "data")
+            {
+                // ffmpeg may leave 0/0xFFFFFFFF when it could not seek back; then read to the end of the file
+                var bytes = size == 0 || size == uint.MaxValue || fs.Position + size > fs.Length ? fs.Length - fs.Position : size;
+                var samples = new short[bytes / 2];
+                var span = System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan());
+                fs.ReadExactly(span);
+                return samples;
+            }
+            else fs.Seek(size + (size & 1), SeekOrigin.Current);
+        }
+        throw new InvalidDataException("WAV has no data chunk");
+    }
+}

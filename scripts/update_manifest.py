@@ -17,13 +17,14 @@ def main():
     ap.add_argument("--zip", required=True); ap.add_argument("--version", required=True)
     ap.add_argument("--url", required=True); ap.add_argument("--changelog", default="")
     ap.add_argument("--manifest", default=str(ROOT / "manifest.json"))
+    ap.add_argument("--meta", default=str(META), help="meta.json of the packaged zip (defaults to the source tree's)")
     a = ap.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", a.version):
         raise SystemExit("version must look like 1.2.3.4")
-    meta = json.loads(META.read_text(encoding="utf-8"))
+    meta = json.loads(Path(a.meta).read_text(encoding="utf-8"))
     md5 = hashlib.md5(Path(a.zip).read_bytes()).hexdigest()
     mpath = Path(a.manifest)
-    manifest = json.loads(mpath.read_text(encoding="utf-8")) if mpath.exists() and mpath.read_text().strip() else []
+    manifest = json.loads(mpath.read_text(encoding="utf-8")) if mpath.exists() and mpath.read_text(encoding="utf-8").strip() else []
     plugin = next((p for p in manifest if p["guid"] == meta["guid"]), None)
     if plugin is None:
         plugin = {"guid": meta["guid"], "versions": []}; manifest.append(plugin)
