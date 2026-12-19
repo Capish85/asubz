@@ -58,6 +58,8 @@ jobs:
 
       - name: Add version to manifest.json on main
         run: |
+          # actions/checkout leaves a lightweight ref for the tag; fetch the annotated tag to read its message
+          git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
           CHANGELOG="$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")"
           git fetch origin main
           git checkout -B main origin/main
