@@ -1,0 +1,71 @@
+# Push a tag like v0.3.0.0 → tests, build against the Jellyfin 12.0 API (and check against the newest 12.x),
+# GitHub release with asubz_<version>.zip, and the new version added to manifest.json on main.
+# Users add https://raw.githubusercontent.com/<owner>/<repo>/main/manifest.json as a plugin repository in Jellyfin.
+name: Release plugin
+
+on:
+  push:
+    tags: ['v*.*.*.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Version from tag
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad tag $GITHUB_REF_NAME"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: dotnet test plugin/Asubz.Plugin.Tests -c Release
+
+      - name: Check it still compiles against the newest Jellyfin 12.x
+        run: dotnet build plugin/Asubz.Plugin -c Release -p:JellyfinVersion=12.4.0 -o "$RUNNER_TEMP/check"
+
+      - name: Build (Jellyfin 12.0 API)
+        run: dotnet build plugin/Asubz.Plugin -c Release -p:AssemblyVersion=$VERSION -p:FileVersion=$VERSION -o out
+
+      - name: Package
+        run: |
+          mkdir pkg
+          cp out/Asubz.Plugin.dll pkg/
+          jq --arg v "$VERSION" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '.version=$v | .timestamp=$t' \
+            plugin/Asubz.Plugin/meta.json > pkg/meta.json
+          (cd pkg && zip -X "../asubz_${VERSION}.zip" Asubz.Plugin.dll meta.json)
+          md5sum "asubz_${VERSION}.zip"
+
+      - name: GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: asubz_${{ env.VERSION }}.zip
+          generate_release_notes: true
+
+      - name: Add version to manifest.json on main
+        run: |
+          CHANGELOG="$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")"
+          git fetch origin main
+          git checkout -B main origin/main
+          python3 scripts/update_manifest.py --zip "asubz_${VERSION}.zip" --version "$VERSION" \
+            --url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/asubz_${VERSION}.zip" \
+            --changelog "$CHANGELOG"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "manifest: add $VERSION"
+          git push origin main

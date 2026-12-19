@@ -1,0 +1,19 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test (Jellyfin 12.0 API)
+        run: dotnet test plugin/Asubz.Plugin.Tests -c Release
+      - name: Compile against the newest Jellyfin 12.x
+        run: dotnet build plugin/Asubz.Plugin -c Release -p:JellyfinVersion=12.4.0 -o "$RUNNER_TEMP/check"

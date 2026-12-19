@@ -19,10 +19,17 @@ Check: open `http://<engine>:8765/v1/health`. The first job downloads the models
 The engine runs one job at a time; a 12-minute film takes ~1.5–2 min on an RTX 3060.
 
 ## 2. Plugin
-1. Stop Jellyfin. Unzip `plugin/dist/Asubz_<version>.zip` into `<jellyfin data>/plugins/Asubz_<version>/`.
-2. Start Jellyfin → Dashboard → Plugins → Asubz: set **Engine URL** (and API key), press **Test connection**.
-3. Dashboard → Scheduled Tasks → **Generate subtitles (Asubz)** → run it once for the existing library
+Install it from the Asubz plugin repository (recommended — Jellyfin then also offers updates):
+1. Dashboard → Plugins → **Repositories** (manage repositories) → add
+   - Name: `Asubz`
+   - URL: `https://raw.githubusercontent.com/Capish85/asubz/main/manifest.json`
+2. Plugins → **Catalog** → Asubz → Install, then restart Jellyfin.
+3. Plugins → Asubz: set **Engine URL** (and API key), press **Test connection**.
+4. Dashboard → Scheduled Tasks → **Generate subtitles (Asubz)** → run it once for the existing library
    (add a schedule if you want). New items are processed automatically unless you turn that off.
+
+Manual install instead: download `asubz_<version>.zip` from the GitHub Releases page and unzip it into
+`<jellyfin data>/plugins/Asubz_<version>/`, then restart Jellyfin.
 
 Output: `Movie.en.asubz.srt`, `Movie.sv.asubz.srt`, `Movie.es.asubz.srt` next to the video; Jellyfin shows them as
 "English - asubz" etc. Existing subtitle files are never overwritten; languages that already have a (non-forced)
@@ -36,6 +43,14 @@ cd ..\Asubz.Plugin.Tests; dotnet test                                  # unit + 
 # with a running engine: also the full item round trip
 $env:ASUBZ_ENGINE_URL='http://127.0.0.1:8765'; $env:ASUBZ_TEST_MEDIA='..\..\engine\testdata\sample.mkv'; dotnet test
 ```
+
+## Releasing a new version
+```powershell
+git tag -a v0.4.0.0 -m "What changed (shown as the changelog in Jellyfin)"
+git push origin v0.4.0.0
+```
+The *Release plugin* workflow tests and builds the plugin, publishes `asubz_0.4.0.0.zip` as a GitHub release and adds
+the version (with its MD5 checksum) to `manifest.json` on `main`. Jellyfin servers pick it up on their next repository refresh.
 
 ## Known limits
 - Single video files only: DVD/Blu-ray folders, ISO images and multi-part films are skipped.
