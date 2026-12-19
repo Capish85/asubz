@@ -1,0 +1,75 @@
+using Asubz.Plugin.Configuration;
+using Asubz.Plugin.Services;
+using MediaBrowser.Model.Entities;
+using Xunit;
+
+public class MissingLanguageTests
+{
+    private static MediaStream Sub(string? lang, bool forced = false) => new() { Type = MediaStreamType.Subtitle, Language = lang, IsForced = forced };
+
+    [Fact]
+    public void Forced_and_untagged_tracks_do_not_count_as_having_the_language()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "");
+        var cfg = new PluginConfiguration();
+        var missing = SubtitleGenerator.Missing(new[] { Sub("eng", forced: true), Sub(null), Sub("swe") }, media, cfg);
+        Assert.Equal(new[] { "en", "es" }, missing);
+    }
+
+    [Fact]
+    public void Own_unindexed_output_counts_and_disabled_languages_are_ignored()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "");
+        File.WriteAllText(Path.Combine(dir, "Film.en.asubz.srt"), "1");
+        var cfg = new PluginConfiguration { GenerateSpanish = false };
+        Assert.Equal(new[] { "sv" }, SubtitleGenerator.Missing(Array.Empty<MediaStream>(), media, cfg));
+    }
+}
+
+public class FailureStoreTests
+{
+    [Fact]
+    public void Skips_after_three_failures_until_the_file_changes()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var media = Path.Combine(dir, "Broken.mkv"); File.WriteAllText(media, "x");
+        var store = new FailureStore(Path.Combine(dir, "state"));
+        for (var i = 0; i < FailureStore.MaxAttempts - 1; i++) store.RecordFailure(media, "boom");
+        Assert.False(store.ShouldSkip(media));
+        store.RecordFailure(media, "boom");
+        Assert.True(store.ShouldSkip(media));
+        Assert.True(new FailureStore(Path.Combine(dir, "state")).ShouldSkip(media));   // persisted
+
+        File.WriteAllText(media, "replaced with a good copy");
+        Assert.False(store.ShouldSkip(media));
+    }
+
+    [Fact]
+    public void Success_clears_and_corrupt_state_is_tolerated()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var media = Path.Combine(dir, "A.mkv"); File.WriteAllText(media, "x");
+        var state = Path.Combine(dir, "state"); Directory.CreateDirectory(state);
+        File.WriteAllText(Path.Combine(state, "failures.json"), "{not json");
+        var store = new FailureStore(state);
+        for (var i = 0; i < 5; i++) store.RecordFailure(media, new string('e', 2000));
+        Assert.True(store.ShouldSkip(media));
+        Assert.True(store.Snapshot()[media].LastError.Length <= 500);
+        store.RecordSuccess(media);
+        Assert.False(store.ShouldSkip(media));
+    }
+}
+
+public class AutoProcessorTests
+{
+    [Fact]
+    public void File_must_be_unchanged_for_the_settle_time()
+    {
+        var f = new FileInfo(Path.GetTempFileName());
+        Assert.False(AutoProcessor.IsSettled(f, DateTime.UtcNow));
+        Assert.True(AutoProcessor.IsSettled(f, DateTime.UtcNow + AutoProcessor.Settle + TimeSpan.FromSeconds(1)));
+        Assert.False(AutoProcessor.IsSettled(new FileInfo(Path.Combine(Path.GetTempPath(), "nope-" + Guid.NewGuid())), DateTime.UtcNow));
+    }
+}

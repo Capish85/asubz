@@ -1,0 +1,83 @@
+"""Turn word-timed segments into well-formed subtitle cues and SRT."""
+from __future__ import annotations
+from dataclasses import dataclass
+
+MAX_CHARS_LINE = 42
+MAX_LINES = 2
+MIN_DUR, MAX_DUR = 1.0, 7.0
+MAX_CPS = 17.0
+GAP = 0.04
+LEAD = 0.02      # cue appears this long before the first word
+TAIL_MIN = 0.12  # and stays this long after the last word
+TAIL_MAX = 0.50  # reading-speed extension never goes beyond this after the last word
+
+@dataclass
+class Cue:
+    start: float
+    end: float
+    text: str
+
+def _fits(text: str) -> bool:
+    """True if text can be shown in <= MAX_LINES lines of <= MAX_CHARS_LINE."""
+    if len(text) <= MAX_CHARS_LINE:
+        return True
+    w = text.split()
+    return any(len(" ".join(w[:i])) <= MAX_CHARS_LINE and len(" ".join(w[i:])) <= MAX_CHARS_LINE for i in range(1, len(w)))
+
+def _wrap(text: str) -> str:
+    if len(text) <= MAX_CHARS_LINE:
+        return text
+    words = text.split()
+    best, best_diff = None, 10**9
+    for i in range(1, len(words)):
+        a, b = " ".join(words[:i]), " ".join(words[i:])
+        if len(a) <= MAX_CHARS_LINE and len(b) <= MAX_CHARS_LINE and abs(len(a) - len(b)) < best_diff:
+            best, best_diff = f"{a}\n{b}", abs(len(a) - len(b))
+    return best or text
+
+def build_cues(words: list[tuple[float, float, str]]) -> list[Cue]:
+    """words: (start, end, token) in order. Split on sentence ends, pauses, length and duration limits."""
+    cues: list[Cue] = []
+    cur: list[tuple[float, float, str]] = []
+    cap = MAX_CHARS_LINE * MAX_LINES
+
+    def flush():
+        nonlocal cur
+        if cur:
+            text = " ".join(w[2].strip() for w in cur).strip()
+            if text:
+                cues.append(Cue(cur[0][0], cur[-1][1], text))
+        cur = []
+
+    for w in words:
+        if cur:
+            pause = w[0] - cur[-1][1]
+            short = len(cur) < 3 and pause < 1.5   # never strand a one/two-word cue on a short pause
+            if (pause > 0.8 and not short) or not _fits(" ".join(x[2].strip() for x in cur + [w])) or (w[1] - cur[0][0]) > MAX_DUR:
+                flush()
+        cur.append(w)
+        if w[2].strip().endswith((".", "?", "!", "…")) and (cur[-1][1] - cur[0][0]) >= 1.2:
+            flush()
+    flush()
+
+    # timing polish. Cues follow the speech: a short lead-in, a short tail, and extension only up to MIN_DUR or to what
+    # reading speed needs *within* TAIL_MAX of the last word. Never overlap the next cue.
+    for i, c in enumerate(cues):
+        speech_start, speech_end = c.start, c.end
+        c.start = max(speech_start - LEAD, cues[i - 1].end + GAP if i else 0.0)
+        need = len(c.text.replace("\n", " ")) / MAX_CPS
+        end = max(speech_end + TAIL_MIN, c.start + MIN_DUR, min(speech_end + TAIL_MAX, c.start + need))
+        end = min(end, c.start + MAX_DUR)
+        if i + 1 < len(cues):
+            end = min(end, cues[i + 1].start - LEAD - GAP)
+        c.end = max(end, speech_end if i + 1 == len(cues) else min(speech_end, end), c.start + 0.3)
+        c.text = _wrap(c.text)
+    return cues
+
+def _ts(t: float) -> str:
+    ms = round(t * 1000)
+    h, ms = divmod(ms, 3600000); m, ms = divmod(ms, 60000); s, ms = divmod(ms, 1000)
+    return f"{h:02}:{m:02}:{s:02},{ms:03}"
+
+def to_srt(cues: list[Cue]) -> str:
+    return "\n".join(f"{i}\n{_ts(c.start)} --> {_ts(c.end)}\n{c.text}\n" for i, c in enumerate(cues, 1))

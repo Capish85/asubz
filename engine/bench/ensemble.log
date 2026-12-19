@@ -1,0 +1,5 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+snr99 ensemble {'wer': 2.2, 'recall': 98.0, 'dels': 1, 'subs': 22, 'ins': 3} 162s
+snr10 ensemble {'wer': 3.5, 'recall': 96.6, 'dels': 9, 'subs': 31, 'ins': 1} 135s
+snr3 ensemble {'wer': 7.1, 'recall': 93.3, 'dels': 27, 'subs': 52, 'ins': 4} 128s
+snr-3 ensemble {'wer': 14.5, 'recall': 86.1, 'dels': 101, 'subs': 62, 'ins': 7} 129s

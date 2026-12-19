@@ -1,0 +1,6 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+large-v3|tears_of_steel_720p.mov {'wer': 26.6, 'ref_cues': 76, 'hyp_cues': 57, 'matched': 57, 'med_offset_s': np.float64(0.46), 'p95_offset_s': np.float64(3.12), 'channels': 2, 'secs': 86.2, 'max_cue_s': np.float64(6.4)}
+large-v3|surround.ac3 {'wer': 23.0, 'ref_cues': 76, 'hyp_cues': 61, 'matched': 60, 'med_offset_s': np.float64(0.49), 'p95_offset_s': np.float64(3.12), 'channels': 6, 'secs': 64.2, 'max_cue_s': np.float64(6.4)}
+large-v3 music_fx_only {'cues': 1, 'text': "You're kidding me."}
+Fetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s]Fetching 9 files: 100%|##########| 9/9 [00:00<00:00, 1579.05it/s]
+{'chrf2': 60.4}

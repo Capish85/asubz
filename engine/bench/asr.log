@@ -1,0 +1,7 @@
+en large-v3 {'wer': 100.0, 'cer': 100.0, 'empty': 40, 'n': 40, 'audio_s': 404, 'proc_s': 11, 'rtf': 0.028}
+en large-v3-turbo {'wer': 100.0, 'cer': 100.0, 'empty': 40, 'n': 40, 'audio_s': 404, 'proc_s': 5, 'rtf': 0.013}
+es large-v3 {'wer': 100.0, 'cer': 100.0, 'empty': 40, 'n': 40, 'audio_s': 514, 'proc_s': 5, 'rtf': 0.01}
+es large-v3-turbo {'wer': 100.0, 'cer': 100.0, 'empty': 40, 'n': 40, 'audio_s': 514, 'proc_s': 4, 'rtf': 0.008}
+sv large-v3 {'wer': 100.0, 'cer': 100.0, 'empty': 40, 'n': 40, 'audio_s': 430, 'proc_s': 5, 'rtf': 0.011}
+sv large-v3-turbo {'wer': 100.0, 'cer': 100.0, 'empty': 40, 'n': 40, 'audio_s': 430, 'proc_s': 4, 'rtf': 0.009}
+sv KBLab/kb-whisper-large {'wer': 100.0, 'cer': 100.0, 'empty': 40, 'n': 40, 'audio_s': 430, 'proc_s': 9, 'rtf': 0.02}

@@ -1,0 +1,11 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+ensemble snr99 shift=+0.00
+  first word start vs true onset : median -0.15s, p90 |err| 0.24s
+  last word end vs true offset   : median -0.03s, p90 |err| 0.35s
+  cue start vs true onset        : median -0.23s, p90 |err| 0.42s
+  cue end vs true offset         : median +0.19s, p90 |err| 0.68s
+ensemble snr3 shift=+0.00
+  first word start vs true onset : median -0.15s, p90 |err| 0.24s
+  last word end vs true offset   : median -0.03s, p90 |err| 0.72s
+  cue start vs true onset        : median -0.26s, p90 |err| 0.42s
+  cue end vs true offset         : median +0.26s, p90 |err| 0.86s

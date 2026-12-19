@@ -1,0 +1,16 @@
+1
+00:00:00,000 --> 00:00:02,680
+Buenas noches, y bienvenido de vuelta.
+
+2
+00:00:02,720 --> 00:00:05,720
+Esta noche vamos a hablar del tiempo.
+
+3
+00:00:05,760 --> 00:00:10,600
+Ha estado lloviendo durante tres días, y
+a nadie en la ciudad parece importarle.
+
+4
+00:00:10,640 --> 00:00:12,640
+Bueno, casi nadie.

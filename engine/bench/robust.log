@@ -1,0 +1,5 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+snr99 robust {'wer': 3.2, 'recall': 98.3, 'dels': 2, 'subs': 18, 'ins': 17} 134s
+snr10 robust {'wer': 4.9, 'recall': 96.2, 'dels': 11, 'subs': 34, 'ins': 12} 105s
+snr3 robust {'wer': 9.9, 'recall': 91.8, 'dels': 28, 'subs': 68, 'ins': 20} 101s
+snr-3 robust {'wer': 16.2, 'recall': 85.0, 'dels': 83, 'subs': 93, 'ins': 14} 98s

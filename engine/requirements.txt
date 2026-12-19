@@ -1,0 +1,20 @@
+# Asubz engine — pinned versions that were benchmarked (see DESIGN.md). Python 3.13, NVIDIA GPU (CUDA 12.8 wheels).
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0+cu128
+torchaudio==2.11.0+cu128
+demucs==4.1.0
+faster-whisper==1.2.1
+ctranslate2==4.9.4
+nvidia-cublas-cu12==12.9.2.10
+nvidia-cudnn-cu12==9.29.0.40
+onnx-asr[hub]==0.13.0
+onnxruntime==1.32.0
+sentencepiece==0.2.3
+soundfile==0.14.0
+numpy==2.5.5
+jiwer==4.0.0
+fastapi==0.168.3
+uvicorn==0.58.0
+python-multipart==0.0.37
+# benchmarks only
+sacrebleu==2.6.0

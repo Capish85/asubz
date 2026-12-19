@@ -1,0 +1,27 @@
+# Python
+engine/.venv/
+__pycache__/
+*.pyc
+
+# Downloaded benchmark data and generated audio (large, third-party licences) — see the bench scripts to recreate
+engine/bench/data/
+engine/bench/fleurs/
+engine/bench/flores/
+engine/bench/libri/
+engine/bench/tos/
+engine/bench/noisy/
+engine/bench/*.wav
+engine/testdata/upload.flac
+
+# .NET build output
+plugin/**/bin/
+plugin/**/obj/
+plugin/dist/
+*.user
+.vs/
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

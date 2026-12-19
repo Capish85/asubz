@@ -1,0 +1,74 @@
+{
+ "voc|snr10|A_vad0.4_current": {
+  "wer": 4.0,
+  "recall": 96.2,
+  "dels": 6,
+  "subs": 38,
+  "ins": 3,
+  "secs": 33
+ },
+ "voc|snr10|B_vad0.2_long": {
+  "wer": 5.0,
+  "recall": 95.1,
+  "dels": 26,
+  "subs": 31,
+  "ins": 2,
+  "secs": 27
+ },
+ "voc|snr10|C_novad": {
+  "wer": 4.9,
+  "recall": 95.4,
+  "dels": 20,
+  "subs": 34,
+  "ins": 3,
+  "secs": 27
+ },
+ "voc|snr3|A_vad0.4_current": {
+  "wer": 11.7,
+  "recall": 88.8,
+  "dels": 85,
+  "subs": 46,
+  "ins": 6,
+  "secs": 26
+ },
+ "voc|snr3|B_vad0.2_long": {
+  "wer": 8.9,
+  "recall": 91.6,
+  "dels": 36,
+  "subs": 63,
+  "ins": 5,
+  "secs": 27
+ },
+ "voc|snr3|C_novad": {
+  "wer": 12.3,
+  "recall": 88.3,
+  "dels": 103,
+  "subs": 34,
+  "ins": 7,
+  "secs": 26
+ },
+ "voc|snr-3|A_vad0.4_current": {
+  "wer": 16.7,
+  "recall": 84.2,
+  "dels": 130,
+  "subs": 55,
+  "ins": 11,
+  "secs": 25
+ },
+ "voc|snr-3|B_vad0.2_long": {
+  "wer": 18.6,
+  "recall": 82.2,
+  "dels": 133,
+  "subs": 76,
+  "ins": 9,
+  "secs": 24
+ },
+ "voc|snr-3|C_novad": {
+  "wer": 17.5,
+  "recall": 83.7,
+  "dels": 122,
+  "subs": 69,
+  "ins": 14,
+  "secs": 27
+ }
+}

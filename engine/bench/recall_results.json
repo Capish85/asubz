@@ -1,0 +1,66 @@
+{
+ "snr3|C_novad": {
+  "wer": 11.2,
+  "recall": 89.0,
+  "dels": 94,
+  "subs": 35,
+  "ins": 2,
+  "secs": 26
+ },
+ "snr3|E_novad_nofilters": {
+  "wer": 11.2,
+  "recall": 89.0,
+  "dels": 94,
+  "subs": 35,
+  "ins": 2,
+  "secs": 26
+ },
+ "snr3|F_vad0.2_nofilters": {
+  "wer": 9.2,
+  "recall": 91.1,
+  "dels": 55,
+  "subs": 49,
+  "ins": 4,
+  "secs": 28
+ },
+ "snr3|G_novad_nofilters_chunk": {
+  "wer": 15.0,
+  "recall": 86.3,
+  "dels": 110,
+  "subs": 50,
+  "ins": 16,
+  "secs": 33
+ },
+ "snr-3|C_novad": {
+  "wer": 17.8,
+  "recall": 83.5,
+  "dels": 134,
+  "subs": 59,
+  "ins": 16,
+  "secs": 26
+ },
+ "snr-3|E_novad_nofilters": {
+  "wer": 17.8,
+  "recall": 83.5,
+  "dels": 134,
+  "subs": 59,
+  "ins": 16,
+  "secs": 26
+ },
+ "snr-3|F_vad0.2_nofilters": {
+  "wer": 21.6,
+  "recall": 79.2,
+  "dels": 206,
+  "subs": 38,
+  "ins": 9,
+  "secs": 24
+ },
+ "snr-3|G_novad_nofilters_chunk": {
+  "wer": 22.0,
+  "recall": 79.4,
+  "dels": 176,
+  "subs": 66,
+  "ins": 16,
+  "secs": 35
+ }
+}

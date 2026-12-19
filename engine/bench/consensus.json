@@ -1,0 +1,86 @@
+{
+ "snr99|P_mix": {
+  "wer": 2.1,
+  "recall": 98.0,
+  "dels": 1,
+  "subs": 22,
+  "ins": 2
+ },
+ "snr99|consensus": {
+  "wer": 3.4,
+  "recall": 98.0,
+  "dels": 1,
+  "subs": 22,
+  "ins": 17
+ },
+ "snr99|consensus_pref_P": {
+  "wer": 2.1,
+  "recall": 98.0,
+  "dels": 1,
+  "subs": 22,
+  "ins": 2
+ },
+ "snr10|P_mix": {
+  "wer": 3.8,
+  "recall": 96.4,
+  "dels": 9,
+  "subs": 33,
+  "ins": 2
+ },
+ "snr10|consensus": {
+  "wer": 3.8,
+  "recall": 96.5,
+  "dels": 11,
+  "subs": 30,
+  "ins": 3
+ },
+ "snr10|consensus_pref_P": {
+  "wer": 3.5,
+  "recall": 96.6,
+  "dels": 9,
+  "subs": 31,
+  "ins": 1
+ },
+ "snr3|P_mix": {
+  "wer": 7.8,
+  "recall": 92.5,
+  "dels": 33,
+  "subs": 55,
+  "ins": 4
+ },
+ "snr3|consensus": {
+  "wer": 7.4,
+  "recall": 93.0,
+  "dels": 39,
+  "subs": 43,
+  "ins": 5
+ },
+ "snr3|consensus_pref_P": {
+  "wer": 6.9,
+  "recall": 93.3,
+  "dels": 27,
+  "subs": 51,
+  "ins": 3
+ },
+ "snr-3|P_mix": {
+  "wer": 16.2,
+  "recall": 84.4,
+  "dels": 85,
+  "subs": 98,
+  "ins": 7
+ },
+ "snr-3|consensus": {
+  "wer": 16.5,
+  "recall": 85.0,
+  "dels": 78,
+  "subs": 98,
+  "ins": 17
+ },
+ "snr-3|consensus_pref_P": {
+  "wer": 15.4,
+  "recall": 85.5,
+  "dels": 77,
+  "subs": 93,
+  "ins": 10
+ }
+}
