@@ -43,6 +43,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         _library.ItemAdded += OnItemAdded;
         _library.ItemUpdated += OnItemUpdated;
         _cts = new CancellationTokenSource();
+        _ = Task.Run(_generator.CleanTempFiles);   // at server start: leftovers of a job that was cut off
         _loop = Task.Run(() => RunAsync(_cts.Token));
         return Task.CompletedTask;
     }

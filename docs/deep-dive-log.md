@@ -16,6 +16,7 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 8 | EngineClient, AsubzController, config.html | done |
 | 9 | Engine: server.py, pipeline.py, audio.py, cues.py | done |
 | 10 | Packaging scripts, CI and release workflows | done |
+| 11 | Plugin.cs, service registration, ItemRefresher, configuration, csproj | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -213,3 +214,19 @@ the ffmpeg tests pass locally with `ASUBZ_REQUIRE_FFMPEG=1`; Ubuntu's ffmpeg 6.x
 Notes / ideas (not done):
 - ONNX Runtime also ships win-arm64 natives; the zip has linux-x64/arm64, win-x64, osx-arm64 only. Adding win-arm64
   grows the zip for a rare platform — user's call. Intel Macs (osx-x64) have no ONNX Runtime build at all.
+
+## Run 11 — plugin wiring, configuration, project file (2026-12-20)
+
+Fixed:
+- **Leftover temporary audio filled the temp folder.** Extracted audio (asubz-<guid>.wav/.flac, ~230 MB for a 2-hour
+  film) is deleted after use, but not when Jellyfin is stopped, restarted or crashes mid-job; those files stayed
+  forever. Now removed at server start and at the start of each scheduled run: only our own file names, only older than
+  12 h (a running job deletes its own file within minutes).
+
+Looked at, no change: plugin id/pages, DI registrations (singletons + hosted AutoProcessor), ItemRefresher (single-item
+refresh, alternate versions), configuration defaults, csproj (Jellyfin API pinned to 12.0, embedded assets).
+
+Notes / ideas (not done):
+- `JobTimeoutMinutes` (remote engine) is configurable in the XML but not on the settings page.
+- Whether `MetadataRefreshMode.Default` makes Jellyfin pick up subtitles written to the metadata folder is still only
+  verifiable in a real Jellyfin (open since v0.5.0).

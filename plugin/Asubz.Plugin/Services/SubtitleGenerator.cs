@@ -45,6 +45,38 @@ public sealed class SubtitleGenerator
 
     private static string TempFolder => Plugin.Instance?.TempFolder ?? Path.GetTempPath();
 
+    /// <summary>Removes extracted audio (asubz-*.wav/.flac, up to ~230 MB per film) left behind when Jellyfin was stopped or
+    /// crashed mid-job. Only files older than <paramref name="olderThan"/>: a running job reads and deletes its own file
+    /// within minutes. Returns how many were removed.</summary>
+    public static int CleanTempFiles(string folder, TimeSpan olderThan, DateTime nowUtc)
+    {
+        var n = 0;
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(folder, "asubz-*.*"))
+            {
+                var ext = Path.GetExtension(f);
+                if (!ext.Equals(".wav", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".flac", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(f)["asubz-".Length..], "N", out _)) continue;   // only our own names
+                try
+                {
+                    if (nowUtc - File.GetLastWriteTimeUtc(f) < olderThan) continue;
+                    File.Delete(f); n++;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* in use or not ours to delete */ }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or DirectoryNotFoundException) { }
+        return n;
+    }
+
+    /// <summary><see cref="CleanTempFiles(string, TimeSpan, DateTime)"/> on the plugin's temp folder, logging what it did.</summary>
+    public void CleanTempFiles()
+    {
+        var n = CleanTempFiles(TempFolder, TimeSpan.FromHours(12), DateTime.UtcNow);
+        if (n > 0) _log.LogInformation("Asubz: removed {Count} leftover temporary audio file(s) from {Folder}", n, TempFolder);
+    }
+
     public ModelStore Models => _models ??= new ModelStore(Path.Combine(DataFolder, "models"), CreateDownloadClient(), _log);
 
     private HttpClient CreateDownloadClient()

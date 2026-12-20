@@ -36,6 +36,7 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
         if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
             throw new InvalidOperationException($"Asubz engine not reachable at {cfg.EngineUrl} (or turn off 'Use a separate engine' to use the built-in one)");
 
+        _generator.CleanTempFiles();
         var orphans = _generator.Generated.CleanOrphans();
         if (orphans > 0) _log.LogInformation("Asubz: removed {Count} generated subtitle(s) whose video is gone", orphans);
 
