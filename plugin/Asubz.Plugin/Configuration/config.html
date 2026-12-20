@@ -1,171 +1,465 @@
 <!DOCTYPE html>
-<html>
-<head><meta charset="utf-8"><title>Asubz</title></head>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Asubz</title>
+</head>
 <body>
-<div id="AsubzConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-checkbox">
-  <div data-role="content">
-    <div class="content-primary">
-      <form id="AsubzConfigForm">
-        <p>Asubz transcribes English dialogue on this server's CPU with its built-in engine and translates it to Swedish
-           and Spanish. The models are downloaded automatically the first time they are needed: the speech model is about
-           650 MB, each translation model about 110 MB.</p>
-        <div class="inputContainer">
-          <label class="inputLabel inputLabelUnfocused" for="CpuThreads">CPU threads (0 = half of the cores)</label>
-          <input id="CpuThreads" type="number" min="0" is="emby-input" />
+<div id="AsubzConfigPage" data-role="page" class="page type-interior pluginConfigurationPage"
+     data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <style>
+        /* Same design system as Jellyfink's settings page (header, pill tabs, card sections, sticky save bar). */
+        #AsubzConfigPage { --az-accent: #9945f0; --az-accent-2: #22bbff; --az-card: rgba(127,127,127,.06);
+            --az-line: rgba(127,127,127,.22); --az-radius: 10px; }
+        #AsubzConfigPage .az-wrap { max-width: 980px; margin: 0 auto; padding-bottom: 5.5em; }
+
+        /* Header */
+        #AsubzConfigPage .az-header { display: flex; align-items: center; gap: .9em; flex-wrap: wrap; position: sticky; top: 0; z-index: 6;
+            padding: .5em 0; margin: 0 0 .8em; background: var(--az-bg, rgba(20,20,24,.94)); backdrop-filter: blur(8px); }
+        #AsubzConfigPage .az-logo { width: 2.8em; height: 2.8em; border-radius: 12px; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center; color: #fff;
+            background: linear-gradient(135deg, var(--az-accent), var(--az-accent-2)); box-shadow: 0 4px 14px rgba(153,69,240,.35); }
+        #AsubzConfigPage .az-logo .material-icons { font-size: 1.6em; }
+        #AsubzConfigPage .az-header-title { flex: 1; min-width: 200px; }
+        #AsubzConfigPage .az-header h2 { margin: 0; font-size: 1.6em; line-height: 1.1; }
+        #AsubzConfigPage .az-sub { opacity: .6; font-size: .85em; margin-top: .15em; }
+        #AsubzConfigPage .az-chip { border: 1px solid var(--az-line); background: transparent; color: inherit; border-radius: 999px;
+            padding: .35em .9em; font-size: .8em; cursor: pointer; opacity: .8; text-decoration: none; }
+        #AsubzConfigPage .az-chip:hover { opacity: 1; background: rgba(153,69,240,.12); }
+
+        /* Tabs as a pill bar */
+        #AsubzConfigPage .az-tabs { display: flex; overflow-x: auto; background: var(--az-card); border: 1px solid var(--az-line);
+            border-radius: 999px; padding: .3em; gap: .2em; margin: 0 0 1.4em; }
+        #AsubzConfigPage .az-tab-btn { display: flex; align-items: center; justify-content: center; gap: .35em; flex: 1;
+            padding: .5em 1.1em; background: transparent; border: none; border-radius: 999px; color: inherit; opacity: .5;
+            font-size: .86em; font-weight: 600; cursor: pointer; white-space: nowrap; }
+        #AsubzConfigPage .az-tab-btn .material-icons { font-size: 1.05em; }
+        #AsubzConfigPage .az-tab-btn:hover { opacity: .75; background: rgba(127,127,127,.06); }
+        #AsubzConfigPage .az-tab-btn.az-active { background: var(--az-accent); color: #fff; opacity: 1; box-shadow: 0 2px 8px rgba(153,69,240,.4); }
+        @media (max-width: 640px) { #AsubzConfigPage .az-tab-btn { flex: 0 0 auto; } }
+        #AsubzConfigPage .az-tab { display: none; }
+        #AsubzConfigPage .az-tab.az-active { display: block; animation: azfade .18s ease-out; }
+        @keyframes azfade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+        /* Sections as cards */
+        #AsubzConfigPage fieldset.az-section { background: var(--az-card); border: 1px solid var(--az-line);
+            border-radius: var(--az-radius); padding: 1.1em 1.4em 1.2em; margin: 0 0 1.3em; }
+        #AsubzConfigPage fieldset.az-section legend { display: flex; align-items: center; gap: .35em; padding: 0 .6em;
+            font-size: .78em; font-weight: 700; text-transform: uppercase; letter-spacing: .055em; color: var(--az-accent); }
+        #AsubzConfigPage fieldset.az-section legend .material-icons { font-size: 1.05em; }
+        #AsubzConfigPage .az-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1em; }
+        @media (max-width: 560px) { #AsubzConfigPage .az-grid2 { grid-template-columns: 1fr; } }
+
+        /* Text */
+        #AsubzConfigPage .az-hint { opacity: .6; font-size: .82em; line-height: 1.5; margin-top: .2em; }
+        #AsubzConfigPage.az-nodesc .az-hint, #AsubzConfigPage.az-nodesc .fieldDescription { display: none; }
+        #AsubzConfigPage .az-info { display: flex; gap: .7em; align-items: flex-start; padding: .8em 1em; margin-bottom: 1.1em;
+            border-radius: var(--az-radius); background: rgba(34,187,255,.07); border: 1px solid rgba(34,187,255,.25); font-size: .88em; line-height: 1.5; }
+        #AsubzConfigPage .az-info .material-icons { color: var(--az-accent-2); flex-shrink: 0; }
+        #AsubzConfigPage .az-result { font-size: .88em; opacity: .85; }
+
+        /* Status banner and tiles */
+        #AsubzConfigPage .az-status-banner { display: flex; align-items: center; gap: .6em; padding: .8em 1.1em; margin-bottom: 1.1em;
+            border-radius: var(--az-radius); border-left: 4px solid var(--az-line); background: var(--az-card); font-size: .9em; line-height: 1.4; }
+        #AsubzConfigPage .az-status-banner .material-icons { font-size: 1.4em; opacity: .7; flex-shrink: 0; }
+        #AsubzConfigPage .az-status-banner.az-running { border-left-color: var(--az-accent-2); }
+        #AsubzConfigPage .az-status-banner.az-running .material-icons { color: var(--az-accent-2); opacity: 1; animation: azspin 1.4s linear infinite; }
+        #AsubzConfigPage .az-status-banner.az-waiting { border-left-color: #e0a000; }
+        #AsubzConfigPage .az-status-banner.az-waiting .material-icons { color: #e0a000; opacity: 1; }
+        #AsubzConfigPage .az-status-banner.az-error { border-left-color: #e74c3c; }
+        #AsubzConfigPage .az-status-banner.az-error .material-icons { color: #e74c3c; opacity: 1; }
+        @keyframes azspin { to { transform: rotate(360deg); } }
+        #AsubzConfigPage .az-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .8em; margin-bottom: 1.2em; }
+        #AsubzConfigPage .az-tile { background: var(--az-card); border: 1px solid var(--az-line); border-radius: var(--az-radius); padding: .9em 1.1em; }
+        #AsubzConfigPage .az-tile-v { font-size: 1.5em; font-weight: 700; line-height: 1.2; }
+        #AsubzConfigPage .az-tile-l { font-size: .75em; opacity: .6; text-transform: uppercase; letter-spacing: .05em; }
+
+        /* Lists (search results, failed items) */
+        #AsubzConfigPage .az-list { border: 1px solid var(--az-line); border-radius: 8px; padding: .2em .9em; margin: .6em 0; }
+        #AsubzConfigPage .az-list:empty { display: none; }
+        #AsubzConfigPage .az-row { display: flex; align-items: center; gap: .75em; flex-wrap: wrap; padding: .6em 0; border-bottom: 1px solid rgba(127,127,127,.1); }
+        #AsubzConfigPage .az-row:last-child { border-bottom: none; }
+        #AsubzConfigPage .az-row:hover { background: rgba(153,69,240,.04); }
+        #AsubzConfigPage .az-row-main { flex: 1; min-width: 200px; font-size: .9em; word-break: break-all; }
+        #AsubzConfigPage .az-row-sub { opacity: .6; font-size: .82em; }
+        #AsubzConfigPage .az-search { display: flex; align-items: center; gap: .4em; border: 1px solid var(--az-line);
+            border-radius: 999px; padding: .45em .9em; background: var(--az-card); }
+        #AsubzConfigPage .az-search input { background: transparent; border: none; outline: none; color: inherit; width: 100%; font-size: .95em; }
+        #AsubzConfigPage .az-search .material-icons { opacity: .6; font-size: 1.2em; }
+
+        /* Buttons in the brand colour */
+        #AsubzConfigPage button[is="emby-button"].raised { border-radius: 8px !important; margin: 0 !important; }
+        #AsubzConfigPage button[is="emby-button"].button-submit, #AsubzConfigPage button[is="emby-button"]#AsubzSaveCheck {
+            background-color: var(--az-accent) !important; color: #fff !important; }
+        #AsubzConfigPage button[is="emby-button"].button-submit:hover, #AsubzConfigPage button[is="emby-button"]#AsubzSaveCheck:hover {
+            background-color: #a855f7 !important; }
+        #AsubzConfigPage button[is="emby-button"].raised:not(.button-submit):not(.button-delete):not(#AsubzSaveCheck) {
+            background-color: rgba(153,69,240,.12) !important; border: 1px solid rgba(153,69,240,.35) !important; color: #b87af5 !important; }
+        #AsubzConfigPage button[is="emby-button"].raised:not(.button-submit):not(.button-delete):not(#AsubzSaveCheck):hover {
+            background-color: rgba(153,69,240,.22) !important; }
+        #AsubzConfigPage button[is="emby-button"].button-delete { background-color: rgba(231,76,60,.12) !important;
+            border: 1px solid rgba(231,76,60,.35) !important; color: #e74c3c !important; }
+        #AsubzConfigPage .az-actions { display: flex; gap: .6em; align-items: center; flex-wrap: wrap; margin-top: .6em; }
+
+        /* Sticky save bar */
+        #AsubzConfigPage .az-savebar { display: flex; flex-wrap: wrap; gap: .4em .75em; align-items: center; position: sticky; bottom: 0; z-index: 5;
+            margin: 1.5em -1em 0; padding: .8em 1em; background: rgba(24,24,28,.92); backdrop-filter: blur(8px);
+            border: 1px solid rgba(153,69,240,.35); border-radius: var(--az-radius) var(--az-radius) 0 0; box-shadow: 0 -6px 20px rgba(0,0,0,.3); }
+        #AsubzConfigPage .az-dirty { display: none; align-items: center; gap: .4em; color: #e0a000; font-size: .85em; font-weight: 600; }
+        #AsubzConfigPage .az-dirty.az-on { display: inline-flex; }
+        #AsubzConfigPage .az-dirty::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #e0a000; }
+        #AsubzConfigPage .az-hide { display: none !important; }
+    </style>
+
+    <div data-role="content">
+        <div class="content-primary">
+            <form id="AsubzConfigForm" class="az-wrap">
+
+                <div class="az-header">
+                    <div class="az-logo"><i class="material-icons">subtitles</i></div>
+                    <div class="az-header-title"><h2>Asubz</h2><div class="az-sub">English, Swedish and Spanish subtitles made from the audio</div></div>
+                    <button type="button" class="az-chip" id="AzDescToggle" title="Show or hide the explanatory text under each setting">Descriptions: on</button>
+                    <a class="az-chip" target="_blank" rel="noopener" href="https://github.com/Capish85/asubz#readme">Help</a>
+                </div>
+
+                <div class="az-tabs">
+                    <button type="button" class="az-tab-btn az-active" data-tab="overview"><i class="material-icons">dashboard</i>Overview</button>
+                    <button type="button" class="az-tab-btn" data-tab="generate"><i class="material-icons">play_circle</i>Generate</button>
+                    <button type="button" class="az-tab-btn" data-tab="engine"><i class="material-icons">memory</i>Engine</button>
+                    <button type="button" class="az-tab-btn" data-tab="subtitles"><i class="material-icons">translate</i>Subtitles</button>
+                    <button type="button" class="az-tab-btn" data-tab="automation"><i class="material-icons">schedule</i>Automation</button>
+                    <button type="button" class="az-tab-btn" data-tab="maintenance"><i class="material-icons">build</i>Maintenance</button>
+                </div>
+
+                <!-- ══ OVERVIEW ══ -->
+                <div class="az-tab az-active" data-tab="overview">
+                    <div id="AzStatusBanner" class="az-status-banner">
+                        <i class="material-icons" id="AzStatusIcon">sync</i>
+                        <span id="AzStatus">Loading…</span>
+                    </div>
+                    <div class="az-tiles" id="AzTiles"></div>
+                    <div class="az-info"><i class="material-icons">lightbulb</i><div>New movies and episodes get subtitles automatically.
+                        For the rest of the library run <strong>Dashboard → Scheduled Tasks → Generate subtitles (Asubz)</strong> once
+                        (or give it a schedule), or pick single items on the <strong>Generate</strong> tab. The first item downloads the
+                        models (about 870 MB). Files are named <code>Film.en.asubz.srt</code> and show up as "English - asubz".</div></div>
+                </div>
+
+                <!-- ══ GENERATE ══ -->
+                <div class="az-tab" data-tab="generate">
+                    <fieldset class="az-section">
+                        <legend><i class="material-icons">play_circle</i>Generate now</legend>
+                        <label class="az-search"><i class="material-icons">search</i><input type="search" id="AsubzSearch" placeholder="Search movies and episodes…" autocomplete="off" /></label>
+                        <div class="az-hint">Makes the subtitles for one movie or episode right away (after the item in progress, if any), without waiting
+                            for the schedule, playback or the allowed hours. Also retries an item listed under failed items.</div>
+                        <div class="az-list" id="AsubzSearchResults"></div>
+                    </fieldset>
+                </div>
+
+                <!-- ══ ENGINE ══ -->
+                <div class="az-tab" data-tab="engine">
+                    <fieldset class="az-section">
+                        <legend><i class="material-icons">memory</i>Transcription engine</legend>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label>
+                                <input is="emby-checkbox" type="checkbox" id="UseRemoteEngine" />
+                                <span>Use a separate Asubz engine (GPU machine)</span>
+                            </label>
+                            <div class="fieldDescription">Off: the built-in engine transcribes on this server's CPU, nothing else to install.
+                                On: audio is sent to the Python engine on a machine with an NVIDIA GPU; it is more accurate in noisy scenes and also
+                                handles films whose dialogue isn't English.</div>
+                        </div>
+                        <div id="AzLocalFields">
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="CpuThreads">CPU threads</label>
+                                <input is="emby-input" type="number" id="CpuThreads" min="0" />
+                                <div class="az-hint">0 = half of the server's cores, so transcoding keeps its share. More threads finish sooner.</div>
+                            </div>
+                        </div>
+                        <div id="AzRemoteFields">
+                            <div class="az-grid2">
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="EngineUrl">Engine URL</label>
+                                    <input is="emby-input" type="text" id="EngineUrl" />
+                                    <div class="az-hint">For example <code>http://192.168.1.20:8765</code>.</div>
+                                </div>
+                                <div class="inputContainer">
+                                    <label class="inputLabel inputLabelUnfocused" for="EngineApiKey">API key</label>
+                                    <input is="emby-input" type="password" id="EngineApiKey" />
+                                    <div class="az-hint">The key the engine was started with (<code>-ApiKey</code>); empty if it has none.</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="az-actions">
+                            <button is="emby-button" type="button" id="AsubzTest" class="raised"><span>Check engine</span></button>
+                            <span id="AsubzTestResult" class="az-result"></span>
+                        </div>
+                        <div class="az-hint">Checks the saved settings: save first after changing them (or use <strong>Save &amp; check engine</strong> below).</div>
+                    </fieldset>
+                </div>
+
+                <!-- ══ SUBTITLES ══ -->
+                <div class="az-tab" data-tab="subtitles">
+                    <fieldset class="az-section">
+                        <legend><i class="material-icons">translate</i>Languages</legend>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label><input is="emby-checkbox" type="checkbox" id="GenerateEnglish" /><span>English</span></label>
+                            <div class="fieldDescription">Transcribed from the audio. Swedish and Spanish are translated from it.</div>
+                        </div>
+                        <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" id="GenerateSwedish" /><span>Swedish</span></label></div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label><input is="emby-checkbox" type="checkbox" id="GenerateSpanish" /><span>Spanish</span></label>
+                            <div class="fieldDescription">A language that already has a (non-forced) subtitle is skipped; existing files are never overwritten.</div>
+                        </div>
+                    </fieldset>
+                    <fieldset class="az-section">
+                        <legend><i class="material-icons">label</i>Output</legend>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label><input is="emby-checkbox" type="checkbox" id="TagGeneratedFiles" /><span>Tag generated files (.asubz)</span></label>
+                            <div class="fieldDescription">Names them <code>Film.en.asubz.srt</code>, shown in players as "English - asubz", so they are never mistaken for official subtitles.</div>
+                        </div>
+                    </fieldset>
+                </div>
+
+                <!-- ══ AUTOMATION ══ -->
+                <div class="az-tab" data-tab="automation">
+                    <fieldset class="az-section">
+                        <legend><i class="material-icons">bolt</i>New items</legend>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label><input is="emby-checkbox" type="checkbox" id="AutoProcessNewItems" /><span>Generate automatically for newly added items</span></label>
+                            <div class="fieldDescription">One at a time, once the file has stopped changing. When a whole library is added at once,
+                                the rest is left for the scheduled task.</div>
+                        </div>
+                    </fieldset>
+                    <fieldset class="az-section">
+                        <legend><i class="material-icons">nights_stay</i>Keep out of the way</legend>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label><input is="emby-checkbox" type="checkbox" id="PauseWhilePlaying" /><span>Wait while someone is watching</span></label>
+                            <div class="fieldDescription">Checked before each item, so a film in progress is finished first. Paused players and music don't count.</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label><input is="emby-checkbox" type="checkbox" id="UseTimeWindow" /><span>Only start items between these hours</span></label>
+                            <div class="fieldDescription">Server time. "From" later than "To" spans midnight (22 to 6). "Generate now" doesn't wait.</div>
+                        </div>
+                        <div class="az-grid2" id="AzWindowFields">
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="WindowStartHour">From (0-23)</label>
+                                <input is="emby-input" type="number" id="WindowStartHour" min="0" max="23" />
+                            </div>
+                            <div class="inputContainer">
+                                <label class="inputLabel inputLabelUnfocused" for="WindowEndHour">To (0-23)</label>
+                                <input is="emby-input" type="number" id="WindowEndHour" min="0" max="23" />
+                            </div>
+                        </div>
+                    </fieldset>
+                    <fieldset class="az-section">
+                        <legend><i class="material-icons">event_repeat</i>Scheduled task</legend>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="MaxItemsPerRun">Max items per run</label>
+                            <input is="emby-input" type="number" id="MaxItemsPerRun" min="0" />
+                            <div class="az-hint">0 = no limit. The task "Generate subtitles (Asubz)" is manual until you give it a schedule under Dashboard → Scheduled Tasks.</div>
+                        </div>
+                    </fieldset>
+                </div>
+
+                <!-- ══ MAINTENANCE ══ -->
+                <div class="az-tab" data-tab="maintenance">
+                    <fieldset class="az-section">
+                        <legend><i class="material-icons">error_outline</i>Failed items</legend>
+                        <div class="az-hint">Items that failed 3 times are skipped until the file changes. Clear them to retry on the next run.</div>
+                        <div class="az-list" id="AsubzFailures"></div>
+                        <div class="az-actions">
+                            <button is="emby-button" type="button" id="AsubzClear" class="raised button-delete"><span>Clear all</span></button>
+                        </div>
+                    </fieldset>
+                    <fieldset class="az-section">
+                        <legend><i class="material-icons">delete_sweep</i>Deleted subtitles</legend>
+                        <div class="az-hint">A subtitle you delete is not generated again (a replaced video gets new ones automatically).
+                            To have deleted ones made again on the next run:</div>
+                        <div class="az-actions">
+                            <button is="emby-button" type="button" id="AsubzForget" class="raised"><span>Allow regenerating deleted subtitles</span></button>
+                            <span id="AsubzForgetResult" class="az-result"></span>
+                        </div>
+                    </fieldset>
+                </div>
+
+                <div class="az-savebar">
+                    <span class="az-dirty" id="AzDirty">Unsaved changes</span>
+                    <button is="emby-button" type="submit" class="raised button-submit"><span>Save</span></button>
+                    <button is="emby-button" type="button" id="AsubzSaveCheck" class="raised"><span>Save &amp; check engine</span></button>
+                </div>
+
+            </form>
         </div>
-        <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="UseRemoteEngine" /><span>Use a separate Asubz engine instead (GPU machine, also transcribes films in other languages)</span></label>
-        <div class="inputContainer">
-          <label class="inputLabel inputLabelUnfocused" for="EngineUrl">Engine URL</label>
-          <input id="EngineUrl" type="text" is="emby-input" />
-        </div>
-        <div class="inputContainer">
-          <label class="inputLabel inputLabelUnfocused" for="EngineApiKey">Engine API key (optional)</label>
-          <input id="EngineApiKey" type="password" is="emby-input" />
-        </div>
-        <div class="inputContainer">
-          <label class="inputLabel inputLabelUnfocused" for="MaxItemsPerRun">Max items per run (0 = unlimited)</label>
-          <input id="MaxItemsPerRun" type="number" min="0" is="emby-input" />
-        </div>
-        <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="GenerateEnglish" /><span>English</span></label>
-        <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="GenerateSwedish" /><span>Swedish</span></label>
-        <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="GenerateSpanish" /><span>Spanish</span></label>
-        <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="TagGeneratedFiles" /><span>Tag generated files (.asubz)</span></label>
-        <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="AutoProcessNewItems" /><span>Generate automatically for newly added items</span></label>
-        <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="PauseWhilePlaying" /><span>Wait while someone is watching (checked before each item)</span></label>
-        <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="UseTimeWindow" /><span>Only start items between these hours (server time):</span></label>
-        <div class="inputContainer" style="display:flex;gap:1em;align-items:center">
-          <input id="WindowStartHour" type="number" min="0" max="23" is="emby-input" label="From (0-23)" />
-          <input id="WindowEndHour" type="number" min="0" max="23" is="emby-input" label="To (0-23)" />
-        </div>
-        <div class="fieldDescription">For example 1 to 7. "From" later than "To" spans midnight (22 to 6). The scheduled task and new items
-          wait for the window; "Generate now" below doesn't.</div>
-        <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
-      </form>
-      <div class="verticalSection">
-        <h2 class="sectionTitle">Engine</h2>
-        <p>Checks the saved settings: save first after changing them.</p>
-        <button is="emby-button" type="button" id="AsubzTest" class="raised"><span>Check engine</span></button>
-        <span id="AsubzTestResult" style="margin-left:1em"></span>
-      </div>
-      <div class="verticalSection">
-        <h2 class="sectionTitle">Generate now</h2>
-        <p>Subtitles for one movie or episode right away (after the item in progress, if any), without waiting for
-           the schedule, playback or the allowed hours. Also retries an item listed under failed items.</p>
-        <div class="inputContainer">
-          <input id="AsubzSearch" type="search" is="emby-input" label="Search movies and episodes" />
-        </div>
-        <div id="AsubzSearchResults"></div>
-      </div>
-      <div class="verticalSection">
-        <h2 class="sectionTitle">Failed items</h2>
-        <p>Items that failed 3 times are skipped until the file changes. Clear them to retry.</p>
-        <button is="emby-button" type="button" id="AsubzClear" class="raised"><span>Clear all</span></button>
-        <table style="width:100%;margin-top:1em"><thead><tr><th style="text-align:left">File</th><th>Attempts</th><th style="text-align:left">Last error</th></tr></thead>
-          <tbody id="AsubzFailures"></tbody></table>
-      </div>
-      <div class="verticalSection">
-        <h2 class="sectionTitle">Deleted subtitles</h2>
-        <p>A subtitle you delete is not generated again (a replaced video gets new ones automatically).
-           To have deleted ones made again on the next run:</p>
-        <button is="emby-button" type="button" id="AsubzForget" class="raised"><span>Allow regenerating deleted subtitles</span></button>
-        <span id="AsubzForgetResult" style="margin-left:1em"></span>
-      </div>
     </div>
-  </div>
-  <script type="text/javascript">
-    var pluginId = '6f1c2a4e-3b7d-4c55-9a0e-5d8b1e2f7a10';
-    var ids = ['UseRemoteEngine','GenerateEnglish','GenerateSwedish','GenerateSpanish','TagGeneratedFiles','AutoProcessNewItems','PauseWhilePlaying','UseTimeWindow'];
-    function intOr0(sel) { var v = parseInt(document.querySelector(sel).value, 10); return isNaN(v) || v < 0 ? 0 : v; }
-    function hour(sel) { return Math.min(23, intOr0(sel)); }
-    function itemLabel(i) {
-      return i.Type === 'Episode'
-        ? (i.SeriesName || '') + ' S' + ('0' + (i.ParentIndexNumber || 0)).slice(-2) + 'E' + ('0' + (i.IndexNumber || 0)).slice(-2) + ' ' + (i.Name || '')
-        : (i.Name || '') + (i.ProductionYear ? ' (' + i.ProductionYear + ')' : '');
-    }
-    var searchTimer = null;
-    document.querySelector('#AsubzSearch').addEventListener('input', function () {
-      clearTimeout(searchTimer);
-      var term = this.value.trim(), out = document.querySelector('#AsubzSearchResults');
-      if (term.length < 2) { out.innerHTML = ''; return; }
-      searchTimer = setTimeout(function () {
-        ApiClient.getItems(ApiClient.getCurrentUserId(), { SearchTerm: term, IncludeItemTypes: 'Movie,Episode', Recursive: true, Limit: 15 })
-          .then(function (r) {
-            var items = r.Items || [];
-            out.innerHTML = items.length ? items.map(function (i) {
-              return '<div style="display:flex;align-items:center;gap:1em;margin:.3em 0"><button is="emby-button" type="button" class="raised asubzGen" data-id="' +
-                esc(i.Id) + '"><span>Generate now</span></button><span>' + esc(itemLabel(i)) + '</span><span class="asubzGenResult"></span></div>';
-            }).join('') : '<p>Nothing found.</p>';
-          });
-      }, 300);
-    });
-    document.querySelector('#AsubzSearchResults').addEventListener('click', function (e) {
-      var b = e.target.closest('.asubzGen'); if (!b) return;
-      var res = b.parentNode.querySelector('.asubzGenResult'); res.textContent = 'Starting...';
-      ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Generate/' + b.getAttribute('data-id')) }).then(function () {
-        res.textContent = 'Started: the subtitles appear in a few minutes (progress in the server log).'; loadFailures();
-      }, function (r) {
-        if (r && r.json) r.json().then(function (j) { res.textContent = 'Not started: ' + (j.problem || 'error'); }, function () { res.textContent = 'Not started'; });
-        else res.textContent = 'Not started';
-      });
-    });
-    function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
-    function loadFailures() {
-      ApiClient.getJSON(ApiClient.getUrl('Asubz/Failures')).then(function (list) {
-        var rows = list.map(function (f) {
-          return '<tr><td>' + esc(f.Path) + '</td><td style="text-align:center">' + esc(f.Attempts) + (f.Skipped ? ' (skipped)' : '') +
-                 '</td><td>' + esc(f.LastError) + '</td></tr>';
+
+    <script type="text/javascript">
+    (function () {
+        var page = document.querySelector('#AsubzConfigPage');
+        var pluginId = '6f1c2a4e-3b7d-4c55-9a0e-5d8b1e2f7a10';
+        var ids = ['UseRemoteEngine','GenerateEnglish','GenerateSwedish','GenerateSpanish','TagGeneratedFiles','AutoProcessNewItems','PauseWhilePlaying','UseTimeWindow'];
+        var timer = null, searchTimer = null, health = null;
+        function q(s) { return page.querySelector(s); }
+        function intOr0(sel) { var v = parseInt(q(sel).value, 10); return isNaN(v) || v < 0 ? 0 : v; }
+        function hour(sel) { return Math.min(23, intOr0(sel)); }
+        function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+        function fileName(p) { return String(p || '').split(/[\\/]/).pop(); }
+        function urlProblem(u) { return /^https?:\/\/[^\s\/]+/i.test((u || '').trim()) ? null : 'The Engine URL must look like http://192.168.1.20:8765'; }
+
+        // ── tabs, descriptions, dirty marker, dependent fields ──
+        page.addEventListener('click', function (e) {
+            var b = e.target.closest ? e.target.closest('.az-tab-btn') : null;
+            if (!b) return;
+            var tab = b.getAttribute('data-tab');
+            Array.prototype.forEach.call(page.querySelectorAll('.az-tab-btn'), function (x) { x.classList.toggle('az-active', x === b); });
+            Array.prototype.forEach.call(page.querySelectorAll('.az-tab'), function (p) { p.classList.toggle('az-active', p.getAttribute('data-tab') === tab); });
+            try { sessionStorage.setItem('asubz.tab', tab); } catch (x) { }
+            if (tab === 'maintenance') loadFailures();
         });
-        document.querySelector('#AsubzFailures').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="3">None</td></tr>';
-      });
-    }
-    document.querySelector('#AsubzTest').addEventListener('click', function () {
-      var out = document.querySelector('#AsubzTestResult'); out.textContent = 'Testing...';
-      ApiClient.getJSON(ApiClient.getUrl('Asubz/Engine/Health')).then(function (r) {
-        if (r.builtIn && !r.platformOk) out.textContent = 'The built-in engine cannot run on this platform (' + r.platform + '); use a separate engine.';
-        else if (r.builtIn) out.textContent = 'Built-in engine, ' + r.threads + ' CPU threads; ' +
-          (r.modelReady ? 'models downloaded (' + r.modelMB + ' MB).' : r.missingMB + ' MB of models still to download (fetched on the first run).');
-        else out.textContent = (r.ok ? 'OK: ' + r.url : 'Problem with ' + r.url + ': ' + (r.problem || 'not reachable'));
-      }, function () { out.textContent = 'Request failed'; });
-    });
-    document.querySelector('#AsubzClear').addEventListener('click', function () {
-      ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('Asubz/Failures') }).then(loadFailures);
-    });
-    document.querySelector('#AsubzForget').addEventListener('click', function () {
-      ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('Asubz/Deleted'), dataType: 'json' }).then(function (n) {
-        document.querySelector('#AsubzForgetResult').textContent = n + ' will be generated again on the next run.';
-      });
-    });
-    function urlProblem(u) { return /^https?:\/\/[^\s\/]+/i.test((u || '').trim()) ? null : 'The Engine URL must look like http://192.168.1.20:8765'; }
-    document.querySelector('#AsubzConfigPage').addEventListener('pageshow', function () {
-      loadFailures();
-      ApiClient.getPluginConfiguration(pluginId).then(function (c) {
-        document.querySelector('#EngineUrl').value = c.EngineUrl;
-        document.querySelector('#EngineApiKey').value = c.EngineApiKey;
-        document.querySelector('#MaxItemsPerRun').value = c.MaxItemsPerRun;
-        document.querySelector('#CpuThreads').value = c.CpuThreads;
-        document.querySelector('#WindowStartHour').value = c.WindowStartHour;
-        document.querySelector('#WindowEndHour').value = c.WindowEndHour;
-        ids.forEach(function (i) { document.querySelector('#' + i).checked = c[i]; });
-      });
-    });
-    document.querySelector('#AsubzConfigForm').addEventListener('submit', function (e) {
-      e.preventDefault();
-      if (document.querySelector('#UseRemoteEngine').checked && urlProblem(document.querySelector('#EngineUrl').value)) {
-        Dashboard.alert(urlProblem(document.querySelector('#EngineUrl').value));
-        return;
-      }
-      ApiClient.getPluginConfiguration(pluginId).then(function (c) {
-        c.EngineUrl = document.querySelector('#EngineUrl').value;
-        c.EngineApiKey = document.querySelector('#EngineApiKey').value;
-        c.MaxItemsPerRun = intOr0('#MaxItemsPerRun');
-        c.CpuThreads = intOr0('#CpuThreads');
-        c.WindowStartHour = hour('#WindowStartHour');
-        c.WindowEndHour = hour('#WindowEndHour');
-        ids.forEach(function (i) { c[i] = document.querySelector('#' + i).checked; });
-        ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
-      });
-    });
-  </script>
+        function showTab(tab) { var b = q('.az-tab-btn[data-tab="' + tab + '"]'); if (b) b.click(); }
+        function setDesc(on) { page.classList.toggle('az-nodesc', !on); q('#AzDescToggle').textContent = 'Descriptions: ' + (on ? 'on' : 'off'); }
+        q('#AzDescToggle').addEventListener('click', function () {
+            var on = page.classList.contains('az-nodesc');
+            setDesc(on); try { localStorage.setItem('asubz.desc', on ? '1' : '0'); } catch (x) { }
+        });
+        function dirty(on) { q('#AzDirty').classList.toggle('az-on', on); }
+        function dependents() {
+            var remote = q('#UseRemoteEngine').checked;
+            q('#AzRemoteFields').classList.toggle('az-hide', !remote);
+            q('#AzLocalFields').classList.toggle('az-hide', remote);
+            q('#AzWindowFields').classList.toggle('az-hide', !q('#UseTimeWindow').checked);
+        }
+        q('#AsubzConfigForm').addEventListener('input', function (e) { if (e.target.id !== 'AsubzSearch') dirty(true); });
+        q('#AsubzConfigForm').addEventListener('change', function (e) { if (e.target.id !== 'AsubzSearch') { dirty(true); dependents(); } });
+
+        // ── overview ──
+        function tile(value, label) { return '<div class="az-tile"><div class="az-tile-v">' + esc(value) + '</div><div class="az-tile-l">' + esc(label) + '</div></div>'; }
+        function banner(kind, icon, text) {
+            q('#AzStatusBanner').className = 'az-status-banner' + (kind ? ' az-' + kind : '');
+            q('#AzStatusIcon').textContent = icon; q('#AzStatus').textContent = text;
+        }
+        function engineText(r) {
+            if (!r) return '';
+            if (r.builtIn && !r.platformOk) return 'The built-in engine cannot run on this platform (' + r.platform + '); use a separate engine.';
+            if (r.builtIn) return 'Built-in engine, ' + r.threads + ' CPU threads; ' +
+                (r.modelReady ? 'models downloaded (' + r.modelMB + ' MB).' : r.missingMB + ' MB of models still to download (fetched on the first run).');
+            return r.ok ? 'OK: ' + r.url : 'Problem with ' + r.url + ': ' + (r.problem || 'not reachable');
+        }
+        function loadHealth() {
+            return ApiClient.getJSON(ApiClient.getUrl('Asubz/Engine/Health')).then(function (r) { health = r; return r; }, function () { health = null; });
+        }
+        function refresh() {
+            ApiClient.getJSON(ApiClient.getUrl('Asubz/Status')).then(function (s) {
+                if (s.current) banner('running', 'sync', 'Working on ' + fileName(s.current) + (s.queued ? ' (' + s.queued + ' more queued)' : ''));
+                else if (health && !health.ok) banner('error', 'error_outline', engineText(health));
+                else if (s.queued && s.waiting) banner('waiting', 'hourglass_empty', s.queued + ' new item(s) waiting: ' + s.waiting);
+                else if (s.queued) banner('running', 'sync', s.queued + ' new item(s) queued');
+                else banner('', 'check_circle', 'Idle. ' + (s.waiting ? 'Background work would wait now: ' + s.waiting + '.' : 'Ready for new items.'));
+                var langs = s.byLanguage || {};
+                var models = !health ? '…' : !health.builtIn ? 'Remote' : health.modelReady ? 'Ready' : health.missingMB + ' MB';
+                q('#AzTiles').innerHTML =
+                    tile(s.subtitles, 'Subtitles made') +
+                    tile(s.videos, 'Videos covered') +
+                    tile((langs.en || 0) + ' / ' + (langs.sv || 0) + ' / ' + (langs.es || 0), 'en / sv / es') +
+                    tile(models, health && health.builtIn && !health.modelReady ? 'Models to download' : 'Models') +
+                    tile(s.failed + (s.skipped ? ' (' + s.skipped + ' skipped)' : ''), 'Failed items');
+            }, function () { banner('error', 'error_outline', 'Could not load the status.'); });
+        }
+
+        // ── engine check ──
+        function checkEngine() {
+            var out = q('#AsubzTestResult'); out.textContent = 'Checking…';
+            loadHealth().then(function (r) { out.textContent = r ? engineText(r) : 'Request failed'; refresh(); });
+        }
+        q('#AsubzTest').addEventListener('click', checkEngine);
+
+        // ── generate now ──
+        function itemLabel(i) {
+            return i.Type === 'Episode'
+                ? (i.SeriesName || '') + ' S' + ('0' + (i.ParentIndexNumber || 0)).slice(-2) + 'E' + ('0' + (i.IndexNumber || 0)).slice(-2) + ' · ' + (i.Name || '')
+                : (i.Name || '') + (i.ProductionYear ? ' (' + i.ProductionYear + ')' : '');
+        }
+        q('#AsubzSearch').addEventListener('input', function () {
+            clearTimeout(searchTimer);
+            var term = this.value.trim(), out = q('#AsubzSearchResults');
+            if (term.length < 2) { out.innerHTML = ''; return; }
+            searchTimer = setTimeout(function () {
+                ApiClient.getItems(ApiClient.getCurrentUserId(), { SearchTerm: term, IncludeItemTypes: 'Movie,Episode', Recursive: true, Limit: 15 })
+                    .then(function (r) {
+                        var items = r.Items || [];
+                        out.innerHTML = items.length ? items.map(function (i) {
+                            return '<div class="az-row"><div class="az-row-main">' + esc(itemLabel(i)) + '<div class="az-row-sub asubzGenResult"></div></div>' +
+                                '<button is="emby-button" type="button" class="raised asubzGen" data-id="' + esc(i.Id) + '"><span>Generate now</span></button></div>';
+                        }).join('') : '<div class="az-row"><div class="az-row-main">Nothing found.</div></div>';
+                    });
+            }, 300);
+        });
+        q('#AsubzSearchResults').addEventListener('click', function (e) {
+            var b = e.target.closest ? e.target.closest('.asubzGen') : null; if (!b) return;
+            var res = b.parentNode.querySelector('.asubzGenResult'); res.textContent = 'Starting…';
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Generate/' + b.getAttribute('data-id')) }).then(function () {
+                res.textContent = 'Started: the subtitles appear in a few minutes (see the Overview tab).'; refresh();
+            }, function (r) {
+                if (r && r.json) r.json().then(function (j) { res.textContent = 'Not started: ' + (j.problem || 'error'); }, function () { res.textContent = 'Not started'; });
+                else res.textContent = 'Not started';
+            });
+        });
+
+        // ── maintenance ──
+        function loadFailures() {
+            ApiClient.getJSON(ApiClient.getUrl('Asubz/Failures')).then(function (list) {
+                q('#AsubzFailures').innerHTML = list.length ? list.map(function (f) {
+                    return '<div class="az-row"><div class="az-row-main">' + esc(f.Path) + '<div class="az-row-sub">' + esc(f.Attempts) + ' attempt(s)' +
+                        (f.Skipped ? ', skipped' : '') + ' · ' + esc(f.LastError) + '</div></div></div>';
+                }).join('') : '<div class="az-row"><div class="az-row-main">None</div></div>';
+            });
+        }
+        q('#AsubzClear').addEventListener('click', function () {
+            ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('Asubz/Failures') }).then(function () { loadFailures(); refresh(); });
+        });
+        q('#AsubzForget').addEventListener('click', function () {
+            ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('Asubz/Deleted'), dataType: 'json' }).then(function (n) {
+                q('#AsubzForgetResult').textContent = n + ' will be generated again on the next run.';
+            });
+        });
+
+        // ── load and save ──
+        function save(then) {
+            if (q('#UseRemoteEngine').checked && urlProblem(q('#EngineUrl').value)) { Dashboard.alert(urlProblem(q('#EngineUrl').value)); showTab('engine'); return; }
+            ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                c.EngineUrl = q('#EngineUrl').value;
+                c.EngineApiKey = q('#EngineApiKey').value;
+                c.MaxItemsPerRun = intOr0('#MaxItemsPerRun');
+                c.CpuThreads = intOr0('#CpuThreads');
+                c.WindowStartHour = hour('#WindowStartHour');
+                c.WindowEndHour = hour('#WindowEndHour');
+                ids.forEach(function (i) { c[i] = q('#' + i).checked; });
+                ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
+                    Dashboard.processPluginConfigurationUpdateResult(r); dirty(false); if (then) then();
+                });
+            });
+        }
+        q('#AsubzConfigForm').addEventListener('submit', function (e) { e.preventDefault(); save(function () { loadHealth().then(refresh); }); });
+        q('#AsubzSaveCheck').addEventListener('click', function () { save(function () { showTab('engine'); checkEngine(); }); });
+
+        page.addEventListener('pageshow', function () {
+            try { setDesc(localStorage.getItem('asubz.desc') !== '0'); } catch (x) { setDesc(true); }
+            try { var t = sessionStorage.getItem('asubz.tab'); if (t) showTab(t); } catch (x) { }
+            ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                q('#EngineUrl').value = c.EngineUrl;
+                q('#EngineApiKey').value = c.EngineApiKey;
+                q('#MaxItemsPerRun').value = c.MaxItemsPerRun;
+                q('#CpuThreads').value = c.CpuThreads;
+                q('#WindowStartHour').value = c.WindowStartHour;
+                q('#WindowEndHour').value = c.WindowEndHour;
+                ids.forEach(function (i) { q('#' + i).checked = c[i]; });
+                dependents(); dirty(false);
+            });
+            loadHealth().then(refresh);
+            clearInterval(timer); timer = setInterval(refresh, 5000);
+        });
+        page.addEventListener('pagehide', function () { clearInterval(timer); timer = null; });
+    })();
+    </script>
 </div>
 </body>
 </html>

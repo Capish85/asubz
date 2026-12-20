@@ -17,7 +17,7 @@ public class ControllerTests
         PluginWiringTests.EnsurePlugin(new PluginConfiguration { UseRemoteEngine = true, EngineUrl = engineUrl });
         var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient());
         var g = new SubtitleGenerator(new Mock<IMediaSourceManager>().Object, new Mock<IMediaEncoder>().Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
-        return (new AsubzController(g, null!), g);
+        return (new AsubzController(g, null!, null!), g);
     }
 
     [Fact]

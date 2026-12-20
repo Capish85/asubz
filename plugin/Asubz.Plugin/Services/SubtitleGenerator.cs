@@ -168,12 +168,18 @@ public sealed class SubtitleGenerator
 
     /// <param name="engine">Remote engine client, or null for the built-in engine.</param>
     /// <returns>true when subtitles were written. Throws on failure (recorded in <see cref="Failures"/>).</returns>
+    private volatile string? _current;
+
+    /// <summary>The video being processed right now, or null (for the settings page).</summary>
+    public string? Current => _current;
+
     public async Task<bool> ProcessAsync(BaseItem item, EngineClient? engine, IProgress<double>? progress, CancellationToken ct)
     {
         var cfg = Plugin.Instance?.Configuration ?? throw new InvalidOperationException("Asubz is not initialised");
         if (!IsCandidate(item) || Failures.ShouldSkip(item.Path)) return false;
 
         await _gate.WaitAsync(ct).ConfigureAwait(false);
+        _current = item.Path;
         try
         {
             var streams = _sources.GetMediaStreams(item.Id);
@@ -242,7 +248,7 @@ public sealed class SubtitleGenerator
                         try { if (File.Exists(t)) File.Delete(t); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
         }
-        finally { _gate.Release(); }
+        finally { _current = null; _gate.Release(); }
     }
 
     /// <summary>Writes next to the video, or into Jellyfin's metadata folder for the item when the media folder is

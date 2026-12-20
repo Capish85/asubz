@@ -13,8 +13,30 @@ public sealed class AsubzController : ControllerBase
 {
     private readonly SubtitleGenerator _generator;
     private readonly AutoProcessor _auto;
+    private readonly WorkGate _work;
 
-    public AsubzController(SubtitleGenerator generator, AutoProcessor auto) { _generator = generator; _auto = auto; }
+    public AsubzController(SubtitleGenerator generator, AutoProcessor auto, WorkGate work) { _generator = generator; _auto = auto; _work = work; }
+
+    /// <summary>For the overview: what is happening now and what has been made.</summary>
+    [HttpGet("Status")]
+    public ActionResult<object> Status()
+    {
+        var cfg = Plugin.Instance?.Configuration;
+        if (cfg is null) return Problem("plugin not initialised");
+        var made = _generator.Generated.Snapshot().Values.ToList();
+        var failures = _generator.Failures.Snapshot().Values.ToList();
+        return Ok(new
+        {
+            current = _generator.Current,
+            waiting = _work.WaitReason(cfg),   // why background work would wait right now (null: it wouldn't)
+            queued = _auto.QueuedCount,
+            subtitles = made.Count,
+            videos = made.Select(e => e.Media).Distinct(PathCompare.Comparer).Count(),
+            byLanguage = made.GroupBy(e => e.Lang).ToDictionary(g => g.Key, g => g.Count()),
+            failed = failures.Count,
+            skipped = failures.Count(f => f.Attempts >= FailureStore.MaxAttempts),
+        });
+    }
 
     /// <summary>Generate one item's subtitles now (in the background); 400 with the reason when it can't.</summary>
     [HttpPost("Generate/{itemId}")]
