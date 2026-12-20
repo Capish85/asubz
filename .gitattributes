@@ -1,0 +1,6 @@
+# Keep binary assets byte-exact (models, audio, media), whatever core.autocrlf is set to
+*.onnx binary
+*.wav binary
+*.flac binary
+*.mkv binary
+*.zip binary

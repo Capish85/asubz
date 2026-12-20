@@ -12,8 +12,9 @@ Jellyfin server
      ├─ AudioExtractor (Jellyfin's ffmpeg)   → 16 kHz mono, dialogue-weighted down-mix, picks the right audio stream
      ├─ Built-in engine (default, CPU, ONNX Runtime)
      │    Silero VAD v6 → speech regions → Parakeet-TDT 0.6B v2 int8 per region (isolated chunks)
-     │    → word timings → cue shaping (42 chars/line, 2 lines, 1–7 s, CPS 17)  — writes English
-     ├─ EngineClient (optional)              → HTTP to the GPU engine below, for sv/es and the full ensemble
+     │    → word timings → cue shaping (42 chars/line, 2 lines, 1–7 s, CPS 17)  — English
+     │    → Opus-MT en→sv / en→es int8 per cue group (since v0.5)               — Swedish, Spanish
+     ├─ EngineClient (optional)              → HTTP to the GPU engine below: non-English audio, full ensemble, NLLB
      └─ Config page                          → engine choice, CPU threads, languages, failures, engine check
 
 Asubz GPU engine (optional, Python, FastAPI) – any machine with an NVIDIA GPU on the LAN
@@ -33,7 +34,8 @@ SHA-256 checked; ONNX Runtime ships in the zip for linux-x64/arm64, win-x64 and 
 
 ## Modern-tooling policy
 Use current best-in-class components, chosen by benchmark on our corpus rather than habit:
-- Plugin: latest Jellyfin stable — 12.4 (net10.0, targetAbi 12.4.0.0). Plugins built for 10.x do not load on 12.x.
+- Plugin: Jellyfin 12.x (net10.0). Built against the 12.0 API with targetAbi 12.0.0.0 so it loads on every 12.x
+  server; CI also compiles against 12.4. Plugins built for 10.x do not load on 12.x.
 - ASR candidates: faster-whisper with large-v3 / large-v3-turbo (CTranslate2, CUDA), KB-Whisper for Swedish,
   and NVIDIA Canary/Parakeet (NeMo) multilingual models. Pick per language by WER on the corpus.
 - VAD: Silero VAD (latest). Forced alignment for tight timing (WhisperX-style / CTC aligner).
@@ -49,7 +51,8 @@ always translated from that English, never from the original audio.
   3 dB 93.3%, -3 dB 86.1% (exact-reference LibriSpeech over film music/FX).
 - Audio is any other language → Whisper task=translate straight to English (large-v3; turbo has no translate
   training). Open question to benchmark: translate-task vs transcribe-in-source-then-NLLB-to-English.
-- Then English cues → sv and es with NLLB (1:1 cue timing). Swedish/Spanish audio gets the same treatment, so the
+- Then English cues → sv and es (1:1 cue timing): Opus-MT in the built-in engine, NLLB in the GPU engine; both
+  keep sound-only lines as they are and translate each dialogue turn on its own. Swedish/Spanish audio gets the same treatment, so the
   sv/es output for sv/es audio is a back-translation; consider keeping the native transcript as an option.
 - Language is still auto-detected per file; the KB-Whisper Swedish model is only useful if we choose the
   transcribe-then-translate route for Swedish audio.
@@ -72,12 +75,14 @@ always translated from that English, never from the original audio.
 
 ## Plugin behaviour
 - Scheduled task "Generate subtitles (Asubz)" (manual by default) + background auto-processing of newly added items
-  (waits until the file is unchanged for 2 min). One item at a time across both paths.
+  (waits until the file is unchanged for 2 min and its size holds still for 30 s; in-place upgrades with the same
+  file name are picked up from the update event). One item at a time across both paths.
 - Missing = wanted language without a non-forced subtitle track (forced-only and untagged tracks don't count).
-- Output `Name.<lang>.asubz.srt` (verified with Jellyfin's own ExternalPathParser: language set, title "asubz", not forced).
+- Output `Name.<lang>.asubz.srt` (verified with Jellyfin's own ExternalPathParser: language set, title "asubz", not forced),
+  next to the video, or in the item's metadata folder when the media folder is read-only.
 - Failure memory: 3 failed attempts → skipped until the media file changes. Engine outages never count as failures;
   the scheduled run stops and the rest is retried next run.
 
-## Open decisions (see chat)
-- Jellyfin version to target: now 12.4; confirm the user's server version.
-- Where the engine runs (any machine with an NVIDIA GPU reachable from the Jellyfin server).
+## Open decisions
+Decided: target Jellyfin 12.x from the 12.0 API; the GPU engine runs on any machine with an NVIDIA GPU reachable
+from the Jellyfin server. Still open: see the notes at the end of docs/deep-dive-log.md.

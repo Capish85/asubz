@@ -24,6 +24,7 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 16 | Engine parakeet.py and ensemble.py | done |
 | 17 | Third-party notices and licences in the zip | done |
 | 18 | Test suite: silent no-op tests, test package pins | done |
+| 19 | Repository hygiene, DESIGN.md | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -349,3 +350,19 @@ Fixed:
   can't pick up a different test framework or mocking library between runs (no download).
 
 Run 15's real-model numbers stay valid: with the variables set, those tests run as before.
+
+## Run 19 — repository hygiene and DESIGN.md (2026-12-20)
+
+Fixed:
+- **DESIGN.md had fallen behind:** it said the built-in engine writes English only (it has translated to sv/es with
+  Opus-MT since v0.5), named targetAbi 12.4 (it is 12.0, built against the oldest 12.x API), credited NLLB for all
+  translation, missed the size-stability check, same-name upgrades and the metadata-folder fallback, and listed
+  decisions as open that were made long ago.
+- **`.gitattributes`** marks the ONNX assets, test audio/media and zips as binary, so a clone with core.autocrlf can
+  never alter them. (A full `* text=auto` would rewrite the line endings of most files; not done, user's call.)
+
+Checked, fine: .gitignore keeps the venv, benchmark data (third-party licences), build output and caches out; the
+largest tracked files are the two bundled ONNX assets (1.3 MB) and the test media (0.8 MB).
+
+Note for the user: the repository stores files with mixed line endings (the warnings on every commit); normalising
+once with `* text=auto` + `git add --renormalize .` is a single large, content-free commit.
