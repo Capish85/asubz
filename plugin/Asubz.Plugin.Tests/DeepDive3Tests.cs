@@ -1,0 +1,62 @@
+using Asubz.Plugin.Local;
+using Xunit;
+
+/// <summary>Deep-dive run 3: guards around Opus-MT (cases taken from what the real models did).</summary>
+public class DeepDive3Tests
+{
+    [Theory]
+    [InlineData("Hmm.", true)] [InlineData("Mm-hmm.", true)] [InlineData("Uh-huh.", true)] [InlineData("Ha ha ha ha ha.", true)]
+    [InlineData("♪ ♪", true)] [InlineData("AAAAAAH!", true)] [InlineData("La la la la.", true)] [InlineData("1, 2, 3.", true)]
+    [InlineData("Ah!", true)] [InlineData("Ow, ow, ow!", true)]
+    [InlineData("Oh.", false)] [InlineData("Huh?", false)] [InlineData("Okay.", false)] [InlineData("A man.", false)]
+    [InlineData("Hmm. I don't know.", false)] [InlineData("Shh.", false)]
+    public void Sounds_and_interjections_are_recognised(string text, bool nonSpeech) =>
+        Assert.Equal(nonSpeech, OpusMtTranslator.IsNonSpeech(text));
+
+    [Fact]
+    public void Sounds_are_kept_and_never_sent_to_the_model()
+    {
+        var sent = new List<string>();
+        var res = OpusMtTranslator.Guarded(new[] { "Hmm.", "♪ ♪", "Go home.", "" }, t => { sent.AddRange(t); return t.Select(_ => "Gå hem.").ToArray(); });
+        Assert.Equal(new[] { "Hmm.", "♪ ♪", "Gå hem.", "" }, res);
+        Assert.Equal(new[] { "Go home." }, sent);
+    }
+
+    [Fact]
+    public void Each_dialogue_turn_is_translated_on_its_own()
+    {
+        var map = new Dictionary<string, string> { ["Where?"] = "Var?", ["Here."] = "Här." };
+        var res = OpusMtTranslator.Guarded(new[] { "- Where? - Here." }, t => t.Select(x => map[x]).ToArray());
+        Assert.Equal("- Var? - Här.", res[0]);
+    }
+
+    [Fact]
+    public void Dialogue_turn_that_is_only_a_sound_is_kept()
+    {
+        var res = OpusMtTranslator.Guarded(new[] { "- Ready? - Mm-hmm." }, t => t.Select(_ => "Redo?").ToArray());
+        Assert.Equal("- Redo? - Mm-hmm.", res[0]);
+    }
+
+    [Theory]
+    [InlineData("- Herregud. - Vad är det?", "Jesus.", "Herregud.")]
+    [InlineData("- Jag vet.", "I know.", "Jag vet.")]
+    [InlineData("Jag var - ja - trött.", "I was - well - tired.", "Jag var - ja - trött.")]
+    [InlineData("Hej-då.", "Bye-bye.", "Hej-då.")]
+    public void Invented_dashes_and_turns_are_trimmed(string output, string source, string expected) =>
+        Assert.Equal(expected, OpusMtTranslator.Clean(output, source));
+
+    [Fact]
+    public void Empty_model_output_for_a_turn_becomes_an_ellipsis_not_a_bare_dash()
+    {
+        var res = OpusMtTranslator.Guarded(new[] { "- Where? - Here." }, t => new[] { "Var?", "" });
+        Assert.Equal("- Var? - …", res[0]);
+    }
+
+    [Fact]
+    public void Cue_translation_keeps_a_cue_that_is_only_a_sound()
+    {
+        var cues = new List<Cue> { new(1, 2, "Hmm."), new(3, 5, "We should go.") };
+        var res = CueTranslator.Translate(cues, t => OpusMtTranslator.Guarded(t, s => s.Select(_ => "Vi borde gå.").ToArray()));
+        Assert.Equal(new[] { "Hmm.", "Vi borde gå." }, res.Select(c => c.Text));
+    }
+}

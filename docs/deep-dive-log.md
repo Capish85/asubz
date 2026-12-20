@@ -8,8 +8,9 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 |-----|------|--------|
 | 1 | Built-in speech path: LocalTranscriber, SileroVad, ParakeetTdt, Cues, NativeLoader, WAV reader | done |
 | 2 | ModelStore (downloads, resume, hashes) | done |
+| 3 | Built-in translation: OpusMt, OpusMtTranslator, CueTranslator | done |
 
-Not yet covered: OpusMt/OpusMtTranslator/CueTranslator, SubtitleGenerator,
+Not yet covered: SubtitleGenerator,
 GeneratedStore/FailureStore, AutoProcessor/GenerateSubtitlesTask, AudioExtractor/StreamPicker, EngineClient,
 AsubzController + config.html, engine server.py/pipeline.py/cues.py, packaging scripts + release workflow.
 
@@ -49,3 +50,23 @@ the client has no overall timeout (correct for 600 MB).
 Notes / ideas (not done):
 - IsReady checks size only. Fine while every revision bump also changes the set's folder Key — keep doing that when
   updating a model pin (otherwise a same-size file from the old revision would be accepted).
+
+## Run 3 — built-in translation (2026-12-20)
+
+Probed the real Opus-MT models (local Hugging Face cache, nothing downloaded) with 28 typical subtitle lines.
+Found and fixed (new guards in OpusMtTranslator, applied to every built-in translation):
+- **Sounds became invented sentences**, mostly in Swedish: "Hmm.", "Mm.", "Ha ha ha", "♪ ♪" → "Jag vet inte." ("I don't
+  know"); "AAAAAAH!" → "Jag är inte här."; "La la la…" → "Jag har inte tid."; Spanish "♪ ♪" → 22 asterisks.
+  Lines that are only sounds/interjections or have no letters are now kept as they are and never sent to the model.
+- **Dialogue lines lost the second speaker** in both languages: "- Where? - Here." → "- Var är du?" / "- ¿Dónde?".
+  Each turn is now translated separately and rejoined: "- Var? - Här." / "- ¿Dónde? - Aquí.".
+- **Invented dashes and lines** (OpenSubtitles habits): "Jesus." → "- Herregud. - Vad är det?", "Mr. Smith?" →
+  "- Mr Smith? - Jag är ledsen.". A leading dash and an invented " - " turn are trimmed when the English has none.
+
+Looked at, no change: KV-cache decoding, padding mask, batching, detokenizing, CueTranslator unit/split logic.
+
+Notes / ideas (not done):
+- Trade-off: Spanish rendered "Ow, ow!" well ("¡Ay, ay!"), now it stays "Ow, ow!" (Swedish invented a sentence for it).
+  A per-language interjection map (ow→ay, hmm→mm, uh-huh→aha…) would be nicer; needs a native speaker's taste.
+- Still imperfect: "No! No! No!" → "Nej, jag vill inte!" (Swedish adds meaning). A repetition-aware or beam
+  search fallback could help; not measured yet. FLORES scores were not rerun (the guards only touch dash/sound lines).
