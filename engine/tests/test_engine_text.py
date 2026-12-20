@@ -61,3 +61,23 @@ def test_translate_cues_uses_the_guards(engine):
     cues = [Cue(1, 2, "Hmm."), Cue(3, 5, "We should go.")]
     res = L.translate_cues(cues, "en", "es", translate=lambda t: ["Deberíamos irnos." for _ in t])
     assert [c.text for c in res] == ["Hmm.", "Deberíamos irnos."]
+
+
+def test_wrong_wav_format_is_a_clear_error_even_under_O(engine, tmp_path):
+    import wave
+    T, _ = engine
+    p = tmp_path / "stereo.wav"
+    with wave.open(str(p), "wb") as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(44100); w.writeframes(b"\0" * 400)
+    with pytest.raises(ValueError, match="44100 Hz, 2 ch"):
+        T._read_wav(p)
+
+
+def test_ensemble_compares_numbers(engine, monkeypatch):
+    for name in ("onnx_asr", "jiwer"):
+        try: importlib.import_module(name)
+        except Exception: pytest.skip(f"{name} not installed")
+    sys.modules.pop("asubz_engine.ensemble", None)
+    E = importlib.import_module("asubz_engine.ensemble")
+    assert E._sim("It's 3 o'clock.", "It's 4 o'clock.") < 1.0
+    assert E._sim("It's 3 o'clock.", "it's 3 o'clock") == 1.0

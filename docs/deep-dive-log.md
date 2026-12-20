@@ -21,6 +21,7 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 13 | Engine setup scripts, requirements, README | done |
 | 14 | Second pass: regressions in runs 1-13 | done |
 | 15 | End to end with real models and sample film | done, no fixes |
+| 16 | Engine parakeet.py and ensemble.py | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -298,3 +299,23 @@ Output read by hand: English, Swedish and Spanish cues share timing; translation
 choices only, e.g. "welcome back" -> "bienvenidos" without "de nuevo"). No fixes needed.
 
 Not covered: the GPU engine round trip (no engine running on this machine; needs the GPU PC).
+
+## Run 16 — engine Parakeet and English ensemble (2026-12-20)
+
+Ran the engine's Parakeet path for real in engine/.venv (model from the local Hugging Face cache, HF_HUB_OFFLINE=1,
+no download) on the English test clip: correct text and timing, same as the plugin's built-in engine.
+
+Fixed:
+- **Ensemble ignored numbers when comparing candidates.** The text normaliser kept only letters, so "It's 3 o'clock"
+  and "It's 4 o'clock" counted as identical (similarity 1.0) and a number-only line matched an empty candidate. Digits
+  are kept now (0.67 for that pair).
+- **WAV format check was a bare `assert`**, which `python -O` removes: a wrong-format file would then be read as noise.
+  Now a ValueError naming the format found.
+
+New tests in `engine/tests/test_engine_text.py` (the ensemble one is skipped where onnx-asr/jiwer aren't installed; the
+engine venv has no pytest, checked there directly).
+
+Looked at, no change: word building from Parakeet tokens, region cut-offs (no duplicated words at region edges),
+cancellation checks per region. `parakeet.transcribe_english` is only used by the benchmarks.
+
+Not run: the full ensemble on real audio (needs Whisper large-v3 + Demucs; too heavy for this machine, GPU PC).

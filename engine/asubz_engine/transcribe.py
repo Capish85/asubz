@@ -40,7 +40,9 @@ def junk_chunk(text: str) -> bool:
 
 def _read_wav(p: Path) -> np.ndarray:
     with wave.open(str(p), "rb") as w:
-        assert w.getframerate() == 16000 and w.getnchannels() == 1 and w.getsampwidth() == 2
+        if (w.getframerate(), w.getnchannels(), w.getsampwidth()) != (16000, 1, 2):   # not assert: -O drops those
+            raise ValueError(f"{p.name}: expected 16 kHz mono 16-bit WAV, got {w.getframerate()} Hz, "
+                             f"{w.getnchannels()} ch, {8 * w.getsampwidth()}-bit")
         return np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768.0
 
 def transcribe(wav: Path, language: str | None = None, model_name: str | None = None, task: str = "transcribe") -> Result:

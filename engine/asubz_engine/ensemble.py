@@ -9,7 +9,8 @@ from . import transcribe as T, parakeet as P, separate
 from .cues import build_cues
 
 def _norm(t: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"[^a-z' ]", " ", t.lower().replace("-", " "))).strip()
+    # digits are kept: candidates that differ only in a number ("3 o'clock" / "4 o'clock") must not count as identical
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9' ]", " ", t.lower().replace("-", " "))).strip()
 
 def _sim(a: str, b: str) -> float:
     a, b = _norm(a), _norm(b)
