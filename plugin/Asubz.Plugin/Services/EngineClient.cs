@@ -40,7 +40,13 @@ public sealed class EngineClient
         _http = http;
         _http.BaseAddress = new Uri(baseUrl.Trim().TrimEnd('/') + "/");
         _http.Timeout = TimeSpan.FromMinutes(30);   // uploads of long films
-        if (!string.IsNullOrWhiteSpace(apiKey)) _http.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+        // a key pasted with a trailing space or newline must still work; one with other control characters can't be sent
+        var key = apiKey?.Trim();
+        if (!string.IsNullOrEmpty(key))
+        {
+            if (key.Any(char.IsControl) || !_http.DefaultRequestHeaders.TryAddWithoutValidation("X-Api-Key", key))
+                throw new EngineUnavailableException("the Engine API key contains characters that cannot be sent (check it on the plugin page)");
+        }
         _log = log;
     }
 
@@ -143,6 +149,8 @@ public sealed class EngineClient
                 }
                 onProgress?.Invoke(s);
                 if (s.Status == "done") return s;
+                // the limit is for the work itself: waiting behind other jobs on a busy engine is not this file's fault
+                if (s.Status == "queued") until = DateTime.UtcNow + timeout;
                 if (s.Status is "failed" or "cancelled") throw new InvalidOperationException($"engine job {s.Status}: {s.Error}");
                 if (DateTime.UtcNow > until) throw new TimeoutException($"engine job {id} timed out");
                 await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);

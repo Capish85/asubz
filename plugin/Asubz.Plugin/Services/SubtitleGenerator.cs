@@ -67,7 +67,7 @@ public sealed class SubtitleGenerator
     }
 
     public static int Threads(PluginConfiguration cfg) =>
-        cfg.CpuThreads > 0 ? cfg.CpuThreads : Math.Max(1, Environment.ProcessorCount / 2);
+        cfg.CpuThreads > 0 ? Math.Min(cfg.CpuThreads, Environment.ProcessorCount) : Math.Max(1, Environment.ProcessorCount / 2);
 
     /// <summary>.strm (a link to a stream, not a file ffmpeg can read here) and disc images are never processed.</summary>
     private static readonly string[] NotVideoFiles = { ".strm", ".iso", ".img" };

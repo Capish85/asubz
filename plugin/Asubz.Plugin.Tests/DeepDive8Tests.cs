@@ -1,0 +1,61 @@
+using System.Net;
+using Asubz.Plugin.Configuration;
+using Asubz.Plugin.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+/// <summary>Deep-dive run 8: EngineClient and settings.</summary>
+public class DeepDive8Tests
+{
+    private sealed class Engine(Func<HttpRequestMessage, string> status) : HttpMessageHandler
+    {
+        public readonly List<string?> Keys = new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            Keys.Add(r.Headers.TryGetValues("X-Api-Key", out var v) ? v.Single() : null);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(status(r)) });
+        }
+    }
+
+    [Fact]
+    public async Task Time_waiting_in_the_engine_queue_does_not_count_toward_the_job_timeout()
+    {
+        var polls = 0;
+        var engine = new Engine(_ => ++polls < 3 ? "{\"status\":\"queued\"}" : "{\"status\":\"done\"}");
+        var c = new EngineClient(new HttpClient(engine), "http://engine:8765", "", NullLogger.Instance);
+        // two queued polls are 3 s apart, far beyond the 1 s limit: before the fix this timed out
+        var s = await c.WaitAsync("job", TimeSpan.FromSeconds(1), null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal("done", s.Status);
+    }
+
+    [Fact]
+    public async Task A_running_job_still_times_out()
+    {
+        var engine = new Engine(_ => "{\"status\":\"running\"}");
+        var c = new EngineClient(new HttpClient(engine), "http://engine:8765", "", NullLogger.Instance);
+        await Assert.ThrowsAsync<TimeoutException>(() => c.WaitAsync("job", TimeSpan.FromMilliseconds(500), null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    [Fact]
+    public async Task A_pasted_API_key_with_a_trailing_newline_is_sent_trimmed()
+    {
+        var engine = new Engine(_ => "{\"ok\":true}");
+        var c = new EngineClient(new HttpClient(engine), "http://engine:8765", "  s3cret-key\r\n", NullLogger.Instance);
+        Assert.True(await c.IsHealthyAsync(CancellationToken.None));
+        Assert.Equal("s3cret-key", engine.Keys.Single());
+    }
+
+    [Fact]
+    public void An_API_key_with_control_characters_is_a_clear_configuration_error()
+    {
+        var e = Assert.Throws<EngineUnavailableException>(() => new EngineClient(new HttpClient(), "http://engine:8765", "ab\u0001cd", NullLogger.Instance));
+        Assert.Contains("API key", e.Message);
+    }
+
+    [Fact]
+    public void CPU_threads_are_capped_at_the_core_count()
+    {
+        Assert.Equal(Environment.ProcessorCount, SubtitleGenerator.Threads(new PluginConfiguration { CpuThreads = 10_000 }));
+        Assert.Equal(1, SubtitleGenerator.Threads(new PluginConfiguration { CpuThreads = 1 }));
+    }
+}

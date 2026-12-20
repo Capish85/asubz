@@ -13,9 +13,9 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 5 | GeneratedStore / FailureStore | done |
 | 6 | AutoProcessor / GenerateSubtitlesTask | done |
 | 7 | AudioExtractor / StreamPicker / language codes | done |
+| 8 | EngineClient, AsubzController, config.html | done |
 
-Not yet covered: EngineClient,
-AsubzController + config.html, engine server.py/pipeline.py/cues.py, packaging scripts + release workflow.
+Not yet covered: engine server.py/pipeline.py/cues.py, packaging scripts + release workflow.
 
 ## Run 1 — built-in speech path (2026-12-20)
 
@@ -150,3 +150,20 @@ Looked at, no change: stall watchdog, stream mapping (-map 0:index), FLAC vs WAV
 Notes:
 - alimiter is a standard ffmpeg filter; jellyfin-ffmpeg is a full build, but this was only run with the local
   ffmpeg (gyan.dev 2026-02 build), not with jellyfin-ffmpeg itself.
+
+## Run 8 — EngineClient, controller, settings page (2026-12-20)
+
+Fixed:
+- **Busy GPU engine marked files as failed.** The job timeout counted time spent waiting in the engine's queue, so with
+  several Jellyfin jobs (or another client) queued, healthy files timed out, were recorded as failures and were skipped
+  after three. The limit now starts when the engine actually starts the job.
+- **API key:** a key pasted with a trailing space/newline was sent as-is (rejected by the engine) or crashed the client
+  with a raw FormatException. Keys are trimmed; one with control characters gives a clear configuration error.
+- CPU threads setting is capped at the core count.
+- Settings page: says that "Check engine" checks the saved settings (it ignored unsaved changes without saying so).
+
+Looked at, no change: status-poll retries, 401/403/404/5xx mapping to "engine unavailable", upload timeout, admin-only
+controller endpoints, HTML escaping of failure rows.
+
+Notes / ideas (not done):
+- The settings page has no per-item "retry" or "allow again" buttons (only "all"); JobTimeoutMinutes is not on the page.
