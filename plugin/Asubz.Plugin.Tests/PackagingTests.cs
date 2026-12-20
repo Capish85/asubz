@@ -44,6 +44,14 @@ public class PackagingTests
     }
 
     [Fact]
+    public void Test_temp_files_go_to_the_run_folder()
+    {
+        Assert.StartsWith(TestTemp.RunFolder, Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+        var d = Directory.CreateTempSubdirectory("asubz-x");
+        Assert.StartsWith(TestTemp.RunFolder, d.FullName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Settings_page_is_listed_in_the_dashboard_menu()
     {
         var page = Assert.Single(PluginWiringTests.EnsurePlugin(new PluginConfiguration()).GetPages());

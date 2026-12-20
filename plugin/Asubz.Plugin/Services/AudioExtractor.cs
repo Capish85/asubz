@@ -31,11 +31,22 @@ public sealed class AudioExtractor
         "-c:a", output.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) ? "pcm_s16le" : "flac", output,
     };
 
+    /// <summary>Background work: Jellyfin's own transcodes (normal priority) and playback come first.</summary>
+    public static bool LowerPriority(Process p)
+    {
+        try { p.PriorityClass = ProcessPriorityClass.BelowNormal; return true; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or PlatformNotSupportedException)
+        {
+            return false;   // exited already, or not allowed here: run at normal priority
+        }
+    }
+
     public async Task ExtractAsync(string input, int streamIndex, int channels, string output, CancellationToken ct)
     {
         var psi = new ProcessStartInfo(_ffmpeg) { RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in BuildArgs(input, streamIndex, channels, output)) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("could not start ffmpeg");
+        LowerPriority(p);
         var err = p.StandardError.ReadToEndAsync(ct);
         var stalled = false;
         try

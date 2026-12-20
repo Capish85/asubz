@@ -20,7 +20,7 @@ public sealed class SyncProgress(Action<double> report) : IProgress<double>
 
 /// <summary>Generates missing subtitles for one item. Shared by the scheduled task and the new-item auto processor;
 /// a gate makes sure only one item is extracted/transcribed at a time.</summary>
-public sealed class SubtitleGenerator
+public sealed class SubtitleGenerator : IDisposable
 {
     private readonly IMediaSourceManager _sources;
     private readonly IMediaEncoder _encoder;
@@ -30,6 +30,10 @@ public sealed class SubtitleGenerator
     private FailureStore? _failures;
     private GeneratedStore? _generated;
     private ModelStore? _models;
+    /// <summary>Loaded models, kept between the videos of a batch and released after 2 idle minutes.</summary>
+    public ModelCache Loaded { get; } = new(TimeSpan.FromMinutes(2));
+
+    public void Dispose() => Loaded.Dispose();
 
     public SubtitleGenerator(IMediaSourceManager sources, IMediaEncoder encoder, IHttpClientFactory http, ILogger<SubtitleGenerator> log)
     {
@@ -332,25 +336,32 @@ public sealed class SubtitleGenerator
         File.Delete(wav);
         progress?.Report(10);
 
-        // a small server (2 GB Raspberry Pi, a tight container limit) could have Jellyfin itself killed for lack of memory
-        GC.Collect();
-        if (FreeMemoryBytes() is { } free && free < SpeechMemoryNeeded(pcm.Length))
-            throw new EngineUnavailableException($"not enough free memory for the built-in speech engine ({free / 1048576} MB free, " +
-                $"about {SpeechMemoryNeeded(pcm.Length) / 1048576} MB needed); free some memory or use the separate engine");
-
         var threads = Threads(cfg);
+        using var lease = Loaded.Use();   // models stay loaded until the batch has been idle for a while
+        var asrKey = $"{modelDir}|{threads}";
+        // a small server (2 GB Raspberry Pi, a tight container limit) could have Jellyfin itself killed for lack of memory;
+        // with the model already loaded, only the audio is new
+        if (!Loaded.Has("asr", asrKey))
+        {
+            GC.Collect();
+            if (FreeMemoryBytes() is { } free && free < SpeechMemoryNeeded(pcm.Length))
+                throw new EngineUnavailableException($"not enough free memory for the built-in speech engine ({free / 1048576} MB free, " +
+                    $"about {SpeechMemoryNeeded(pcm.Length) / 1048576} MB needed); free some memory or use the separate engine");
+        }
+
         var started = DateTime.UtcNow;
         var asrShare = targets.Count == 0 ? 85.0 : 60.0;   // progress: 10..95, transcription then translation
-        var cues = await Task.Run(() =>
+        // below normal priority (Local.LowPriority): playback and transcoding come first
+        var cues = await LowPriority.Run(() =>
         {
             LocalTranscriber tr;
-            try { tr = new LocalTranscriber(modelDir, threads); }
+            try { tr = Loaded.Get("asr", asrKey, () => Load("speech model", () => new LocalTranscriber(modelDir, threads))); }
             catch (Exception e) when (e is DllNotFoundException or TypeInitializationException or EntryPointNotFoundException or BadImageFormatException)
             {
                 throw new EngineUnavailableException($"the built-in speech engine cannot run on this platform ({Local.NativeLoader.Rid()}): {e.Message}", e);
             }
-            using (tr) return tr.Transcribe(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
-        }, ct).ConfigureAwait(false);
+            return tr.Transcribe(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
+        }).ConfigureAwait(false);
         _log.LogInformation("Asubz: {Path}: {Cues} English cues in {Sec:F0} s ({Threads} threads)", item.Path, cues.Count, (DateTime.UtcNow - started).TotalSeconds, threads);
 
         if (cues.Count == 0) throw new SkipItemException("no speech found");
@@ -363,16 +374,26 @@ public sealed class SubtitleGenerator
             var from = 10 + asrShare + (85 - asrShare) * t / targets.Count;
             var span = (85 - asrShare) / targets.Count;
             started = DateTime.UtcNow;
-            var translated = await Task.Run(() =>
+            var mtDir = dirs[ModelStore.Translation(lang)];
+            var translated = await LowPriority.Run(() =>
             {
-                using var mt = new OpusMt(dirs[ModelStore.Translation(lang)], threads);
+                var mt = Loaded.Get("mt-" + lang, $"{mtDir}|{threads}", () => Load($"{lang} translation model", () => new OpusMt(mtDir, threads)));
                 return CueTranslator.Translate(cues, texts =>
                     OpusMtTranslator.TranslateAll(mt, texts, TranslateBatch, ct, new SyncProgress(p => progress?.Report(from + span * p))));
-            }, ct).ConfigureAwait(false);
+            }).ConfigureAwait(false);
             _log.LogInformation("Asubz: {Path}: translated to {Lang} in {Sec:F0} s", item.Path, lang, (DateTime.UtcNow - started).TotalSeconds);
             srts[lang] = Srt.Write(translated);
         }
         return srts;
+    }
+
+    /// <summary>Loads a model with its ONNX threads below normal priority, and logs how long that took.</summary>
+    private T Load<T>(string what, Func<T> create)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var made = LowPriority.CreateLowered(create);
+        _log.LogInformation("Asubz: loaded the {What} in {Sec:F1} s (kept until 2 minutes without work)", what, sw.Elapsed.TotalSeconds);
+        return made;
     }
 
     private async Task<Dictionary<string, string>> RemoteAsync(BaseItem item, AudioCandidate audio, EngineClient engine, PluginConfiguration cfg,

@@ -32,6 +32,9 @@ The first run downloads the models (from Hugging Face, checksum-verified) into t
 model is about 650 MB and each translation model about 110 MB (only the languages you enable are fetched; the download
 stops at once with a message when the disk is too full). The plugin page shows whether they are downloaded and how
 many CPU threads are used (default: half the cores, so transcoding keeps its share; changeable there).
+All of Asubz's work (ffmpeg's audio extraction, speech recognition, translation) runs below normal priority, so
+playback and transcoding always get the CPU first. The models stay loaded between the videos of a batch and are
+released (with their memory, about 1.5 GB) after 2 minutes without work.
 
 Manual install instead: download `asubz_<version>.zip` from the GitHub Releases page and unzip it into
 `<jellyfin data>/plugins/Asubz_<version>/`, then restart Jellyfin.
