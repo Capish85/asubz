@@ -70,6 +70,18 @@ public sealed class ModelStore
 
     public int MaxAttempts { get; init; } = 4;
 
+    /// <summary>Free bytes on the volume holding a folder, or null when that cannot be told (replaceable for tests).</summary>
+    public Func<string, long?> FreeBytes { get; init; } = DefaultFreeBytes;
+
+    /// <summary>Kept free beyond the download itself, so Jellyfin's own database and logs are not starved.</summary>
+    public const long DiskMargin = 200L * 1024 * 1024;
+
+    private static long? DefaultFreeBytes(string dir)
+    {
+        try { return new DriveInfo(Path.GetFullPath(dir)).AvailableFreeSpace; }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return null; }
+    }
+
     public ModelStore(string root, HttpClient http, ILogger log, ModelFile[]? files = null, string? baseUrl = null)
     {
         _root = root; _http = http; _log = log;
@@ -101,6 +113,19 @@ public sealed class ModelStore
             var dir = DirOf(set);
             Directory.CreateDirectory(dir);
             long total = set.TotalBytes, done = 0;
+
+            // say "disk full" up front instead of failing after hundreds of MB, with retries that cannot help
+            long need = set.Files.Sum(f =>
+            {
+                var dest = Path.Combine(dir, f.Name);
+                if (new FileInfo(dest) is { Exists: true } fi && fi.Length == f.Size) return 0L;
+                var part = new FileInfo(dest + ".part");
+                return f.Size - (part.Exists && part.Length < f.Size ? part.Length : 0);
+            });
+            if (need > 0 && FreeBytes(dir) is long free && free < need + DiskMargin)
+                throw new IOException($"not enough disk space for the {set.What}: needs {need / 1048576 + 1} MB plus {DiskMargin / 1048576} MB headroom, " +
+                    $"only {free / 1048576} MB free in {dir}");
+
             foreach (var f in set.Files)
             {
                 var dest = Path.Combine(dir, f.Name);
@@ -168,13 +193,16 @@ public sealed class ModelStore
                     await dst.WriteAsync(buf.AsMemory(0, n), ct).ConfigureAwait(false);
                     sha.AppendData(buf, 0, n);
                     got += n;
+                    if (got > f.Size) break;   // not the file we pinned: don't keep filling the disk
                     onBytes(got);
                 }
                 if (got < f.Size) throw new IOException($"connection closed after {got} of {f.Size} bytes");
-                var hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+                var hash = got == f.Size ? Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant() : "(too long)";
                 if (got != f.Size || hash != f.Sha256)
                 {
                     dst.Close(); File.Delete(part);
+                    // a resumed .part may be left over from an older or broken download: start over (retried)
+                    if (have > 0) throw new IOException($"resumed download of {f.Name} did not verify; starting it over");
                     throw new InvalidDataException($"download of {f.Name} is corrupt (size {got}, sha256 {hash})");
                 }
             }
