@@ -5,7 +5,7 @@ using Xunit;
 /// <summary>Runs only when ASUBZ_ENGINE_URL and ASUBZ_TEST_FLAC are set (needs a live engine + GPU).</summary>
 public class EngineIntegrationTests
 {
-    [Fact]
+    [EnvFact("ASUBZ_ENGINE_URL", "ASUBZ_TEST_FLAC")]
     public async Task Client_round_trips_a_job_through_the_real_engine()
     {
         var url = Environment.GetEnvironmentVariable("ASUBZ_ENGINE_URL");

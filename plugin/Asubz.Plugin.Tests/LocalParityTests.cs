@@ -65,7 +65,7 @@ public class LocalParityTests
     }
 
     /// <summary>Same words in → byte-identical SRT out. Needs ASUBZ_PARITY_OUT with py_*.json/.srt from the Python engine.</summary>
-    [Fact]
+    [EnvFact("ASUBZ_PARITY_OUT")]
     public void Cue_builder_identical_to_python_on_real_words()
     {
         var dir = Environment.GetEnvironmentVariable("ASUBZ_PARITY_OUT");
@@ -80,7 +80,7 @@ public class LocalParityTests
         }
     }
 
-    [Fact]
+    [EnvFact("ASUBZ_PARAKEET_DIR", "ASUBZ_PARITY_WAVS")]
     public void End_to_end_on_benchmark_audio()
     {
         var dir = Environment.GetEnvironmentVariable("ASUBZ_PARAKEET_DIR");

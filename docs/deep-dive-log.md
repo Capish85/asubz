@@ -23,6 +23,7 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 15 | End to end with real models and sample film | done, no fixes |
 | 16 | Engine parakeet.py and ensemble.py | done |
 | 17 | Third-party notices and licences in the zip | done |
+| 18 | Test suite: silent no-op tests, test package pins | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -336,3 +337,15 @@ CC-BY-4.0, attribution given in the notices and the README; Opus-MT Apache 2.0).
 
 Note for the user: the zip grows by ~140 KB (compressed) with the notices. When package versions change, the files in
 `licenses/` should be refreshed from the new packages.
+
+## Run 18 — the test suite itself (2026-12-20)
+
+Fixed:
+- **14 tests passed without testing anything** when their models / engine / sample media / ffmpeg weren't set up (an
+  early `return`), so "165 passed" overstated what was checked. They now use `[EnvFact("VAR", ...)]` and `[FfmpegFact]`
+  (ConditionalFacts.cs, no new package): reported as Skipped with the variables to set. On this machine without the
+  variables: 155 passed, 10 skipped (the 3 ffmpeg tests run). ASUBZ_REQUIRE_FFMPEG=1 still makes them run and fail.
+- **Floating test package versions** (`xunit 2.*`, `Moq 4.*`, ...) pinned to the versions already restored, so CI
+  can't pick up a different test framework or mocking library between runs (no download).
+
+Run 15's real-model numbers stay valid: with the variables set, those tests run as before.

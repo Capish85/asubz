@@ -47,7 +47,7 @@ public class AudioTimelineTests
     private static double FirstLoud(short[] pcm, double from = 0) =>
         Enumerable.Range((int)(from * 16000), pcm.Length - (int)(from * 16000)).First(i => Math.Abs((int)pcm[i]) > 3000) / 16000.0;
 
-    [Fact]
+    [FfmpegFact]
     public async Task Audio_that_starts_after_the_video_keeps_its_delay()
     {
         if (!HaveFfmpeg()) return;
@@ -57,7 +57,7 @@ public class AudioTimelineTests
         Assert.InRange(FirstLoud(await Extract(dir, "delayed.mkv", 1)), 2.45, 2.56);   // was 0.00 before the fix
     }
 
-    [Fact]
+    [FfmpegFact]
     public async Task A_gap_in_the_audio_is_filled_not_squeezed_out()
     {
         if (!HaveFfmpeg()) return;

@@ -65,7 +65,7 @@ public class PluginWiringTests
         Assert.Equal("AsubzGenerateSubtitles", task.Key);
     }
 
-    [Fact]
+    [EnvFact("ASUBZ_ENGINE_URL", "ASUBZ_TEST_MEDIA")]
     public async Task Full_item_run_writes_three_subtitle_files()
     {
         var url = Environment.GetEnvironmentVariable("ASUBZ_ENGINE_URL");
@@ -109,7 +109,7 @@ public class PluginWiringTests
 
     /// <summary>Built-in engine end to end: real ffmpeg, real Parakeet on the CPU. The model files are copied from
     /// ASUBZ_PARAKEET_DIR into the plugin's model folder so nothing is downloaded.</summary>
-    [Fact]
+    [EnvFact("ASUBZ_PARAKEET_DIR", "ASUBZ_TEST_MEDIA", "ASUBZ_OPUS_SV", "ASUBZ_OPUS_ES")]
     public async Task Full_item_run_with_the_built_in_engine_writes_all_three_languages()
     {
         var models = Environment.GetEnvironmentVariable("ASUBZ_PARAKEET_DIR");
@@ -166,7 +166,7 @@ public class PluginWiringTests
 [Collection("Plugin.Instance")]
 public class EngineOutageTests
 {
-    [Fact]
+    [EnvFact("ASUBZ_TEST_MEDIA")]
     public async Task Unreachable_engine_is_not_recorded_as_a_media_failure()
     {
         var sample = Environment.GetEnvironmentVariable("ASUBZ_TEST_MEDIA");

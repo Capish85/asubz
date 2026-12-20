@@ -13,7 +13,7 @@ public class TranslationParityTests(ITestOutputHelper log)
     private sealed record Ref(string[] en, string[] sv, string[] es, string sv_dir, string es_dir);
     private sealed record Pieces(string t, string[] p);
 
-    [Fact]
+    [EnvFact("ASUBZ_SPM_REF", "ASUBZ_MT_REF")]
     public void Tokenizer_matches_sentencepiece()
     {
         var spm = Environment.GetEnvironmentVariable("ASUBZ_SPM_REF");
@@ -28,7 +28,7 @@ public class TranslationParityTests(ITestOutputHelper log)
         Assert.True(bad.Count <= cases.Length / 100, $"{bad.Count} of {cases.Length} tokenizations differ");
     }
 
-    [Fact]
+    [EnvFact("ASUBZ_MT_REF")]
     public void Translations_match_python()
     {
         var mt = Environment.GetEnvironmentVariable("ASUBZ_MT_REF");
@@ -52,7 +52,7 @@ public class TranslationParityTests(ITestOutputHelper log)
     }
 
     /// <summary>Writes batched translations of FLORES (ASUBZ_FLORES_EN) to ASUBZ_MT_OUT/{lang}.txt for scoring.</summary>
-    [Fact]
+    [EnvFact("ASUBZ_MT_REF", "ASUBZ_FLORES_EN", "ASUBZ_MT_OUT")]
     public void Batched_flores_output()
     {
         var mt = Environment.GetEnvironmentVariable("ASUBZ_MT_REF");
@@ -72,7 +72,7 @@ public class TranslationParityTests(ITestOutputHelper log)
     }
 
     /// <summary>Speed on a real transcript: translates the cues of ASUBZ_MT_SRT (an English .srt) to both languages.</summary>
-    [Fact]
+    [EnvFact("ASUBZ_MT_REF", "ASUBZ_MT_SRT")]
     public void Translation_speed_on_a_transcript()
     {
         var mt = Environment.GetEnvironmentVariable("ASUBZ_MT_REF");

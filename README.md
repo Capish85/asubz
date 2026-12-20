@@ -66,8 +66,8 @@ $env:ASUBZ_ENGINE_URL='http://127.0.0.1:8765'; dotnet test
 # Python: release scripts and the engine (no GPU or models needed); from the repository root
 python -m pytest -q scripts/tests engine/tests
 ```
-Tests that need ffmpeg (audio timing, surround down-mix) quietly do nothing without it; set `ASUBZ_REQUIRE_FFMPEG=1`
-(as CI does) to make a missing ffmpeg fail instead.
+Tests that need models, a running engine or ffmpeg are reported as Skipped (with the variables to set) when those
+are missing; set `ASUBZ_REQUIRE_FFMPEG=1` (as CI does) to make a missing ffmpeg fail instead.
 `scripts/package_plugin.py` builds the release zip (plugin, ONNX Runtime for each platform, meta.json, notices).
 
 ## Releasing a new version

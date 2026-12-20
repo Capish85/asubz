@@ -44,7 +44,7 @@ public class DeepDive7Tests
         Assert.DoesNotContain("alimiter", AudioExtractor.BuildFilter(2));
     }
 
-    [Fact]
+    [FfmpegFact]
     public async Task Loud_surround_audio_is_not_hard_clipped_and_keeps_its_length()
     {
         if (!AudioTimelineTests.HaveFfmpeg()) return;
