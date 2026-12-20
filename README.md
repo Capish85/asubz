@@ -24,6 +24,8 @@ Design, decisions and benchmark numbers: [DESIGN.md](DESIGN.md).
 3. Dashboard → Scheduled Tasks → **Generate subtitles (Asubz)** → run it once for the existing library
    (add a schedule if you want). New items are processed automatically unless you turn that off.
 
+The settings page is in the dashboard's side menu under the plugins section (**Asubz**), as well as under Plugins.
+
 The first run downloads the models (from Hugging Face, checksum-verified) into the plugin's data folder: the speech
 model is about 650 MB and each translation model about 110 MB (only the languages you enable are fetched; the download
 stops at once with a message when the disk is too full). The plugin page shows whether they are downloaded and how

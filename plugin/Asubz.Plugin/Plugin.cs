@@ -41,7 +41,11 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         yield return new PluginPageInfo
         {
             Name = Name,
-            EmbeddedResourcePath = $"{GetType().Namespace}.Configuration.config.html"
+            DisplayName = "Asubz",
+            EmbeddedResourcePath = $"{GetType().Namespace}.Configuration.config.html",
+            // listed in the dashboard's plugin menu (as Jellyfink is), not only under Plugins → Asubz
+            EnableInMainMenu = true,
+            MenuIcon = "subtitles"
         };
     }
 }

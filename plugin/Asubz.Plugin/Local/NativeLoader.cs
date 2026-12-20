@@ -5,7 +5,7 @@ using Microsoft.ML.OnnxRuntime;
 namespace Asubz.Plugin.Local;
 
 /// <summary>Jellyfin loads plugins from their own folder, where the .NET host does not look for native libraries.
-/// Point ONNX Runtime's P/Invokes at runtimes/&lt;rid&gt;/native next to the plugin dll.</summary>
+/// Point ONNX Runtime's P/Invokes at runtimes/&lt;rid&gt;/native next to the plugin dll (see <see cref="PackagedSuffix"/>).</summary>
 public static class NativeLoader
 {
     private static readonly object Gate = new();
@@ -26,11 +26,19 @@ public static class NativeLoader
     private static string FileName =>
         OperatingSystem.IsWindows() ? "onnxruntime.dll" : OperatingSystem.IsMacOS() ? "libonnxruntime.dylib" : "libonnxruntime.so";
 
-    public static string? NativePath()
+    /// <summary>Suffix the release zip gives the native libraries. Jellyfin loads every *.dll in a plugin folder as a .NET
+    /// assembly whenever meta.json's assemblies list is missing (it rewrites meta.json itself), and a native
+    /// onnxruntime.dll then gets the whole plugin disabled; a name that is not *.dll is never scanned.</summary>
+    public const string PackagedSuffix = ".native";
+
+    public static string? NativePath() =>
+        Path.GetDirectoryName(typeof(NativeLoader).Assembly.Location) is { Length: > 0 } dir ? NativePath(dir) : null;
+
+    /// <summary>The release layout (&lt;lib&gt;.native) first, then the plain name a dotnet build output has.</summary>
+    public static string? NativePath(string pluginDir)
     {
-        var dir = Path.GetDirectoryName(typeof(NativeLoader).Assembly.Location);
-        if (string.IsNullOrEmpty(dir)) return null;
-        var p = Path.Combine(dir, "runtimes", Rid(), "native", FileName);
+        var p = Path.Combine(pluginDir, "runtimes", Rid(), "native", FileName);
+        if (File.Exists(p + PackagedSuffix)) return p + PackagedSuffix;
         return File.Exists(p) ? p : null;
     }
 
