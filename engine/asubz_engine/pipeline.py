@@ -19,7 +19,7 @@ def to_wav16k(src: Path, dst: Path, ffmpeg: str = "ffmpeg") -> Path:
         if streams: chans = pick_stream(streams).channels
     except Exception:
         pass
-    af = "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR,aresample=16000:async=1:first_pts=0" if chans > 2 else "aresample=16000:async=1:first_pts=0"
+    af = "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR,alimiter=limit=0.95:level=0,aresample=16000:async=1:first_pts=0" if chans > 2 else "aresample=16000:async=1:first_pts=0"
     subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(src), "-vn", "-sn", "-af", af, "-ac", "1", "-ar", "16000",
                     "-c:a", "pcm_s16le", str(dst)], check=True)
     return dst

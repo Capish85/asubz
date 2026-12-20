@@ -6,10 +6,18 @@ public static class SubtitleNaming
     private static readonly Dictionary<string, string> Map = new(StringComparer.OrdinalIgnoreCase)
     {
         ["eng"] = "en", ["en"] = "en", ["swe"] = "sv", ["sv"] = "sv", ["sve"] = "sv", ["spa"] = "es", ["es"] = "es", ["esp"] = "es",
+        ["english"] = "en", ["swedish"] = "sv", ["svenska"] = "sv", ["spanish"] = "es", ["español"] = "es", ["espanol"] = "es", ["castellano"] = "es",
     };
 
-    public static string? Normalize(string? language) =>
-        language is not null && Map.TryGetValue(language.Trim(), out var v) ? v : null;
+    /// <summary>"eng", "en-US", "es-419" (Latin American Spanish), "sv_SE", "English" → "en"/"es"/"sv"; anything else → null.</summary>
+    public static string? Normalize(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language)) return null;
+        var t = language.Trim();
+        if (Map.TryGetValue(t, out var v)) return v;
+        var cut = t.IndexOfAny(new[] { '-', '_', ' ', '(' });   // region or script suffix
+        return cut > 0 && Map.TryGetValue(t[..cut].Trim(), out v) ? v : null;
+    }
 
     /// <summary>"/movies/Foo (2020)/Foo (2020).mkv" + "sv" → "/movies/Foo (2020)/Foo (2020).sv.asubz.srt".</summary>
     /// <param name="folder">Write into this folder instead of the video's (Jellyfin's metadata folder for read-only media).</param>

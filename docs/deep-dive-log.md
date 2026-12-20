@@ -12,8 +12,9 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 4 | SubtitleGenerator (ProcessAsync, writing, built-in and remote flows) | done |
 | 5 | GeneratedStore / FailureStore | done |
 | 6 | AutoProcessor / GenerateSubtitlesTask | done |
+| 7 | AudioExtractor / StreamPicker / language codes | done |
 
-Not yet covered: AudioExtractor/StreamPicker, EngineClient,
+Not yet covered: EngineClient,
 AsubzController + config.html, engine server.py/pipeline.py/cues.py, packaging scripts + release workflow.
 
 ## Run 1 — built-in speech path (2026-12-20)
@@ -128,3 +129,24 @@ MaxItemsPerRun, version expansion, progress).
 Notes / ideas (not done):
 - Items skipped by the burst limit wait for the scheduled task, which has no default trigger. A daily default trigger
   (e.g. 03:00) would make that automatic. Changes what the plugin does unasked — user's call.
+
+## Run 7 — audio extraction, track choice, language codes (2026-12-20)
+
+Fixed:
+- **Clipped dialogue in loud surround scenes.** The 5.1/7.1 downmix keeps the centre at full level and adds half of
+  left/right, so loud passages on all three fronts reach +6 dB and were hard-clipped (measured with ffmpeg: flat
+  factor 21.5 on a near-full-scale 5.1 signal). A limiter (`alimiter=limit=0.95:level=0`) after the downmix removes the
+  clipping; quiet passages and the sample count (timeline) are unchanged. Same change in the engine (audio.py,
+  pipeline.py). Layouts without a centre channel (quad, 2.1) were checked: ffmpeg ignores the missing FC, no error.
+- **Region tags and names were not understood:** "es-419" (Latin American Spanish, very common), "en-US", "sv-SE",
+  "English", "Svenska"... counted as unknown. So Asubz made a second Spanish subtitle next to an existing es-419 one, and
+  the built-in engine did not see an "en-US" audio track as English. Normalize now strips region/script suffixes and
+  knows the language names.
+- Audio-description tracks titled "Visually Impaired", "Described Video", "Audiodescripción", "Syntolkat" are now
+  avoided like commentary.
+
+Looked at, no change: stall watchdog, stream mapping (-map 0:index), FLAC vs WAV output, error reporting.
+
+Notes:
+- alimiter is a standard ffmpeg filter; jellyfin-ffmpeg is a full build, but this was only run with the local
+  ffmpeg (gyan.dev 2026-02 build), not with jellyfin-ffmpeg itself.

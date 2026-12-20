@@ -5,7 +5,7 @@ public sealed record AudioCandidate(int Index, string? Language, int Channels, b
 
 public static class StreamPicker
 {
-    private static readonly string[] CommentaryWords = { "commentary", "kommentar", "comentario", "audio description", "descriptive", "syntolkning" };
+    private static readonly string[] CommentaryWords = { "commentary", "kommentar", "comentario", "audio description", "descriptive", "described", "visually impaired", "audiodescripción", "audiodescripcion", "syntolkning", "syntolkat" };
 
     public static bool LooksLikeCommentary(AudioCandidate c) =>
         c.IsCommentaryFlag || (c.Title is { Length: > 0 } t && CommentaryWords.Any(w => t.Contains(w, StringComparison.OrdinalIgnoreCase)));

@@ -17,8 +17,11 @@ public sealed class AudioExtractor
     /// <summary>The resampler keeps the audio on the file's timeline: async=1 fills timestamp gaps with silence (broken
     /// TV recordings) and first_pts=0 pads an audio track that starts later than the file (delayed audio). Without it
     /// every subtitle after a gap or delay would show up early by that amount.</summary>
+    /// Surround: dialogue lives in the centre, so it is kept at full level, and a limiter stops loud scenes (all three
+    /// front channels near full scale add up to +6 dB) from being hard-clipped; quiet passages are left untouched
+    /// (keep in step with engine/asubz_engine/audio.py and pipeline.py).
     public static string BuildFilter(int channels) =>
-        (channels > 2 ? "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR," : "") + "aresample=16000:async=1:first_pts=0";
+        (channels > 2 ? "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR,alimiter=limit=0.95:level=0," : "") + "aresample=16000:async=1:first_pts=0";
 
     /// <summary>Output codec follows the file extension: .wav → 16-bit PCM (built-in engine), anything else → FLAC (remote engine).</summary>
     public static IReadOnlyList<string> BuildArgs(string input, int streamIndex, int channels, string output) => new[]

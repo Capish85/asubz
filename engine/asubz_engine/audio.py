@@ -47,7 +47,7 @@ def extract_wav(path: Path, stream: AudioStream, out: Path, ffmpeg: str = "ffmpe
     """16 kHz mono PCM. Multichannel is down-mixed with the centre channel boosted (dialogue lives there)."""
     af = "aresample=16000:async=1:first_pts=0"
     if stream.channels > 2:
-        af = "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR,aresample=16000:async=1:first_pts=0"
+        af = "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR,alimiter=limit=0.95:level=0,aresample=16000:async=1:first_pts=0"
     subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(path), "-map", f"0:{stream.index}",
                     "-vn", "-sn", "-af", af, "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(out)],
                    check=True)
