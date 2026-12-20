@@ -3,6 +3,14 @@
     "guid": "6f1c2a4e-3b7d-4c55-9a0e-5d8b1e2f7a10",
     "versions": [
       {
+        "version": "0.5.4.0",
+        "changelog": "Own log (asubz.log, viewable on the settings page); runs below normal priority and keeps models loaded during a batch",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Capish85/asubz/releases/download/v0.5.4.0/asubz_0.5.4.0.zip",
+        "checksum": "a47a0f8144e929be6df47bbf1cdd8e63",
+        "timestamp": "2026-12-20T23:36:59Z"
+      },
+      {
         "version": "0.5.3.0",
         "changelog": "Asubz now appears in the dashboard's plugin menu; a lost assemblies list can no longer get the plugin disabled on Windows",
         "targetAbi": "12.0.0.0",
