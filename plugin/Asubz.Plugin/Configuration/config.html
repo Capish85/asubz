@@ -31,6 +31,14 @@
         <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="GenerateSpanish" /><span>Spanish</span></label>
         <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="TagGeneratedFiles" /><span>Tag generated files (.asubz)</span></label>
         <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="AutoProcessNewItems" /><span>Generate automatically for newly added items</span></label>
+        <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="PauseWhilePlaying" /><span>Wait while someone is watching (checked before each item)</span></label>
+        <label class="checkboxContainer"><input type="checkbox" is="emby-checkbox" id="UseTimeWindow" /><span>Only start items between these hours (server time):</span></label>
+        <div class="inputContainer" style="display:flex;gap:1em;align-items:center">
+          <input id="WindowStartHour" type="number" min="0" max="23" is="emby-input" label="From (0-23)" />
+          <input id="WindowEndHour" type="number" min="0" max="23" is="emby-input" label="To (0-23)" />
+        </div>
+        <div class="fieldDescription">For example 1 to 7. "From" later than "To" spans midnight (22 to 6). The scheduled task and new items
+          wait for the window; "Generate now" below doesn't.</div>
         <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
       </form>
       <div class="verticalSection">
@@ -38,6 +46,15 @@
         <p>Checks the saved settings: save first after changing them.</p>
         <button is="emby-button" type="button" id="AsubzTest" class="raised"><span>Check engine</span></button>
         <span id="AsubzTestResult" style="margin-left:1em"></span>
+      </div>
+      <div class="verticalSection">
+        <h2 class="sectionTitle">Generate now</h2>
+        <p>Subtitles for one movie or episode right away (after the item in progress, if any), without waiting for
+           the schedule, playback or the allowed hours. Also retries an item listed under failed items.</p>
+        <div class="inputContainer">
+          <input id="AsubzSearch" type="search" is="emby-input" label="Search movies and episodes" />
+        </div>
+        <div id="AsubzSearchResults"></div>
       </div>
       <div class="verticalSection">
         <h2 class="sectionTitle">Failed items</h2>
@@ -57,8 +74,40 @@
   </div>
   <script type="text/javascript">
     var pluginId = '6f1c2a4e-3b7d-4c55-9a0e-5d8b1e2f7a10';
-    var ids = ['UseRemoteEngine','GenerateEnglish','GenerateSwedish','GenerateSpanish','TagGeneratedFiles','AutoProcessNewItems'];
+    var ids = ['UseRemoteEngine','GenerateEnglish','GenerateSwedish','GenerateSpanish','TagGeneratedFiles','AutoProcessNewItems','PauseWhilePlaying','UseTimeWindow'];
     function intOr0(sel) { var v = parseInt(document.querySelector(sel).value, 10); return isNaN(v) || v < 0 ? 0 : v; }
+    function hour(sel) { return Math.min(23, intOr0(sel)); }
+    function itemLabel(i) {
+      return i.Type === 'Episode'
+        ? (i.SeriesName || '') + ' S' + ('0' + (i.ParentIndexNumber || 0)).slice(-2) + 'E' + ('0' + (i.IndexNumber || 0)).slice(-2) + ' ' + (i.Name || '')
+        : (i.Name || '') + (i.ProductionYear ? ' (' + i.ProductionYear + ')' : '');
+    }
+    var searchTimer = null;
+    document.querySelector('#AsubzSearch').addEventListener('input', function () {
+      clearTimeout(searchTimer);
+      var term = this.value.trim(), out = document.querySelector('#AsubzSearchResults');
+      if (term.length < 2) { out.innerHTML = ''; return; }
+      searchTimer = setTimeout(function () {
+        ApiClient.getItems(ApiClient.getCurrentUserId(), { SearchTerm: term, IncludeItemTypes: 'Movie,Episode', Recursive: true, Limit: 15 })
+          .then(function (r) {
+            var items = r.Items || [];
+            out.innerHTML = items.length ? items.map(function (i) {
+              return '<div style="display:flex;align-items:center;gap:1em;margin:.3em 0"><button is="emby-button" type="button" class="raised asubzGen" data-id="' +
+                esc(i.Id) + '"><span>Generate now</span></button><span>' + esc(itemLabel(i)) + '</span><span class="asubzGenResult"></span></div>';
+            }).join('') : '<p>Nothing found.</p>';
+          });
+      }, 300);
+    });
+    document.querySelector('#AsubzSearchResults').addEventListener('click', function (e) {
+      var b = e.target.closest('.asubzGen'); if (!b) return;
+      var res = b.parentNode.querySelector('.asubzGenResult'); res.textContent = 'Starting...';
+      ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Generate/' + b.getAttribute('data-id')) }).then(function () {
+        res.textContent = 'Started: the subtitles appear in a few minutes (progress in the server log).'; loadFailures();
+      }, function (r) {
+        if (r && r.json) r.json().then(function (j) { res.textContent = 'Not started: ' + (j.problem || 'error'); }, function () { res.textContent = 'Not started'; });
+        else res.textContent = 'Not started';
+      });
+    });
     function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
     function loadFailures() {
       ApiClient.getJSON(ApiClient.getUrl('Asubz/Failures')).then(function (list) {
@@ -94,6 +143,8 @@
         document.querySelector('#EngineApiKey').value = c.EngineApiKey;
         document.querySelector('#MaxItemsPerRun').value = c.MaxItemsPerRun;
         document.querySelector('#CpuThreads').value = c.CpuThreads;
+        document.querySelector('#WindowStartHour').value = c.WindowStartHour;
+        document.querySelector('#WindowEndHour').value = c.WindowEndHour;
         ids.forEach(function (i) { document.querySelector('#' + i).checked = c[i]; });
       });
     });
@@ -108,6 +159,8 @@
         c.EngineApiKey = document.querySelector('#EngineApiKey').value;
         c.MaxItemsPerRun = intOr0('#MaxItemsPerRun');
         c.CpuThreads = intOr0('#CpuThreads');
+        c.WindowStartHour = hour('#WindowStartHour');
+        c.WindowEndHour = hour('#WindowEndHour');
         ids.forEach(function (i) { c[i] = document.querySelector('#' + i).checked; });
         ApiClient.updatePluginConfiguration(pluginId, c).then(Dashboard.processPluginConfigurationUpdateResult);
       });

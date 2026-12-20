@@ -43,6 +43,10 @@ metadata folder for the item when the media folder is read-only); Jellyfin shows
 - New items are processed automatically, but when a whole library is added at once (more than 20 items within
   30 minutes) the rest is left for the scheduled task, so the server isn't busy for days unannounced.
 - Items that fail 3 times are listed on the plugin page and skipped until the file changes.
+- Background work stays out of the way: before each item it waits while someone is watching a video (on by default), and
+  optionally only starts items within set hours (e.g. 01-07).
+- **Generate now** on the plugin page: search a movie or episode and make its subtitles right away, without waiting
+  for the schedule, playback or the allowed hours (also retries an item that failed 3 times).
 
 ## Optional: GPU engine (Swedish, Spanish, best accuracy)
 On a machine with an NVIDIA GPU (12 GB tested: RTX 3060), Python 3.13 and ffmpeg:

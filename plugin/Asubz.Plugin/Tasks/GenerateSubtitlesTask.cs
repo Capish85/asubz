@@ -13,11 +13,12 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
     private readonly ILibraryManager _library;
     private readonly SubtitleGenerator _generator;
     private readonly ItemRefresher _refresher;
+    private readonly WorkGate _gate;
     private readonly ILogger<GenerateSubtitlesTask> _log;
 
-    public GenerateSubtitlesTask(ILibraryManager library, SubtitleGenerator generator, ItemRefresher refresher, ILogger<GenerateSubtitlesTask> log)
+    public GenerateSubtitlesTask(ILibraryManager library, SubtitleGenerator generator, ItemRefresher refresher, WorkGate gate, ILogger<GenerateSubtitlesTask> log)
     {
-        _library = library; _generator = generator; _refresher = refresher; _log = log;
+        _library = library; _generator = generator; _refresher = refresher; _gate = gate; _log = log;
     }
 
     public string Name => "Generate subtitles (Asubz)";
@@ -63,6 +64,7 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             var item = todo[n];
             var idx = n;   // Progress<T> callbacks run later; don't capture the loop variable
             var itemProgress = new SyncProgress(p => progress.Report((idx + p / 100.0) * 100.0 / todo.Count));
+            await _gate.WaitAsync(ct).ConfigureAwait(false);   // nobody watching, inside the allowed hours
             try
             {
                 if (await _generator.ProcessAsync(item, engine, itemProgress, ct).ConfigureAwait(false))

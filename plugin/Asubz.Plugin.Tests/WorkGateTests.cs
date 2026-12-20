@@ -1,0 +1,98 @@
+using Asubz.Plugin.Configuration;
+using Asubz.Plugin.Services;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.MediaEncoding;
+using MediaBrowser.Controller.Session;
+using MediaBrowser.Model.Dto;
+using MediaBrowser.Model.Session;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using Xunit;
+using MediaType = Jellyfin.Data.Enums.MediaType;
+
+/// <summary>Background work waits while someone watches and outside the allowed hours; "Generate now" doesn't.</summary>
+[Collection("Plugin.Instance")]
+public class WorkGateTests
+{
+    private static SessionInfo Session(MediaType? playing, bool paused = false)
+    {
+        var s = new SessionInfo(new Mock<ISessionManager>().Object, NullLogger.Instance);
+        if (playing is { } t) s.NowPlayingItem = new BaseItemDto { MediaType = t };
+        s.PlayState = new PlayerStateInfo { IsPaused = paused };
+        return s;
+    }
+
+    private static WorkGate Gate(List<SessionInfo> sessions, int hour = 12)
+    {
+        var sm = new Mock<ISessionManager>();
+        sm.SetupGet(m => m.Sessions).Returns(() => sessions.ToList());
+        return new WorkGate(sm.Object, NullLogger<WorkGate>.Instance) { PollInterval = TimeSpan.FromMilliseconds(20), Now = () => new DateTime(2026, 12, 20, hour, 30, 0) };
+    }
+
+    [Theory]
+    [InlineData(1, 7, 0, false)] [InlineData(1, 7, 1, true)] [InlineData(1, 7, 6, true)] [InlineData(1, 7, 7, false)]
+    [InlineData(22, 6, 23, true)] [InlineData(22, 6, 3, true)] [InlineData(22, 6, 6, false)] [InlineData(22, 6, 12, false)]
+    [InlineData(5, 5, 12, true)]   // same hour: all day
+    public void Hours_window(int start, int end, int hour, bool inside) => Assert.Equal(inside, WorkGate.InWindow(start, end, hour));
+
+    [Fact]
+    public void Only_a_playing_video_counts_as_watching()
+    {
+        var cfg = new PluginConfiguration();   // PauseWhilePlaying on by default
+        Assert.Null(Gate(new() { Session(null) }).WaitReason(cfg));                          // idle client
+        Assert.Null(Gate(new() { Session(MediaType.Audio) }).WaitReason(cfg));               // music
+        Assert.Null(Gate(new() { Session(MediaType.Video, paused: true) }).WaitReason(cfg)); // paused, maybe for hours
+        Assert.Equal("someone is watching", Gate(new() { Session(null), Session(MediaType.Video) }).WaitReason(cfg));
+        Assert.Null(Gate(new() { Session(MediaType.Video) }).WaitReason(new PluginConfiguration { PauseWhilePlaying = false }));
+    }
+
+    [Fact]
+    public void Outside_the_hours_waits_only_when_the_window_is_on()
+    {
+        var on = new PluginConfiguration { UseTimeWindow = true, WindowStartHour = 1, WindowEndHour = 7 };
+        Assert.Contains("allowed hours", Gate(new(), hour: 12).WaitReason(on));
+        Assert.Null(Gate(new(), hour: 3).WaitReason(on));
+        Assert.Null(Gate(new(), hour: 12).WaitReason(new PluginConfiguration()));
+    }
+
+    [Fact]
+    public async Task Waiting_ends_when_playback_stops()
+    {
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration());
+        var sessions = new List<SessionInfo> { Session(MediaType.Video) };
+        var gate = Gate(sessions);
+        var wait = gate.WaitAsync(CancellationToken.None);
+        await Task.Delay(100);
+        Assert.False(wait.IsCompleted);
+        sessions.Clear();
+        await wait.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private static (AutoProcessor Ap, Mock<ILibraryManager> Lib, SubtitleGenerator Gen) Auto()
+    {
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration { GenerateEnglish = true, GenerateSwedish = false, GenerateSpanish = false });
+        var lib = new Mock<ILibraryManager>();
+        var gen = new SubtitleGenerator(new Mock<IMediaSourceManager>().Object, new Mock<IMediaEncoder>().Object, new Mock<IHttpClientFactory>().Object, NullLogger<SubtitleGenerator>.Instance);
+        return (new AutoProcessor(lib.Object, gen, null!, null!, NullLogger<AutoProcessor>.Instance), lib, gen);
+    }
+
+    [Fact]
+    public void Generate_now_explains_what_it_cannot_do()
+    {
+        var (ap, lib, _) = Auto();
+        Assert.Equal("item not found", ap.GenerateNow(Guid.NewGuid()));
+
+        var strm = new Movie { Id = Guid.NewGuid(), Path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "Film.strm") };
+        File.WriteAllText(strm.Path, "http://example.invalid/x");
+        lib.Setup(l => l.GetItemById(strm.Id)).Returns(strm);
+        Assert.StartsWith("not a video file", ap.GenerateNow(strm.Id));
+
+        var dir = Directory.CreateTempSubdirectory("asubz-now").FullName;
+        var done = new Movie { Id = Guid.NewGuid(), Path = Path.Combine(dir, "Film.mkv") };
+        File.WriteAllText(done.Path, "x");
+        File.WriteAllText(Path.Combine(dir, "Film.en.srt"), "1\n00:00:00,000 --> 00:00:01,000\nHi\n");   // already has English
+        lib.Setup(l => l.GetItemById(done.Id)).Returns(done);
+        Assert.Contains("already has subtitles", ap.GenerateNow(done.Id));
+    }
+}

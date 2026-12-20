@@ -11,6 +11,8 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<SubtitleGenerator>();
         serviceCollection.AddSingleton<ItemRefresher>();
-        serviceCollection.AddHostedService<AutoProcessor>();
+        serviceCollection.AddSingleton<WorkGate>();
+        serviceCollection.AddSingleton<AutoProcessor>();   // also used by the API ("Generate now")
+        serviceCollection.AddHostedService(sp => sp.GetRequiredService<AutoProcessor>());
     }
 }

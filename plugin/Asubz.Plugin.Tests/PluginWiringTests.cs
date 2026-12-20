@@ -49,6 +49,7 @@ public class PluginWiringTests
         sc.AddSingleton(lib.Object); sc.AddSingleton(src.Object); sc.AddSingleton(enc.Object);
         sc.AddSingleton(new Mock<MediaBrowser.Controller.Providers.IProviderManager>().Object);   // provided by Jellyfin
         sc.AddSingleton(new Mock<MediaBrowser.Model.IO.IFileSystem>().Object);
+        sc.AddSingleton(new Mock<MediaBrowser.Controller.Session.ISessionManager>().Object);
         new PluginServiceRegistrator().RegisterServices(sc, new Mock<IServerApplicationHost>().Object);
         return sc.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
     }
@@ -63,6 +64,9 @@ public class PluginWiringTests
         // Jellyfin creates IScheduledTask implementations with ActivatorUtilities from the same provider
         var task = ActivatorUtilities.CreateInstance<GenerateSubtitlesTask>(sp);
         Assert.Equal("AsubzGenerateSubtitles", task.Key);
+        // one AutoProcessor: the hosted service and the one the API's "Generate now" uses
+        Assert.Same(sp.GetRequiredService<AutoProcessor>(), sp.GetServices<IHostedService>().OfType<AutoProcessor>().Single());
+        Assert.NotNull(ActivatorUtilities.CreateInstance<Asubz.Plugin.Api.AsubzController>(sp));
     }
 
     [EnvFact("ASUBZ_ENGINE_URL", "ASUBZ_TEST_MEDIA")]

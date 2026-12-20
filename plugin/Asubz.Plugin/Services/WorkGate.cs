@@ -1,0 +1,58 @@
+using Asubz.Plugin.Configuration;
+using MediaBrowser.Controller.Session;
+using Microsoft.Extensions.Logging;
+using MediaType = Jellyfin.Data.Enums.MediaType;
+
+namespace Asubz.Plugin.Services;
+
+/// <summary>Keeps background subtitle work out of the way: it waits, before each item, while someone is watching a video
+/// and outside the allowed hours. "Generate now" on the settings page doesn't wait.</summary>
+public sealed class WorkGate
+{
+    private readonly ISessionManager _sessions;
+    private readonly ILogger<WorkGate> _log;
+
+    public WorkGate(ISessionManager sessions, ILogger<WorkGate> log) { _sessions = sessions; _log = log; }
+
+    /// <summary>How often a waiting run looks again.</summary>
+    public TimeSpan PollInterval { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>Local time (the hours on the settings page are the server's clock).</summary>
+    public Func<DateTime> Now { get; init; } = () => DateTime.Now;
+
+    /// <summary>Hours [start, end) of the server's local day; start == end means all day; start > end spans midnight
+    /// (22 to 6 = 22:00-05:59).</summary>
+    public static bool InWindow(int start, int end, int hour)
+    {
+        start = Math.Clamp(start, 0, 23); end = Math.Clamp(end, 0, 23);
+        if (start == end) return true;
+        return start < end ? hour >= start && hour < end : hour >= start || hour < end;
+    }
+
+    /// <summary>A video is playing (not paused) in some session. A paused player is ignored: Jellyfin keeps an idle
+    /// paused session for a long time, and it would otherwise hold up the work for hours.</summary>
+    public bool SomeoneWatching() =>
+        _sessions.Sessions.Any(s => s.NowPlayingItem is { MediaType: MediaType.Video } && s.PlayState is not { IsPaused: true });
+
+    /// <summary>Why work has to wait now, or null when it may go ahead.</summary>
+    public string? WaitReason(PluginConfiguration cfg)
+    {
+        if (cfg.UseTimeWindow && !InWindow(cfg.WindowStartHour, cfg.WindowEndHour, Now().Hour))
+            return $"outside the allowed hours ({cfg.WindowStartHour:00}:00-{cfg.WindowEndHour:00}:00)";
+        if (cfg.PauseWhilePlaying && SomeoneWatching()) return "someone is watching";
+        return null;
+    }
+
+    /// <summary>Returns when work may start. The settings are read again each time, so a change applies at once.</summary>
+    public async Task WaitAsync(CancellationToken ct)
+    {
+        string? logged = null;
+        while (Plugin.Instance?.Configuration is { } cfg && WaitReason(cfg) is { } why)
+        {
+            if (why != logged) _log.LogInformation("Asubz: waiting, {Reason}", why);
+            logged = why;
+            await Task.Delay(PollInterval, ct).ConfigureAwait(false);
+        }
+        if (logged is not null) _log.LogInformation("Asubz: continuing");
+    }
+}

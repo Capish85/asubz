@@ -18,7 +18,7 @@ public class DeepDive6Tests
         PluginWiringTests.EnsurePlugin(new PluginConfiguration { AutoProcessNewItems = true, GenerateEnglish = true, GenerateSwedish = false, GenerateSpanish = false });
         var lib = new Mock<ILibraryManager>();
         var gen = new SubtitleGenerator(new Mock<IMediaSourceManager>().Object, new Mock<IMediaEncoder>().Object, new Mock<IHttpClientFactory>().Object, NullLogger<SubtitleGenerator>.Instance);
-        var ap = new AutoProcessor(lib.Object, gen, null!, NullLogger<AutoProcessor>.Instance);
+        var ap = new AutoProcessor(lib.Object, gen, null!, null!, NullLogger<AutoProcessor>.Instance);
         return (ap, lib, gen);
     }
 

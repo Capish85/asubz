@@ -12,8 +12,14 @@ namespace Asubz.Plugin.Api;
 public sealed class AsubzController : ControllerBase
 {
     private readonly SubtitleGenerator _generator;
+    private readonly AutoProcessor _auto;
 
-    public AsubzController(SubtitleGenerator generator) => _generator = generator;
+    public AsubzController(SubtitleGenerator generator, AutoProcessor auto) { _generator = generator; _auto = auto; }
+
+    /// <summary>Generate one item's subtitles now (in the background); 400 with the reason when it can't.</summary>
+    [HttpPost("Generate/{itemId}")]
+    public ActionResult GenerateNow([FromRoute] Guid itemId) =>
+        _auto.GenerateNow(itemId) is { } why ? BadRequest(new { problem = why }) : Accepted();
 
     public sealed record FailureDto(string Path, int Attempts, bool Skipped, string LastError, DateTime LastAttemptUtc);
 

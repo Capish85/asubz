@@ -20,6 +20,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     private readonly ILibraryManager _library;
     private readonly SubtitleGenerator _generator;
     private readonly ItemRefresher _refresher;
+    private readonly WorkGate _gate;
     private readonly ILogger<AutoProcessor> _log;
     private readonly Queue<DateTime> _recent = new();
     private readonly object _burstLock = new();
@@ -28,9 +29,9 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     private CancellationTokenSource? _cts;
     private Task? _loop;
 
-    public AutoProcessor(ILibraryManager library, SubtitleGenerator generator, ItemRefresher refresher, ILogger<AutoProcessor> log)
+    public AutoProcessor(ILibraryManager library, SubtitleGenerator generator, ItemRefresher refresher, WorkGate gate, ILogger<AutoProcessor> log)
     {
-        _library = library; _generator = generator; _refresher = refresher; _log = log;
+        _library = library; _generator = generator; _refresher = refresher; _gate = gate; _log = log;
     }
 
     private readonly HashSet<Guid> _queued = new();
@@ -145,6 +146,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                     }
                     if (!SubtitleGenerator.IsCandidate(item)) continue;   // gone meanwhile
 
+                    await _gate.WaitAsync(ct).ConfigureAwait(false);   // nobody watching, inside the allowed hours
                     var cfg = Plugin.Instance!.Configuration;
                     if (_generator.Missing(item, cfg).Count == 0) continue;
                     var engine = _generator.CreateEngine(cfg);
@@ -160,6 +162,39 @@ public sealed class AutoProcessor : IHostedService, IDisposable
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
             catch (Exception e) { _log.LogError(e, "Asubz: auto-processing failed for item {Id}", id); }
         }
+    }
+
+    /// <summary>"Generate now" from the settings page: one item (every version of it) right away, without the settle
+    /// time, the playback/hours gate or the failure limit. Runs in the background behind any item in progress (one at a
+    /// time). Returns why it can't, or null when it has started.</summary>
+    public string? GenerateNow(Guid id)
+    {
+        var cfg = Plugin.Instance?.Configuration;
+        if (cfg is null) return "Asubz is not initialised";
+        var root = _library.GetItemById(id);
+        if (root is null) return "item not found";
+        var items = ItemRefresher.WithVersions(root, _library).DistinctBy(i => i.Id).Where(SubtitleGenerator.IsCandidate).ToList();
+        if (items.Count == 0) return "not a video file Asubz can process (only movies and episodes; no disc folders, .strm or multi-part films)";
+        if (items.All(i => _generator.Missing(i, cfg).Count == 0)) return "it already has subtitles in all chosen languages";
+        foreach (var i in items) _generator.Failures.Clear(i.Path);   // asked for explicitly: try again even after 3 failures
+        var ct = _cts?.Token ?? CancellationToken.None;
+        _ = Task.Run(async () =>
+        {
+            foreach (var item in items)
+            {
+                try
+                {
+                    var engine = _generator.CreateEngine(cfg);
+                    if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
+                    { _log.LogWarning("Asubz: engine unreachable, {Path} not generated", item.Path); return; }
+                    _log.LogInformation("Asubz: generating now: {Path}", item.Path);
+                    if (await _generator.ProcessAsync(item, engine, null, ct).ConfigureAwait(false)) _refresher.Refresh(item);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+                catch (Exception e) { _log.LogError(e, "Asubz: generating now failed for {Path}", item.Path); }
+            }
+        }, ct);
+        return null;
     }
 
     public void Dispose() => _cts?.Dispose();

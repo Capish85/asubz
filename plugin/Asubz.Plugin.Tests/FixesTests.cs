@@ -211,7 +211,7 @@ public class AutoProcessorBurstTests
     [Fact]
     public void A_whole_new_library_is_left_for_the_scheduled_task()
     {
-        var ap = new AutoProcessor(new Mock<ILibraryManager>().Object, null!, null!, NullLogger<AutoProcessor>.Instance);
+        var ap = new AutoProcessor(new Mock<ILibraryManager>().Object, null!, null!, null!, NullLogger<AutoProcessor>.Instance);
         var t = DateTime.UtcNow;
         Assert.All(Enumerable.Range(0, AutoProcessor.BurstLimit), i => Assert.True(ap.AcceptBurst(t.AddSeconds(i))));
         Assert.False(ap.AcceptBurst(t.AddSeconds(30)));

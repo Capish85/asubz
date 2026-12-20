@@ -27,6 +27,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Generate subtitles for newly added movies/episodes automatically (in the background, one at a time).</summary>
     public bool AutoProcessNewItems { get; set; } = true;
 
+    /// <summary>Background work (scheduled task, new items) waits before each item while someone is watching a video.</summary>
+    public bool PauseWhilePlaying { get; set; } = true;
+
+    /// <summary>Background work only starts items between <see cref="WindowStartHour"/> and <see cref="WindowEndHour"/>
+    /// (server's local time; start later than end spans midnight).</summary>
+    public bool UseTimeWindow { get; set; } = false;
+    public int WindowStartHour { get; set; } = 1;
+    public int WindowEndHour { get; set; } = 7;
+
     /// <summary>Safety cap per scheduled run (0 = unlimited).</summary>
     public int MaxItemsPerRun { get; set; } = 0;
 
