@@ -10,8 +10,9 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 2 | ModelStore (downloads, resume, hashes) | done |
 | 3 | Built-in translation: OpusMt, OpusMtTranslator, CueTranslator | done |
 | 4 | SubtitleGenerator (ProcessAsync, writing, built-in and remote flows) | done |
+| 5 | GeneratedStore / FailureStore | done |
 
-Not yet covered: GeneratedStore/FailureStore, AutoProcessor/GenerateSubtitlesTask, AudioExtractor/StreamPicker, EngineClient,
+Not yet covered: AutoProcessor/GenerateSubtitlesTask, AudioExtractor/StreamPicker, EngineClient,
 AsubzController + config.html, engine server.py/pipeline.py/cues.py, packaging scripts + release workflow.
 
 ## Run 1 — built-in speech path (2026-12-20)
@@ -87,3 +88,23 @@ Fixed:
 
 Looked at, no change: candidate checks, stream choice, non-English skip, model download error mapping, memory check,
 progress ranges, write-then-move with the metadata-folder fallback.
+
+## Run 5 — GeneratedStore / FailureStore (2026-12-20)
+
+Fixed:
+- **Offline NAS = subtitles deleted.** The scheduled task's orphan cleanup treated "video file not found" as
+  "video deleted". With the share offline or unmounted, every video looked deleted: our subtitles in Jellyfin's
+  metadata folder (local disk) were deleted, and records of subtitles on the share were forgotten. A video now counts as
+  gone only when its folder is there and not empty (file deleted), or its folder is gone while the non-empty folder
+  above it is there (folder deleted). An empty folder (an unmounted mount point) proves nothing.
+- FailureStore dropped a failure record when the file was unreachable, so items were retried after a NAS outage; kept now.
+- **Unwritable data folder:** saving either store threw (disk full, permissions). That could turn a written subtitle into
+  a "failure", or crash a plain skip check. Saves are now best effort; the state stays in memory.
+- **Damaged JSON:** was silently replaced on the next save, losing every record. Now copied to `<name>.bad` first.
+
+Looked at, no change: Stale/Deleted/Edited logic, hashing, ForgetDeleted, path comparison per OS.
+
+Notes / ideas (not done):
+- With the new rule, subtitles of a video whose file was deleted from an otherwise empty folder that holds nothing
+  else (not even our .srt, e.g. metadata-folder subtitles) are kept rather than risk deleting on an offline share.
+  Jellyfin removes its metadata folder for deleted items itself, so this should rarely matter.

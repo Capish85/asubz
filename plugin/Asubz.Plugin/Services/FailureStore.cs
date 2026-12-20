@@ -25,29 +25,10 @@ public sealed class FailureStore
     {
         Directory.CreateDirectory(folder);
         _file = Path.Combine(folder, "failures.json");
-        _entries = Load();
+        _entries = StoreFile.Load<Entry>(_file);   // damaged: kept as .bad, start over rather than block the plugin
     }
 
-    private Dictionary<string, Entry> Load()
-    {
-        try
-        {
-            if (File.Exists(_file))
-            {
-                var d = JsonSerializer.Deserialize<Dictionary<string, Entry>>(File.ReadAllText(_file));
-                if (d is not null) return new Dictionary<string, Entry>(d, PathCompare.Comparer);
-            }
-        }
-        catch (Exception) { /* corrupt file: start over rather than block the plugin */ }
-        return new(PathCompare.Comparer);
-    }
-
-    private void Save()
-    {
-        var tmp = _file + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(_entries, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(tmp, _file, overwrite: true);
-    }
+    private void Save() => StoreFile.TrySave(_file, _entries);
 
     private static (long Size, long MTime) Stamp(string mediaPath) => PathCompare.Stamp(mediaPath);
 
@@ -58,6 +39,7 @@ public sealed class FailureStore
         {
             if (!_entries.TryGetValue(mediaPath, out var e)) return false;
             var (size, mtime) = Stamp(mediaPath);
+            if (size < 0) return e.Attempts >= MaxAttempts;   // unreachable right now (NAS offline): keep the record
             if (e.Size != size || e.MTimeTicks != mtime) { _entries.Remove(mediaPath); Save(); return false; }
             return e.Attempts >= MaxAttempts;
         }

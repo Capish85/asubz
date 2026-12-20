@@ -15,6 +15,58 @@ public static class PathCompare
         var fi = new FileInfo(path);
         return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc.Ticks) : (-1, -1);
     }
+
+    /// <summary>True only when a missing media file is really gone: its folder is still there (file deleted), or its folder
+    /// is gone while the folder above is there (folder deleted). Anything else looks like an unreachable share (NAS
+    /// offline, unmounted drive) and must not count as deleted.</summary>
+    public static bool IsGone(string mediaPath)
+    {
+        if (File.Exists(mediaPath)) return false;
+        var dir = Path.GetDirectoryName(mediaPath);
+        if (string.IsNullOrEmpty(dir)) return false;
+        // an unmounted mount point is an empty folder: an empty folder proves nothing
+        static bool NonEmpty(string d) { try { return Directory.Exists(d) && Directory.EnumerateFileSystemEntries(d).Any(); } catch (Exception) { return false; } }
+        if (Directory.Exists(dir)) return NonEmpty(dir);
+        var parent = Path.GetDirectoryName(dir);
+        return !string.IsNullOrEmpty(parent) && NonEmpty(parent);
+    }
+}
+
+/// <summary>Load/save of the plugin's small JSON state files.</summary>
+internal static class StoreFile
+{
+    public static Dictionary<string, T> Load<T>(string file)
+    {
+        try
+        {
+            if (File.Exists(file) && JsonSerializer.Deserialize<Dictionary<string, T>>(File.ReadAllText(file)) is { } d)
+                return new Dictionary<string, T>(d, PathCompare.Comparer);
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // keep the damaged file for inspection instead of overwriting it with the next save
+            try { File.Copy(file, file + ".bad", overwrite: true); } catch (Exception) { /* best effort */ }
+        }
+        return new(PathCompare.Comparer);
+    }
+
+    /// <summary>Writes atomically. False when the data folder can't be written (disk full, permissions): the state stays
+    /// in memory, and a finished subtitle must never fail because its bookkeeping could not be saved.</summary>
+    public static bool TrySave<T>(string file, Dictionary<string, T> entries)
+    {
+        var tmp = file + ".tmp";
+        try
+        {
+            File.WriteAllText(tmp, JsonSerializer.Serialize(entries, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, file, overwrite: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(tmp); } catch (Exception) { /* best effort */ }
+            return false;
+        }
+    }
 }
 
 /// <summary>Remembers every subtitle file Asubz wrote: for which media file (size + modification time at the time) and
@@ -59,26 +111,10 @@ public sealed class GeneratedStore
     {
         Directory.CreateDirectory(folder);
         _file = Path.Combine(folder, "generated.json");
-        _entries = Load();
+        _entries = StoreFile.Load<Entry>(_file);   // damaged: kept as .bad, start over (old files of ours count as someone else's)
     }
 
-    private Dictionary<string, Entry> Load()
-    {
-        try
-        {
-            if (File.Exists(_file) && JsonSerializer.Deserialize<Dictionary<string, Entry>>(File.ReadAllText(_file)) is { } d)
-                return new Dictionary<string, Entry>(d, PathCompare.Comparer);
-        }
-        catch (Exception) { /* corrupt: start over; worst case an old file of ours counts as someone else's */ }
-        return new(PathCompare.Comparer);
-    }
-
-    private void Save()
-    {
-        var tmp = _file + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(_entries, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(tmp, _file, overwrite: true);
-    }
+    private void Save() => StoreFile.TrySave(_file, _entries);
 
     public static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
@@ -133,13 +169,14 @@ public sealed class GeneratedStore
         return gone.Count;
     }
 
-    /// <summary>Deletes our unchanged subtitles whose video no longer exists. Returns how many were removed.</summary>
+    /// <summary>Deletes our unchanged subtitles whose video no longer exists. Returns how many were removed.
+    /// Videos on an unreachable share are left alone (see <see cref="PathCompare.IsGone"/>).</summary>
     public int CleanOrphans()
     {
         var n = 0;
         foreach (var (sub, e) in Snapshot())
         {
-            if (File.Exists(e.Media)) continue;
+            if (!PathCompare.IsGone(e.Media)) continue;
             if (File.Exists(sub))
             {
                 try { if (HashFile(sub) != e.Sha256) { Forget(sub); continue; } File.Delete(sub); n++; }
