@@ -30,7 +30,10 @@ def test_package_contains_exactly_what_jellyfin_needs(tmp_path):
     assert r.returncode == 0, r.stderr
     names = set(zipfile.ZipFile(z).namelist())
     assert set(META["assemblies"]) <= names and "meta.json" in names and "THIRD_PARTY_NOTICES.md" in names
-    assert "runtimes/linux-x64/native/libonnxruntime.so" in names
+    # native libraries ship as <lib>.native (NativeLoader.PackagedSuffix) so Jellyfin's *.dll scan never loads them
+    assert "runtimes/linux-x64/native/libonnxruntime.so.native" in names
+    assert "runtimes/win-x64/native/onnxruntime.dll.native" in names
+    assert {n for n in names if n.lower().endswith(".dll")} == set(META["assemblies"])
     meta = json.loads(zipfile.ZipFile(z).read("meta.json"))
     assert meta["version"] == "9.8.7.6" and meta == json.loads((tmp_path / "meta.json").read_text(encoding="utf-8"))
 
