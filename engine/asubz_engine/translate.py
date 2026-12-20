@@ -4,6 +4,7 @@ Cues are grouped into sentence units so mid-sentence cue splits don't hurt quali
 translated words are redistributed over the original cues (timing is never changed).
 """
 from __future__ import annotations
+import re
 import sentencepiece as spm
 import ctranslate2
 from huggingface_hub import snapshot_download
@@ -51,17 +52,59 @@ def _split(text: str, weights: list[int]) -> list[str]:
     parts.append(" ".join(words[pos:]))
     return parts
 
-def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda") -> list[Cue]:
+# Guards around the model, in step with OpusMtTranslator in the plugin: sound-only lines are kept as they are (MT models
+# invent sentences for "Hmm." or "♪ ♪"), each dialogue turn of a "- Where? - Here." line is translated on its own (the
+# second turn got lost), and an invented leading dash or extra " - " turn is trimmed when the English has none.
+_INTERJECTION = re.compile(r"^(h+m+|m+|m+-?h+m+|u+h+-?h+u+h+|u+h+|u+m+|a+h*|a+r+g+h*|h+a+|(ha)+|(ha-)+ha|l+a+|o+w+|e+r+m*|"
+                           r"h+e+h+|t+s+k+|p+f+t*|g+r+r*|y+a+h+)$", re.I)
+_TURN = re.compile(r"\s+-\s+")
+_LEAD = re.compile(r"^-\s*")
+
+def non_speech(text: str) -> bool:
+    if not any(c.isalpha() for c in text): return True
+    words = [w.strip(".,!?…-\"“”'()[]") for w in text.split()]
+    return all(not any(c.isalpha() for c in w) or _INTERJECTION.match(w) for w in words if w)
+
+def turns(text: str) -> list[str]:
+    t = text.strip()
+    if not t.startswith("-"): return [t]
+    return [x for x in _TURN.split(_LEAD.sub("", t)) if x]
+
+def clean(output: str, source: str = "") -> str:
+    o = _LEAD.sub("", output.strip())
+    if _TURN.search(source): return o
+    m = _TURN.search(o)
+    return (o[:m.start()] if m and m.start() > 0 else o).strip()
+
+def guarded(texts: list[str], translate) -> list[str]:
+    """Like OpusMtTranslator.Guarded: `translate` maps a list of texts to a list of translations."""
+    res: list[str] = [""] * len(texts); segs: list[str] = []; owner = []
+    for i, t in enumerate(texts):
+        if not t.strip(): continue
+        if non_speech(t): res[i] = t.strip(); continue
+        ts = turns(t); owner.append((i, len(segs), len(ts))); segs += ts
+    out = translate(segs) if segs else []
+    for i, a, n in owner:
+        parts = [segs[k] if non_speech(segs[k]) else clean(out[k], segs[k]) for k in range(a, a + n)]
+        parts = [p or "…" for p in parts]
+        res[i] = parts[0] if n == 1 and not texts[i].lstrip().startswith("-") else " ".join("- " + p for p in parts)
+    return res
+
+def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", translate=None) -> list[Cue]:
+    """`translate` (texts -> translations) replaces the NLLB model, for tests."""
     if src == tgt: return cues
-    tr, sp = _load(device)
+    if translate is None:
+        tr, sp = _load(device)
+        def translate(texts):
+            toks = [[NLLB[src]] + sp.encode(t, out_type=str) + ["</s>"] for t in texts]
+            res = tr.translate_batch(toks, target_prefix=[[NLLB[tgt]]] * len(toks), beam_size=5,
+                                     max_decoding_length=256, repetition_penalty=1.1, no_repeat_ngram_size=4)
+            return [sp.decode(r.hypotheses[0][1:]) for r in res]
     units = _units(cues)
     texts = [" ".join(cues[i].text.replace("\n", " ") for i in u) for u in units]
-    toks = [[NLLB[src]] + sp.encode(t, out_type=str) + ["</s>"] for t in texts]
-    res = tr.translate_batch(toks, target_prefix=[[NLLB[tgt]]] * len(toks), beam_size=5,
-                             max_decoding_length=256, repetition_penalty=1.1, no_repeat_ngram_size=4)
+    hyps = guarded(texts, translate)
     out = list(cues)
-    for u, r in zip(units, res):
-        hyp = sp.decode(r.hypotheses[0][1:])
+    for u, hyp in zip(units, hyps):
         for i, part in zip(u, _split(hyp, [len(cues[i].text) for i in u])):
             out[i] = Cue(cues[i].start, cues[i].end, _wrap(part))
     return _merge_empty(out)

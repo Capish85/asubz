@@ -17,6 +17,7 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 9 | Engine: server.py, pipeline.py, audio.py, cues.py | done |
 | 10 | Packaging scripts, CI and release workflows | done |
 | 11 | Plugin.cs, service registration, ItemRefresher, configuration, csproj | done |
+| 12 | Engine transcribe.py, translate.py, cli.py, separate.py | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -230,3 +231,21 @@ Notes / ideas (not done):
 - `JobTimeoutMinutes` (remote engine) is configurable in the XML but not on the settings page.
 - Whether `MetadataRefreshMode.Default` makes Jellyfin pick up subtitles written to the metadata folder is still only
   verifiable in a real Jellyfin (open since v0.5.0).
+
+## Run 12 — engine transcription, translation, CLI (2026-12-20)
+
+Fixed:
+- **Real repeated speech was cut (recall).** `_derepeat` (removes Whisper repetition loops, used for every Whisper
+  chunk in the engine, incl. the English ensemble) kept at most 2 repeats, so "Go! Go! Go!" became "Go! Go!" and
+  "No, no, no, no" lost two words. Whisper's loops run on for many more repeats; up to 4 are kept now and loops are
+  still cut (tests for both).
+- **Engine translation had none of run 3's guards.** NLLB in the engine now gets the same treatment as Opus-MT in
+  the plugin: sound-only lines kept, each dialogue turn translated on its own, invented dashes/turns trimmed
+  (`translate.guarded`, same rules as `OpusMtTranslator.Guarded`). Not measured on the real NLLB model (needs the GPU
+  machine); the guards only touch dash and sound-only lines.
+
+New tests: `engine/tests/test_engine_text.py` (heavy imports stubbed).
+
+Looked at, no change: language voting (decide_language), region building, per-region best-candidate choice, CLI.
+
+Areas table: run 12 covers engine transcribe.py / translate.py / cli.py (separate.py read, 45 lines, no findings).

@@ -107,8 +107,10 @@ def _regions(arrs: list[np.ndarray], gap: float = 1.0, maxlen: float = 25.0):
             out.append([a, b])
     return out
 
-def _derepeat(ws, maxrep: int = 2):
-    """Drop whisper loops: the same 1-4 word phrase repeated more than maxrep times in a row."""
+def _derepeat(ws, maxrep: int = 4):
+    """Drop whisper loops: the same 1-4 word phrase repeated more than maxrep times in a row. Real speech repeats too
+    ("Go! Go! Go!", "No, no, no, no"), Whisper's loops run on for many more, so up to 4 repeats are kept (was 2,
+    which cut the third "Go!")."""
     out = list(ws)
     for n in (1, 2, 3, 4):
         res = []
