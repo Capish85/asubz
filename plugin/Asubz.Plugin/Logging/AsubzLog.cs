@@ -1,0 +1,138 @@
+using System.Globalization;
+using System.Text;
+using Microsoft.Extensions.Logging;
+
+namespace Asubz.Plugin.Logging;
+
+/// <summary>Asubz's own rolling log file, asubz.log in Jellyfin's log folder (as Jellyfink keeps jellyfink.log), so
+/// what Asubz did can be followed without digging through the server log. Every Asubz logger writes here as well as
+/// to the server log (<see cref="TeeLogger{T}"/>). Asubz logs a few lines per video, so writes are synchronous: a
+/// line is on disk when the call returns, and nothing is lost when Jellyfin stops.</summary>
+public sealed class AsubzLog
+{
+    public const string FileName = "asubz.log";
+
+    /// <summary>The log the plugin writes to; null until the plugin knows Jellyfin's log folder.</summary>
+    public static AsubzLog? Instance { get; set; }
+
+    private readonly object _gate = new();
+    private long _maxBytes = 5L * 1024 * 1024;
+    private int _maxBackups = 2;
+
+    public AsubzLog(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        FilePath = Path.Combine(directory, FileName);
+    }
+
+    public string FilePath { get; }
+
+    /// <summary>Limits from the settings: the file rolls to asubz.log.1 (.2, …) past <paramref name="maxSizeMb"/>.</summary>
+    public void Configure(int maxSizeMb, int maxBackups)
+    {
+        _maxBytes = Math.Max(1, maxSizeMb) * 1024L * 1024L;
+        _maxBackups = Math.Clamp(maxBackups, 0, 20);
+    }
+
+    public void Info(string message) => Write(LogLevel.Information, null, message, null);
+    public void Warn(string message, Exception? ex = null) => Write(LogLevel.Warning, null, message, ex);
+    public void Error(string message, Exception? ex = null) => Write(LogLevel.Error, null, message, ex);
+
+    /// <summary>One line: local time with offset (as in Jellyfin's own log, so the two line up), level, source.</summary>
+    public void Write(LogLevel level, string? source, string message, Exception? ex)
+    {
+        if (message.StartsWith("Asubz: ", StringComparison.Ordinal)) message = message["Asubz: ".Length..];   // the whole file is Asubz
+        var line = new StringBuilder()
+            .Append(DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss.fff zzz", CultureInfo.InvariantCulture))
+            .Append(" [").Append(Level(level)).Append("] ");
+        if (!string.IsNullOrEmpty(source)) line.Append(source).Append(": ");
+        line.Append(message.Replace("\r", "", StringComparison.Ordinal).Replace("\n", " | ", StringComparison.Ordinal));
+        for (var e = ex; e is not null; e = e.InnerException)
+            line.Append(" | ").Append(e.GetType().Name).Append(": ").Append(e.Message.ReplaceLineEndings(" "));
+        line.Append(Environment.NewLine);
+        lock (_gate)
+        {
+            try
+            {
+                Roll();
+                File.AppendAllText(FilePath, line.ToString(), Encoding.UTF8);
+            }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException)
+            {
+                // logging must never break the work it describes
+            }
+        }
+    }
+
+    private static string Level(LogLevel l) => l switch
+    {
+        LogLevel.Trace => "TRC", LogLevel.Debug => "DBG", LogLevel.Information => "INF",
+        LogLevel.Warning => "WRN", LogLevel.Error => "ERR", _ => "CRT",
+    };
+
+    private void Roll()
+    {
+        var info = new FileInfo(FilePath);
+        if (!info.Exists || info.Length < _maxBytes) return;
+        if (_maxBackups == 0) { File.Delete(FilePath); return; }
+        File.Delete(FilePath + "." + _maxBackups);
+        for (var i = _maxBackups - 1; i >= 1; i--)
+            if (File.Exists(FilePath + "." + i)) File.Move(FilePath + "." + i, FilePath + "." + (i + 1));
+        File.Move(FilePath, FilePath + ".1");
+    }
+
+    /// <summary>The last <paramref name="maxLines"/> lines (at most the last 256 KB of the file), for the settings page.</summary>
+    public string Tail(int maxLines = 300)
+    {
+        lock (_gate)
+        {
+            if (!File.Exists(FilePath)) return string.Empty;
+            using var fs = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var start = Math.Max(0, fs.Length - 256 * 1024);
+            fs.Seek(start, SeekOrigin.Begin);
+            using var sr = new StreamReader(fs, Encoding.UTF8);
+            if (start > 0) sr.ReadLine();   // a partial first line
+            var lines = sr.ReadToEnd().ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+            return string.Join("\n", lines.Length > maxLines ? lines[^maxLines..] : lines);
+        }
+    }
+
+    /// <summary>Empties the log and deletes its rolled files.</summary>
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            try
+            {
+                File.WriteAllText(FilePath, string.Empty);
+                foreach (var f in Directory.EnumerateFiles(Path.GetDirectoryName(FilePath)!, FileName + ".*"))
+                    if (int.TryParse(Path.GetExtension(f).TrimStart('.'), out _)) File.Delete(f);
+            }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException)
+            {
+                // best effort
+            }
+        }
+    }
+}
+
+/// <summary>An Asubz class's logger: writes to Jellyfin's server log as before, and Information and above also to
+/// asubz.log.</summary>
+public sealed class TeeLogger<T> : ILogger<T>
+{
+    private readonly ILogger _inner;
+    private readonly string _source = typeof(T).Name;
+
+    public TeeLogger(ILoggerFactory factory) => _inner = factory.CreateLogger<T>();
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => _inner.BeginScope(state);
+
+    public bool IsEnabled(LogLevel logLevel) => _inner.IsEnabled(logLevel) || logLevel >= LogLevel.Information;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        if (_inner.IsEnabled(logLevel)) _inner.Log(logLevel, eventId, state, exception, formatter);
+        if (logLevel >= LogLevel.Information && logLevel != LogLevel.None)
+            AsubzLog.Instance?.Write(logLevel, _source, formatter(state, exception), exception);
+    }
+}

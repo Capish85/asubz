@@ -13,6 +13,29 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     {
         Instance = this;
         _paths = applicationPaths;
+        StartLog(applicationPaths.LogDirectoryPath);
+    }
+
+    private void StartLog(string? directory)
+    {
+        if (string.IsNullOrEmpty(directory)) return;
+        try
+        {
+            var log = new Logging.AsubzLog(directory);
+            log.Configure(Configuration.LogMaxSizeMb, Configuration.LogMaxBackups);
+            Logging.AsubzLog.Instance = log;
+            log.Info($"Asubz {Version} loaded");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // no asubz.log; everything still goes to Jellyfin's server log
+        }
+    }
+
+    public override void UpdateConfiguration(BasePluginConfiguration configuration)
+    {
+        base.UpdateConfiguration(configuration);
+        Logging.AsubzLog.Instance?.Configure(Configuration.LogMaxSizeMb, Configuration.LogMaxBackups);   // no restart needed
     }
 
     private readonly IApplicationPaths _paths;

@@ -39,6 +39,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Safety cap per scheduled run (0 = unlimited).</summary>
     public int MaxItemsPerRun { get; set; } = 0;
 
+    /// <summary>asubz.log (in Jellyfin's log folder) rolls to asubz.log.1 past this size (MB, at least 1).</summary>
+    public int LogMaxSizeMb { get; set; } = 5;
+
+    /// <summary>How many rolled asubz.log files to keep (0 = none).</summary>
+    public int LogMaxBackups { get; set; } = 2;
+
     /// <summary>Give up on one remote engine job after this many minutes.</summary>
     public int JobTimeoutMinutes { get; set; } = 120;
 }

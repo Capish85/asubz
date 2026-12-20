@@ -280,6 +280,27 @@
                             <span id="AsubzForgetResult" class="az-result"></span>
                         </div>
                     </fieldset>
+                    <fieldset class="az-section">
+                        <legend><i class="material-icons">receipt_long</i>Log</legend>
+                        <div class="az-hint">Asubz writes what it does to asubz.log in Jellyfin's log folder (as well as to the server log):
+                            each video started, the time each step took, files written, waits and errors.</div>
+                        <div class="az-actions">
+                            <button is="emby-button" type="button" id="AsubzViewLog" class="raised"><span>View log</span></button>
+                            <button is="emby-button" type="button" id="AsubzClearLog" class="raised button-delete"><span>Clear log</span></button>
+                        </div>
+                        <pre id="AsubzLogView" class="az-hide" style="max-height:24em;overflow:auto;white-space:pre-wrap;font-size:.78em;border:1px solid rgba(127,127,127,.25);border-radius:6px;padding:.6em;margin-top:.6em;"></pre>
+                        <div class="az-row2" style="display:flex;gap:1em;flex-wrap:wrap;margin-top:.6em;">
+                            <div class="inputContainer" style="flex:1;min-width:12em;">
+                                <label class="inputLabel inputLabelUnfocused" for="LogMaxSizeMb">Log file size (MB)</label>
+                                <input is="emby-input" type="number" id="LogMaxSizeMb" min="1" />
+                            </div>
+                            <div class="inputContainer" style="flex:1;min-width:12em;">
+                                <label class="inputLabel inputLabelUnfocused" for="LogMaxBackups">Old log files to keep</label>
+                                <input is="emby-input" type="number" id="LogMaxBackups" min="0" max="20" />
+                            </div>
+                        </div>
+                        <div class="az-hint">Past the size, asubz.log is renamed asubz.log.1 (and older ones move up) and a new file starts.</div>
+                    </fieldset>
                 </div>
 
                 <div class="az-savebar">
@@ -363,6 +384,7 @@
                     tile(models, health && health.builtIn && !health.modelReady ? 'Models to download' : 'Models') +
                     tile(s.failed + (s.skipped ? ' (' + s.skipped + ' skipped)' : ''), 'Failed items');
             }, function () { banner('error', 'error_outline', 'Could not load the status.'); });
+            if (logOpen()) loadLog();   // the open log follows along with the 5 s refresh
         }
 
         // ── engine check ──
@@ -422,6 +444,29 @@
             });
         });
 
+        function logOpen() { return !q('#AsubzLogView').classList.contains('az-hide'); }
+        function loadLog() {
+            var pre = q('#AsubzLogView'), atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
+            ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('Asubz/Log'), dataType: 'text' }).then(function (text) {
+                pre.textContent = text || '(the log is empty)';
+                if (atEnd) pre.scrollTop = pre.scrollHeight;   // follow new lines unless the user scrolled up to read
+            }, function () { pre.textContent = 'Could not load the log.'; });
+        }
+        q('#AsubzViewLog').addEventListener('click', function () {
+            var open = !logOpen();
+            q('#AsubzLogView').classList.toggle('az-hide', !open);
+            this.querySelector('span').textContent = open ? 'Hide log' : 'View log';
+            if (open) { q('#AsubzLogView').scrollTop = 1e9; loadLog(); }
+        });
+        q('#AsubzClearLog').addEventListener('click', function () {
+            Dashboard.confirm('Empty asubz.log and delete its old files? This cannot be undone.', 'Clear log', function (ok) {
+                if (!ok) return;
+                ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/ClearLog') }).then(function () {
+                    if (logOpen()) loadLog();
+                }, function () { Dashboard.alert({ title: 'Failed', message: 'Could not clear the log.' }); });
+            });
+        });
+
         // ── load and save ──
         function save(then) {
             if (q('#UseRemoteEngine').checked && urlProblem(q('#EngineUrl').value)) { Dashboard.alert(urlProblem(q('#EngineUrl').value)); showTab('engine'); return; }
@@ -432,6 +477,8 @@
                 c.CpuThreads = intOr0('#CpuThreads');
                 c.WindowStartHour = hour('#WindowStartHour');
                 c.WindowEndHour = hour('#WindowEndHour');
+                c.LogMaxSizeMb = Math.max(1, intOr0('#LogMaxSizeMb'));
+                c.LogMaxBackups = Math.min(20, intOr0('#LogMaxBackups'));
                 ids.forEach(function (i) { c[i] = q('#' + i).checked; });
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r); dirty(false); if (then) then();
@@ -451,6 +498,8 @@
                 q('#CpuThreads').value = c.CpuThreads;
                 q('#WindowStartHour').value = c.WindowStartHour;
                 q('#WindowEndHour').value = c.WindowEndHour;
+                q('#LogMaxSizeMb').value = c.LogMaxSizeMb;
+                q('#LogMaxBackups').value = c.LogMaxBackups;
                 ids.forEach(function (i) { q('#' + i).checked = c[i]; });
                 dependents(); dirty(false);
             });

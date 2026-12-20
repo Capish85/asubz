@@ -25,6 +25,8 @@ Design, decisions and benchmark numbers: [DESIGN.md](DESIGN.md).
    (add a schedule if you want). New items are processed automatically unless you turn that off.
 
 The settings page is in the dashboard's side menu under the plugins section (**Asubz**), as well as under Plugins.
+Asubz also keeps its own log, `asubz.log` in Jellyfin's log folder (rolling, 5 MB × 3 by default), viewable under
+Maintenance → Log.
 
 The first run downloads the models (from Hugging Face, checksum-verified) into the plugin's data folder: the speech
 model is about 650 MB and each translation model about 110 MB (only the languages you enable are fetched; the download

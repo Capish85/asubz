@@ -59,6 +59,32 @@ public sealed class AsubzController : ControllerBase
     [HttpDelete("Deleted")]
     public ActionResult<int> ForgetDeleted([FromQuery] string? path) => Ok(_generator.Generated.ForgetDeleted(path));
 
+    /// <summary>The end of asubz.log, for the settings page.</summary>
+    [HttpGet("Log")]
+    [Produces("text/plain")]
+    public ActionResult<string> GetLog()
+    {
+        if (Logging.AsubzLog.Instance is not { } log) return Content("(no Asubz log: Jellyfin's log folder is not known)", "text/plain");
+        try
+        {
+            var text = log.Tail();
+            return Content(text.Length > 0 ? text : "(the log is empty)", "text/plain");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Content("Could not read " + log.FilePath + ": " + e.Message, "text/plain");
+        }
+    }
+
+    /// <summary>Empties asubz.log and deletes its rolled files.</summary>
+    [HttpPost("ClearLog")]
+    public ActionResult ClearLog()
+    {
+        Logging.AsubzLog.Instance?.Clear();
+        Logging.AsubzLog.Instance?.Info("Log cleared from the settings page");
+        return NoContent();
+    }
+
     [HttpGet("Engine/Health")]
     public async Task<ActionResult<object>> EngineHealth(CancellationToken ct)
     {
