@@ -20,6 +20,7 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 12 | Engine transcribe.py, translate.py, cli.py, separate.py | done |
 | 13 | Engine setup scripts, requirements, README | done |
 | 14 | Second pass: regressions in runs 1-13 | done |
+| 15 | End to end with real models and sample film | done, no fixes |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -285,3 +286,15 @@ older ffmpeg (alimiter `level` exists since ffmpeg 4), run 13's AdditionalParts 
 
 Note: TV shows deleted as a whole (show folder and season folder gone) don't count as "gone" under run 5's rule; their
 metadata-folder subtitles stay. Jellyfin removes the metadata folders of deleted items itself.
+
+## Run 15 — end to end with the real models (2026-12-20)
+
+Ran the full .NET suite (Release) with the real models already on disk (Parakeet-TDT int8, Opus-MT en-sv / en-es; no
+download) and `engine/testdata/sample.mkv`: `Full_item_run_with_the_built_in_engine_writes_all_three_languages` ran
+for real (ffmpeg extract, transcription, both translations, writes, progress to 100 %, second run skips). 165/165 pass
+with runs 1-14 in place.
+
+Output read by hand: English, Swedish and Spanish cues share timing; translations correct and natural (small MT
+choices only, e.g. "welcome back" -> "bienvenidos" without "de nuevo"). No fixes needed.
+
+Not covered: the GPU engine round trip (no engine running on this machine; needs the GPU PC).
