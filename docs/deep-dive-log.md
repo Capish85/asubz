@@ -9,9 +9,9 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 1 | Built-in speech path: LocalTranscriber, SileroVad, ParakeetTdt, Cues, NativeLoader, WAV reader | done |
 | 2 | ModelStore (downloads, resume, hashes) | done |
 | 3 | Built-in translation: OpusMt, OpusMtTranslator, CueTranslator | done |
+| 4 | SubtitleGenerator (ProcessAsync, writing, built-in and remote flows) | done |
 
-Not yet covered: SubtitleGenerator,
-GeneratedStore/FailureStore, AutoProcessor/GenerateSubtitlesTask, AudioExtractor/StreamPicker, EngineClient,
+Not yet covered: GeneratedStore/FailureStore, AutoProcessor/GenerateSubtitlesTask, AudioExtractor/StreamPicker, EngineClient,
 AsubzController + config.html, engine server.py/pipeline.py/cues.py, packaging scripts + release workflow.
 
 ## Run 1 — built-in speech path (2026-12-20)
@@ -70,3 +70,20 @@ Notes / ideas (not done):
   A per-language interjection map (ow→ay, hmm→mm, uh-huh→aha…) would be nicer; needs a native speaker's taste.
 - Still imperfect: "No! No! No!" → "Nej, jag vill inte!" (Swedish adds meaning). A repetition-aware or beam
   search fallback could help; not measured yet. FLORES scores were not rerun (the guards only touch dash/sound lines).
+
+## Run 4 — SubtitleGenerator (2026-12-20)
+
+Fixed:
+- **Deleted subtitles came back; metadata-folder subtitles were redone every time.** ProcessAsync re-checks what is
+  missing after waiting for its turn, but that check left out the record of our own subtitles and the metadata
+  folder. So a subtitle the user deleted was made again whenever another language was still missing, an outdated one
+  was not replaced through this path, and on a read-only media folder a full transcription ran on every pass and was
+  then discarded ("already exists"). The re-check now uses the same rules as the callers. Test confirmed failing
+  before the fix.
+- Deleting the temporary audio file in `finally` could throw (locked file on Windows) and hide the real error; now
+  logged instead.
+- Remote engine: when fetching a result failed after the job finished, the job was left on the engine; now always
+  deleted.
+
+Looked at, no change: candidate checks, stream choice, non-English skip, model download error mapping, memory check,
+progress ranges, write-then-move with the metadata-folder fallback.

@@ -134,7 +134,9 @@ public sealed class SubtitleGenerator
         try
         {
             var streams = _sources.GetMediaStreams(item.Id);
-            var missing = Missing(streams, item.Path, cfg);   // re-check inside the gate: the other worker may have done it
+            // re-check inside the gate (the other worker may have done it), with the same rules as the callers' check:
+            // without them a subtitle the user deleted was made again, and one in the metadata folder was redone each time
+            var missing = Missing(streams, item.Path, cfg, Generated, MetadataFolder(item));
             if (missing.Count == 0) return false;
 
             // external audio files have their own index space; only streams inside the media file can be mapped
@@ -189,7 +191,9 @@ public sealed class SubtitleGenerator
             }
             finally
             {
-                if (tmp is not null && File.Exists(tmp)) File.Delete(tmp);
+                // cleanup must never replace the real error (a locked temp file on Windows, say)
+                try { if (tmp is not null && File.Exists(tmp)) File.Delete(tmp); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _log.LogDebug(e, "Asubz: could not delete {Tmp}", tmp); }
                 foreach (var l in missing)
                     foreach (var t in OurPaths(item.Path, l, cfg, MetadataFolder(item)).Select(x => x + ".tmp"))
                         try { if (File.Exists(t)) File.Delete(t); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -339,8 +343,11 @@ public sealed class SubtitleGenerator
         _log.LogInformation("Asubz: {Path}: engine finished (spoken language {Lang})", item.Path, st.Language);
 
         var srts = new Dictionary<string, string>();
-        foreach (var lang in missing) srts[lang] = await engine.GetSrtAsync(id, lang, ct).ConfigureAwait(false);
-        await engine.DeleteAsync(id).ConfigureAwait(false);
+        try
+        {
+            foreach (var lang in missing) srts[lang] = await engine.GetSrtAsync(id, lang, ct).ConfigureAwait(false);
+        }
+        finally { await engine.DeleteAsync(id).ConfigureAwait(false); }   // also when fetching a result fails
         return srts;
     }
 }
