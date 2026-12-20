@@ -35,6 +35,21 @@ def test_package_contains_exactly_what_jellyfin_needs(tmp_path):
     assert meta["version"] == "9.8.7.6" and meta == json.loads((tmp_path / "meta.json").read_text(encoding="utf-8"))
 
 
+def test_package_ships_the_licence_texts_of_what_it_redistributes(tmp_path):
+    z = tmp_path / "a.zip"
+    assert _run(PACKAGE, "--build-dir", _fake_build(tmp_path), "--version", "1.0.0.0", "--zip", z).returncode == 0
+    names = set(zipfile.ZipFile(z).namelist())
+    assert "LICENSE" in names
+    lic = {n for n in names if n.startswith("licenses/")}
+    for dll in META["assemblies"]:
+        if dll == "Asubz.Plugin.dll": continue
+        stem = {"Microsoft.ML.OnnxRuntime.dll": "onnxruntime"}.get(dll, dll.removesuffix(".dll"))
+        assert f"licenses/{stem}-LICENSE.txt" in lic, dll   # a new dependency needs its licence in licenses/
+    assert {"licenses/silero-vad-LICENSE.txt", "licenses/onnx-asr-LICENSE.txt"} <= lic   # bundled .onnx assets
+    for n in lic:
+        assert len(zipfile.ZipFile(z).read(n)) > 500
+
+
 def test_package_refuses_when_a_listed_assembly_is_missing(tmp_path):
     out = _fake_build(tmp_path)
     (out / META["assemblies"][-1]).unlink()

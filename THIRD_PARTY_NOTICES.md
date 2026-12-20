@@ -20,4 +20,5 @@
   (pinned revisions). Apache License 2.0, Language Technology Research Group at the University of Helsinki.
   https://huggingface.co/Helsinki-NLP/opus-mt-en-sv, https://huggingface.co/Helsinki-NLP/opus-mt-en-es
 
-Full license texts are available at the linked repositories.
+The license texts of everything shipped (and the notices of their own third-party code) are in the `licenses/`
+folder, in the repository and in the plugin zip. The models' licenses are at the linked pages.

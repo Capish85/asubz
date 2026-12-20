@@ -1,7 +1,7 @@
 """Build the Jellyfin plugin zip from a `dotnet build -o <out>` folder.
 
 Usage: python scripts/package_plugin.py --build-dir out --version 0.4.0.0 --zip asubz_0.4.0.0.zip [--meta-out pkg_meta.json]
-The zip holds the managed dlls listed in meta.json, ONNX Runtime native libraries for the platforms Jellyfin runs on), meta.json and notices.
+The zip holds the managed dlls listed in meta.json, ONNX Runtime native libraries for the platforms Jellyfin runs on), meta.json, notices and licence texts.
 """
 import argparse, json, re, zipfile
 from datetime import datetime, timezone
@@ -30,6 +30,9 @@ def main():
     files = [(out / f, f) for f in meta["assemblies"]]
     files += [(out / "runtimes" / rid / "native" / lib, f"runtimes/{rid}/native/{lib}") for rid, lib in NATIVE.items()]
     files.append((ROOT / "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md"))
+    files.append((ROOT / "LICENSE", "LICENSE"))
+    # the MIT/Apache licences of everything shipped require their text to travel with the binaries
+    files += [(p, f"licenses/{p.name}") for p in sorted((ROOT / "licenses").glob("*.txt"))]
     missing = [str(p) for p, _ in files if not p.exists()]
     if missing:
         raise SystemExit("missing build outputs:\n  " + "\n  ".join(missing))

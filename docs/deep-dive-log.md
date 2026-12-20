@@ -22,6 +22,7 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 14 | Second pass: regressions in runs 1-13 | done |
 | 15 | End to end with real models and sample film | done, no fixes |
 | 16 | Engine parakeet.py and ensemble.py | done |
+| 17 | Third-party notices and licences in the zip | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -319,3 +320,19 @@ Looked at, no change: word building from Parakeet tokens, region cut-offs (no du
 cancellation checks per region. `parakeet.transcribe_english` is only used by the benchmarks.
 
 Not run: the full ensemble on real audio (needs Whisper large-v3 + Demucs; too heavy for this machine, GPU PC).
+
+## Run 17 — third-party notices and licences vs what the zip ships (2026-12-20)
+
+Fixed:
+- **Licence texts were not shipped.** The zip redistributes MIT-licensed binaries (ONNX Runtime managed + native,
+  Microsoft.ML.Tokenizers, System.Numerics.Tensors) and two MIT assets (Silero VAD, onnx-asr's preprocessor), whose
+  licences require the licence text to accompany every copy; THIRD_PARTY_NOTICES.md only linked to them, and the
+  project's own LICENSE wasn't in the zip either. The texts (and ONNX Runtime's / .NET's own third-party notices) are now
+  in `licenses/` (copied from the NuGet packages in the local cache, no download) and packed into the zip with LICENSE.
+  A script test fails when a new shipped assembly has no licence file.
+
+Checked: every shipped assembly is in the notices; models are downloaded, not redistributed (their licences: Parakeet
+CC-BY-4.0, attribution given in the notices and the README; Opus-MT Apache 2.0).
+
+Note for the user: the zip grows by ~140 KB (compressed) with the notices. When package versions change, the files in
+`licenses/` should be refreshed from the new packages.
