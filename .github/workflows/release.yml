@@ -32,8 +32,15 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad tag $GITHUB_REF_NAME"; exit 1; }
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      - name: Install ffmpeg (audio timing and clipping tests) and pytest
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg python3-pytest   # system pip is blocked (PEP 668)
+
       - name: Test
-        run: dotnet test plugin/Asubz.Plugin.Tests -c Release
+        env:
+          ASUBZ_REQUIRE_FFMPEG: '1'
+        run: |
+          dotnet test plugin/Asubz.Plugin.Tests -c Release
+          python3 -m pytest -q scripts/tests
 
       - name: Check it still compiles against the newest Jellyfin 12.x
         run: dotnet build plugin/Asubz.Plugin -c Release -p:JellyfinVersion=12.4.0 -o "$RUNNER_TEMP/check"

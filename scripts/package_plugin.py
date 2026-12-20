@@ -3,7 +3,7 @@
 Usage: python scripts/package_plugin.py --build-dir out --version 0.4.0.0 --zip asubz_0.4.0.0.zip [--meta-out pkg_meta.json]
 The zip holds the managed dlls listed in meta.json, ONNX Runtime native libraries for the platforms Jellyfin runs on), meta.json and notices.
 """
-import argparse, json, zipfile
+import argparse, json, re, zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,6 +20,8 @@ def main():
     ap.add_argument("--build-dir", required=True); ap.add_argument("--version", required=True)
     ap.add_argument("--zip", required=True); ap.add_argument("--meta-out")
     a = ap.parse_args()
+    if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", a.version):   # same rule as update_manifest.py and Jellyfin's 4-part versions
+        raise SystemExit("version must look like 1.2.3.4")
     out = Path(a.build_dir)
     meta = json.loads((ROOT / "plugin" / "Asubz.Plugin" / "meta.json").read_text(encoding="utf-8"))
     meta["version"] = a.version

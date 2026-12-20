@@ -13,7 +13,28 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
+      - name: Install ffmpeg (audio timing and clipping tests)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Test (Jellyfin 12.0 API)
+        env:
+          ASUBZ_REQUIRE_FFMPEG: '1'   # fail instead of silently skipping the ffmpeg tests
         run: dotnet test plugin/Asubz.Plugin.Tests -c Release
       - name: Compile against the newest Jellyfin 12.x
         run: dotnet build plugin/Asubz.Plugin -c Release -p:JellyfinVersion=12.4.0 -o "$RUNNER_TEMP/check"
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install ffmpeg and test tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install -q pytest fastapi httpx python-multipart numpy
+      - name: Release scripts
+        run: python -m pytest -q scripts/tests
+      - name: Engine tests (no GPU, heavy modules are stubbed)
+        working-directory: engine
+        run: python -m pytest -q tests

@@ -47,8 +47,7 @@ public class DeepDive7Tests
     [Fact]
     public async Task Loud_surround_audio_is_not_hard_clipped_and_keeps_its_length()
     {
-        try { using var v = Process.Start(new ProcessStartInfo("ffmpeg", "-version") { RedirectStandardOutput = true, UseShellExecute = false })!; v.WaitForExit(); }
-        catch (Exception) { return; }   // no ffmpeg here
+        if (!AudioTimelineTests.HaveFfmpeg()) return;
         var dir = Directory.CreateTempSubdirectory("asubz-dd7").FullName;
         var src = Path.Combine(dir, "loud51.mka");
         var psi = new ProcessStartInfo("ffmpeg") { RedirectStandardError = true, UseShellExecute = false };

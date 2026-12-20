@@ -15,8 +15,9 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 7 | AudioExtractor / StreamPicker / language codes | done |
 | 8 | EngineClient, AsubzController, config.html | done |
 | 9 | Engine: server.py, pipeline.py, audio.py, cues.py | done |
+| 10 | Packaging scripts, CI and release workflows | done |
 
-Not yet covered: packaging scripts + release workflow.
+All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
 ## Run 1 — built-in speech path (2026-12-20)
 
@@ -191,3 +192,24 @@ Looked at, no change: job queue/cancel/prune, status/srt endpoints, SRT writer, 
 Notes / ideas (not done):
 - Uploads have no size limit (an authenticated client could fill the disk); left as is for a LAN engine.
 - Finished jobs keep their SRT text in memory for 24 h; fine at home-server volumes.
+
+## Run 10 — packaging scripts, CI and release workflows (2026-12-20)
+
+Fixed:
+- **CI never ran the ffmpeg tests.** GitHub's Ubuntu runners have no ffmpeg, and the audio timing (delayed audio,
+  gaps) and surround-clipping tests quietly return when ffmpeg is missing, so they passed without running. Both
+  workflows now install ffmpeg and set `ASUBZ_REQUIRE_FFMPEG=1`, which makes a missing ffmpeg fail the run.
+- **Python code was never tested in CI:** new CI job runs `scripts/tests` (new) and `engine/tests` (run 9). The release
+  workflow also runs the script tests (pytest from apt: system pip is blocked on Ubuntu 24.04).
+- `package_plugin.py` accepted a malformed version ("0.5") and wrote it into meta.json; now rejected like in
+  update_manifest.py (found by the new tests).
+
+New tests (`scripts/tests`): zip holds exactly meta.json's assemblies + natives + notices + meta.json, a missing
+assembly stops packaging, manifest versions are replaced and sorted numerically (0.10 > 0.5), checksum is the zip's MD5.
+
+Not verified: the workflow changes only run on GitHub (nothing is pushed by these runs). YAML was validated locally;
+the ffmpeg tests pass locally with `ASUBZ_REQUIRE_FFMPEG=1`; Ubuntu's ffmpeg 6.x should have alimiter (standard filter).
+
+Notes / ideas (not done):
+- ONNX Runtime also ships win-arm64 natives; the zip has linux-x64/arm64, win-x64, osx-arm64 only. Adding win-arm64
+  grows the zip for a rare platform — user's call. Intel Macs (osx-x64) have no ONNX Runtime build at all.

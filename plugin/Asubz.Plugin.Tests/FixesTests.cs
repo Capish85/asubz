@@ -17,10 +17,16 @@ using Xunit;
 /// <summary>Audio must stay on the file's timeline, or every subtitle after a delay/gap is early. Needs ffmpeg on PATH.</summary>
 public class AudioTimelineTests
 {
-    private static bool HaveFfmpeg()
+    /// <summary>False when ffmpeg is not installed: the test then does nothing. CI sets ASUBZ_REQUIRE_FFMPEG=1 so a
+    /// missing ffmpeg fails loudly instead of silently skipping the timing and clipping tests.</summary>
+    internal static bool HaveFfmpeg()
     {
-        try { using var p = Process.Start(new ProcessStartInfo("ffmpeg", "-version") { RedirectStandardOutput = true, UseShellExecute = false }); p!.WaitForExit(); return p.ExitCode == 0; }
-        catch (Exception) { return false; }
+        bool ok;
+        try { using var p = Process.Start(new ProcessStartInfo("ffmpeg", "-version") { RedirectStandardOutput = true, UseShellExecute = false }); p!.WaitForExit(); ok = p.ExitCode == 0; }
+        catch (Exception) { ok = false; }
+        if (!ok && Environment.GetEnvironmentVariable("ASUBZ_REQUIRE_FFMPEG") == "1")
+            throw new InvalidOperationException("ffmpeg is required (ASUBZ_REQUIRE_FFMPEG=1) but was not found");
+        return ok;
     }
 
     private static void Ff(string dir, params string[] args)
