@@ -18,6 +18,7 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 10 | Packaging scripts, CI and release workflows | done |
 | 11 | Plugin.cs, service registration, ItemRefresher, configuration, csproj | done |
 | 12 | Engine transcribe.py, translate.py, cli.py, separate.py | done |
+| 13 | Engine setup scripts, requirements, README | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -249,3 +250,19 @@ New tests: `engine/tests/test_engine_text.py` (heavy imports stubbed).
 Looked at, no change: language voting (decide_language), region building, per-region best-candidate choice, CLI.
 
 Areas table: run 12 covers engine transcribe.py / translate.py / cli.py (separate.py read, 45 lines, no findings).
+
+## Run 13 — engine setup scripts, requirements, README (2026-12-20)
+
+Fixed:
+- **Multi-part films:** the README says they are skipped, but nothing checked for them: only part 1 (Film-cd1) was
+  transcribed and its subtitle covered part one only. Items with additional parts are now skipped, as documented.
+- README brought in line with runs 1-12: disk-space message, same-name upgrades, offline shares, how to run the
+  Python tests, ASUBZ_REQUIRE_FFMPEG.
+
+Looked at, no change: setup.ps1 / start-engine.ps1 (warning when listening on the network without a key, -I isolated
+Python), pinned requirements.
+
+Notes / ideas (not done):
+- The GPU engine's requirements pin `onnxruntime` (CPU), so Parakeet runs on the CPU there even on the GPU machine;
+  `onnxruntime-gpu` might be faster. Needs a benchmark on the GPU machine and a download — user's call.
+- Engine setup is PowerShell only; a Linux GPU box would need a small shell equivalent.

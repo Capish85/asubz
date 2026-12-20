@@ -25,8 +25,9 @@ Design, decisions and benchmark numbers: [DESIGN.md](DESIGN.md).
    (add a schedule if you want). New items are processed automatically unless you turn that off.
 
 The first run downloads the models (from Hugging Face, checksum-verified) into the plugin's data folder: the speech
-model is about 650 MB and each translation model about 110 MB (only the languages you enable are fetched). The plugin page shows whether it is downloaded and how many CPU threads are used (default: half the cores, so
-transcoding keeps its share; changeable there).
+model is about 650 MB and each translation model about 110 MB (only the languages you enable are fetched; the download
+stops at once with a message when the disk is too full). The plugin page shows whether they are downloaded and how
+many CPU threads are used (default: half the cores, so transcoding keeps its share; changeable there).
 
 Manual install instead: download `asubz_<version>.zip` from the GitHub Releases page and unzip it into
 `<jellyfin data>/plugins/Asubz_<version>/`, then restart Jellyfin.
@@ -34,8 +35,9 @@ Manual install instead: download `asubz_<version>.zip` from the GitHub Releases 
 Output: `Movie.en.asubz.srt`, `Movie.sv.asubz.srt` and `Movie.es.asubz.srt` next to the video (or in Jellyfin's
 metadata folder for the item when the media folder is read-only); Jellyfin shows them as "English - asubz" and so on.
 - Existing subtitle files are never overwritten; languages that already have a (non-forced) subtitle are skipped.
-- When a video is replaced by a different release (e.g. a Radarr/Sonarr upgrade), its Asubz subtitles are replaced too.
-  Subtitles whose video was removed are cleaned up. Files you edited by hand are never touched.
+- When a video is replaced by a different release (e.g. a Radarr/Sonarr upgrade, also under the same file name), its
+  Asubz subtitles are replaced too. Subtitles whose video was removed are cleaned up (not while the share is offline).
+  Files you edited by hand are never touched.
 - A subtitle you delete is not generated again ("Allow regenerating deleted subtitles" on the plugin page undoes that).
 - Every version of a movie (e.g. 1080p and 4K files) gets its own subtitles.
 - New items are processed automatically, but when a whole library is added at once (more than 20 items within
@@ -61,7 +63,11 @@ cd ..\Asubz.Plugin.Tests; dotnet test                                  # unit, w
 $env:ASUBZ_PARAKEET_DIR='<parakeet-tdt-0.6b-v2-onnx folder>'; $env:ASUBZ_TEST_MEDIA='..\..\engine\testdata\sample.mkv'; dotnet test
 # with a running GPU engine: the remote round trip
 $env:ASUBZ_ENGINE_URL='http://127.0.0.1:8765'; dotnet test
+# Python: release scripts and the engine (no GPU or models needed); from the repository root
+python -m pytest -q scripts/tests engine/tests
 ```
+Tests that need ffmpeg (audio timing, surround down-mix) quietly do nothing without it; set `ASUBZ_REQUIRE_FFMPEG=1`
+(as CI does) to make a missing ffmpeg fail instead.
 `scripts/package_plugin.py` builds the release zip (plugin, ONNX Runtime for each platform, meta.json, notices).
 
 ## Releasing a new version

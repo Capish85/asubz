@@ -104,9 +104,12 @@ public sealed class SubtitleGenerator
     /// <summary>.strm (a link to a stream, not a file ffmpeg can read here) and disc images are never processed.</summary>
     private static readonly string[] NotVideoFiles = { ".strm", ".iso", ".img" };
 
+    /// Multi-part films (Film-cd1/-cd2 stacked into one item) are skipped, as documented: only the first part would be
+    /// transcribed and its subtitle would cover part one only.
     public static bool IsCandidate(BaseItem item) =>
         item is MediaBrowser.Controller.Entities.Movies.Movie or MediaBrowser.Controller.Entities.TV.Episode
         && !item.IsVirtualItem && !item.IsShortcut && !string.IsNullOrEmpty(item.Path)
+        && !(item is Video { AdditionalParts.Length: > 0 })
         && !NotVideoFiles.Contains(Path.GetExtension(item.Path), StringComparer.OrdinalIgnoreCase)
         && File.Exists(item.Path);
 
