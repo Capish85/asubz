@@ -116,6 +116,14 @@ public sealed class SubtitleGenerator
         return wanted.Where(l => !have.Contains(l)).ToList();
     }
 
+    /// <summary>True when one of our subtitles for this item was made for an earlier version of the video.</summary>
+    public bool HasStale(BaseItem item, PluginConfiguration cfg)
+    {
+        var meta = MetadataFolder(item);
+        return WantedLanguages(cfg).SelectMany(l => OurPaths(item.Path, l, cfg, meta))
+            .Any(p => Generated.IsOurs(p) && Generated.Check(p) == GeneratedStore.State.Stale);
+    }
+
     public List<string> Missing(BaseItem item, PluginConfiguration cfg) =>
         Missing(_sources.GetMediaStreams(item.Id), item.Path, cfg, Generated, MetadataFolder(item));
 

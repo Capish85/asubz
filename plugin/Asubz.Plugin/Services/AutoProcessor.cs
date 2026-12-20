@@ -33,9 +33,15 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         _library = library; _generator = generator; _refresher = refresher; _log = log;
     }
 
+    private readonly HashSet<Guid> _queued = new();
+
+    /// <summary>Items waiting in the queue (each only once).</summary>
+    public int QueuedCount { get { lock (_burstLock) return _queued.Count; } }
+
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _library.ItemAdded += OnItemAdded;
+        _library.ItemUpdated += OnItemUpdated;
         _cts = new CancellationTokenSource();
         _loop = Task.Run(() => RunAsync(_cts.Token));
         return Task.CompletedTask;
@@ -44,6 +50,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         _library.ItemAdded -= OnItemAdded;
+        _library.ItemUpdated -= OnItemUpdated;
         _queue.Writer.TryComplete();
         _cts?.Cancel();
         if (_loop is not null) { try { await _loop.ConfigureAwait(false); } catch (OperationCanceledException) { } }
@@ -53,13 +60,42 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     {
         if (Plugin.Instance?.Configuration.AutoProcessNewItems != true) return;
         if (!SubtitleGenerator.IsCandidate(e.Item)) return;
-        if (!AcceptBurst(DateTime.UtcNow))
+        TryQueue(e.Item.Id, DateTime.UtcNow);
+    }
+
+    /// <summary>A video upgraded in place (same file name: Radarr/Sonarr) is an update, not an add: requeue it when one of
+    /// our subtitles now belongs to the previous version. Our own refresh after writing also lands here; it finds nothing
+    /// stale and is ignored.</summary>
+    private void OnItemUpdated(object? sender, ItemChangeEventArgs e)
+    {
+        var cfg = Plugin.Instance?.Configuration;
+        if (cfg?.AutoProcessNewItems != true || e.Item is null || !SubtitleGenerator.IsCandidate(e.Item)) return;
+        try
         {
-            if (!_burstLogged) _log.LogInformation("Asubz: many items are being added at once; they are left for the scheduled task 'Generate subtitles (Asubz)'");
-            _burstLogged = true;
-            return;
+            if (_generator.HasStale(e.Item, cfg)) TryQueue(e.Item.Id, DateTime.UtcNow);
         }
-        _queue.Writer.TryWrite((e.Item.Id, DateTime.UtcNow));
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.LogDebug(ex, "Asubz: could not check {Path}", e.Item.Path);
+        }
+    }
+
+    /// <summary>Queues an item once (a scan fires several events per item), subject to the burst limit.</summary>
+    public bool TryQueue(Guid id, DateTime nowUtc)
+    {
+        lock (_burstLock)
+        {
+            if (_queued.Contains(id)) return false;
+            if (!AcceptBurst(nowUtc))
+            {
+                if (!_burstLogged) _log.LogInformation("Asubz: many items are being added at once; they are left for the scheduled task 'Generate subtitles (Asubz)'");
+                _burstLogged = true;
+                return false;
+            }
+            _queued.Add(id);
+        }
+        _queue.Writer.TryWrite((id, nowUtc));
+        return true;
     }
 
     /// <summary>False once more than <see cref="BurstLimit"/> items arrived within <see cref="BurstWindow"/>.</summary>
@@ -77,6 +113,12 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     /// <summary>File considered settled when unchanged for <see cref="Settle"/>.</summary>
     public static bool IsSettled(FileInfo f, DateTime nowUtc) => f.Exists && nowUtc - f.LastWriteTimeUtc >= Settle;
 
+    /// <summary>Settled and no longer growing: a copy that keeps the source's timestamps (cp -p, some NAS tools) looks
+    /// old from its first byte, so the size must also hold still between two looks.</summary>
+    public static bool IsStable(long sizeBefore, FileInfo now, DateTime nowUtc) => IsSettled(now, nowUtc) && now.Length == sizeBefore;
+
+    public static readonly TimeSpan SizeCheckInterval = TimeSpan.FromSeconds(30);
+
     private async Task RunAsync(CancellationToken ct)
     {
         await foreach (var (id, added) in _queue.Reader.ReadAllAsync(ct).ConfigureAwait(false))
@@ -84,14 +126,23 @@ public sealed class AutoProcessor : IHostedService, IDisposable
             try
             {
                 var wait = added + Settle - DateTime.UtcNow;
-                if (wait > TimeSpan.Zero) await Task.Delay(wait, ct).ConfigureAwait(false);
+                try { if (wait > TimeSpan.Zero) await Task.Delay(wait, ct).ConfigureAwait(false); }
+                finally { lock (_burstLock) _queued.Remove(id); }   // from now on, later events may queue it again
                 var newItem = _library.GetItemById(id);
                 if (newItem is null) continue;
                 foreach (var item in ItemRefresher.WithVersions(newItem, _library).ToList())
                 {
                     if (!SubtitleGenerator.IsCandidate(item)) continue;
-                    for (var i = 0; i < 60 && !IsSettled(new FileInfo(item.Path), DateTime.UtcNow); i++)
-                        await Task.Delay(TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
+                    var first = new FileInfo(item.Path);
+                    var size = first.Exists ? first.Length : -1;
+                    for (var i = 0; i < 120; i++)   // up to an hour
+                    {
+                        await Task.Delay(SizeCheckInterval, ct).ConfigureAwait(false);
+                        var f = new FileInfo(item.Path);
+                        if (IsStable(size, f, DateTime.UtcNow)) break;
+                        size = f.Exists ? f.Length : -1;
+                    }
+                    if (!SubtitleGenerator.IsCandidate(item)) continue;   // gone meanwhile
 
                     var cfg = Plugin.Instance!.Configuration;
                     if (_generator.Missing(item, cfg).Count == 0) continue;

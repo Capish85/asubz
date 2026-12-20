@@ -11,8 +11,9 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 3 | Built-in translation: OpusMt, OpusMtTranslator, CueTranslator | done |
 | 4 | SubtitleGenerator (ProcessAsync, writing, built-in and remote flows) | done |
 | 5 | GeneratedStore / FailureStore | done |
+| 6 | AutoProcessor / GenerateSubtitlesTask | done |
 
-Not yet covered: AutoProcessor/GenerateSubtitlesTask, AudioExtractor/StreamPicker, EngineClient,
+Not yet covered: AudioExtractor/StreamPicker, EngineClient,
 AsubzController + config.html, engine server.py/pipeline.py/cues.py, packaging scripts + release workflow.
 
 ## Run 1 — built-in speech path (2026-12-20)
@@ -108,3 +109,22 @@ Notes / ideas (not done):
 - With the new rule, subtitles of a video whose file was deleted from an otherwise empty folder that holds nothing
   else (not even our .srt, e.g. metadata-folder subtitles) are kept rather than risk deleting on an offline share.
   Jellyfin removes its metadata folder for deleted items itself, so this should rarely matter.
+
+## Run 6 — AutoProcessor / scheduled task (2026-12-20)
+
+Fixed:
+- **In-place upgrades waited for the manual task.** A video replaced under the same file name (Radarr/Sonarr upgrade)
+  raises Jellyfin's ItemUpdated, not ItemAdded, so its now-outdated subtitles were only replaced when someone ran the
+  scheduled task (manual by default). ItemUpdated is now watched too, and an item is queued when one of our subtitles
+  belongs to the previous version. Other updates (metadata edits, our own refresh after writing) find nothing stale.
+- **Duplicate queue entries:** a scan fires several events per item; each queued the item again and used up the burst
+  allowance (20 per 30 min). Items are now queued once until processing starts.
+- **Copies that keep timestamps** (cp -p, some NAS/Windows tools) looked "settled" from the first byte, so a half-copied
+  file could be transcribed. The file must now also stop growing between two checks 30 s apart.
+
+Looked at, no change: scheduled task flow (outage stops the run and marks it failed, per-item failures continue,
+MaxItemsPerRun, version expansion, progress).
+
+Notes / ideas (not done):
+- Items skipped by the burst limit wait for the scheduled task, which has no default trigger. A daily default trigger
+  (e.g. 03:00) would make that automatic. Changes what the plugin does unasked — user's call.
