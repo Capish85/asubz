@@ -8,7 +8,7 @@ GET    /v1/health
 Optional auth: set ASUBZ_API_KEY and send header X-Api-Key.
 """
 from __future__ import annotations
-import os, queue, shutil, tempfile, threading, time, uuid, traceback
+import hmac, os, queue, shutil, tempfile, threading, time, uuid, traceback
 from pathlib import Path
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse
@@ -17,14 +17,18 @@ from . import pipeline
 
 app = FastAPI(title="Asubz engine")
 WORK = Path(os.environ.get("ASUBZ_WORKDIR", tempfile.gettempdir())) / "asubz-jobs"; WORK.mkdir(parents=True, exist_ok=True)
-KEY = os.environ.get("ASUBZ_API_KEY")
+KEY = (os.environ.get("ASUBZ_API_KEY") or "").strip() or None   # a stray newline in a .env file must not lock everyone out
 VALID = {"sv", "es"}
 jobs: dict[str, dict] = {}
 q: "queue.Queue[str]" = queue.Queue()
 lock = threading.Lock()
 
+def _key_ok(x_api_key: str | None) -> bool:
+    """Constant-time comparison, so the key can't be guessed byte by byte from response times."""
+    return not KEY or (x_api_key is not None and hmac.compare_digest(x_api_key.strip().encode(), KEY.encode()))
+
 def _auth(x_api_key: str | None):
-    if KEY and x_api_key != KEY:
+    if not _key_ok(x_api_key):
         raise HTTPException(401, "bad api key")
 
 def _unlink(p):
@@ -61,7 +65,7 @@ def _prune():
 def health(x_api_key: str | None = Header(None)):
     """Unauthenticated, so clients can tell "unreachable" from "wrong key": key_ok says whether their key would work."""
     with lock: running = sum(1 for j in jobs.values() if j["status"] == "running")
-    return {"ok": True, "queued": q.qsize(), "running": running, "key_ok": not KEY or x_api_key == KEY}
+    return {"ok": True, "queued": q.qsize(), "running": running, "key_ok": _key_ok(x_api_key)}
 
 @app.post("/v1/jobs")
 async def create(file: UploadFile = File(...), targets: str = Form("sv,es"), x_api_key: str | None = Header(None)):
@@ -78,7 +82,11 @@ async def create(file: UploadFile = File(...), targets: str = Form("sv,es"), x_a
     return {"id": jid}
 
 def _save_upload(file: UploadFile, dst: Path):
-    with dst.open("wb") as f: shutil.copyfileobj(file.file, f)
+    try:
+        with dst.open("wb") as f: shutil.copyfileobj(file.file, f)
+    except BaseException:
+        _unlink(dst)   # a dropped or cancelled upload must not leave a partial file in the work folder
+        raise
 
 def _job(jid):
     with lock: j = jobs.get(jid)

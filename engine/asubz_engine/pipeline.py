@@ -12,16 +12,16 @@ class Cancelled(Exception):
     pass
 
 def to_wav16k(src: Path, dst: Path, ffmpeg: str = "ffmpeg") -> Path:
-    """Any audio (or video) file -> 16 kHz mono PCM. Multichannel: dialogue-weighted down-mix."""
-    chans = 2
+    """Any audio (or video) file -> 16 kHz mono PCM, from the best dialogue stream (not ffmpeg's own pick, which is
+    the stream with the most channels, possibly a dub or commentary). Multichannel: dialogue-weighted down-mix."""
     try:
         streams = probe_audio(src)
-        if streams: chans = pick_stream(streams).channels
     except Exception:
-        pass
-    af = "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR,alimiter=limit=0.95:level=0,aresample=16000:async=1:first_pts=0" if chans > 2 else "aresample=16000:async=1:first_pts=0"
-    subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(src), "-vn", "-sn", "-af", af, "-ac", "1", "-ar", "16000",
-                    "-c:a", "pcm_s16le", str(dst)], check=True)
+        streams = []
+    if streams:
+        return extract_wav(src, pick_stream(streams), dst, ffmpeg)
+    subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(src), "-vn", "-sn", "-af", "aresample=16000:async=1:first_pts=0",
+                    "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(dst)], check=True)
     return dst
 
 def process(audio: Path, targets=("sv", "es"), on_stage: Callable[[str, float], None] | None = None,

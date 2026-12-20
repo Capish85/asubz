@@ -31,15 +31,24 @@ def probe_audio(path: Path, ffprobe: str = "ffprobe") -> list[AudioStream]:
         streams.append(AudioStream(
             index=s["index"], codec=s.get("codec_name", "?"), channels=int(s.get("channels", 2)),
             language=tags.get("language"), title=title, default=bool(disp.get("default")),
-            commentary=bool(disp.get("comment")) or any(w in low for w in ("commentary", "kommentar", "comentario", "descri")),
+            commentary=bool(disp.get("comment")) or any(w in low for w in ("commentary", "kommentar", "comentario", "descri", "visually impaired", "syntolk")),
             duration=dur))
     return streams
+
+_ISO3 = {"eng": "en", "swe": "sv", "spa": "es", "ger": "de", "deu": "de", "fre": "fr", "fra": "fr", "ita": "it", "jpn": "ja",
+         "kor": "ko", "chi": "zh", "zho": "zh", "rus": "ru", "por": "pt", "nld": "nl", "dut": "nl", "dan": "da", "nor": "no", "fin": "fi"}
+
+def _lang(tag: str | None) -> str | None:
+    """'eng', 'en-US', 'es-419' -> 'en', 'en', 'es' (the old tag[:2] made 'spa' -> 'sp' and 'swe' -> 'sw')."""
+    if not tag: return None
+    base = tag.strip().lower().replace("_", "-").split("-")[0]
+    return _ISO3.get(base, base if len(base) == 2 else None)
 
 def pick_stream(streams: list[AudioStream], prefer_lang: str | None = None) -> AudioStream:
     if not streams:
         raise RuntimeError("no audio streams in file")
     def score(s: AudioStream):
-        return (not s.commentary, bool(prefer_lang and s.language and s.language[:2] == prefer_lang[:2]),
+        return (not s.commentary, bool(prefer_lang and _lang(s.language) == _lang(prefer_lang)),
                 s.default, s.channels, s.duration or 0)
     return max(streams, key=score)
 

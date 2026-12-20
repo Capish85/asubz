@@ -14,8 +14,9 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 6 | AutoProcessor / GenerateSubtitlesTask | done |
 | 7 | AudioExtractor / StreamPicker / language codes | done |
 | 8 | EngineClient, AsubzController, config.html | done |
+| 9 | Engine: server.py, pipeline.py, audio.py, cues.py | done |
 
-Not yet covered: engine server.py/pipeline.py/cues.py, packaging scripts + release workflow.
+Not yet covered: packaging scripts + release workflow.
 
 ## Run 1 — built-in speech path (2026-12-20)
 
@@ -167,3 +168,26 @@ controller endpoints, HTML escaping of failure rows.
 
 Notes / ideas (not done):
 - The settings page has no per-item "retry" or "allow again" buttons (only "all"); JobTimeoutMinutes is not on the page.
+
+## Run 9 — GPU engine server and pipeline (2026-12-20)
+
+Fixed:
+- **Wrong audio track in the engine's own extraction** (`pipeline.to_wav16k`, used by the CLI and for multi-stream
+  uploads): it probed the best dialogue stream only to read its channel count, then let ffmpeg choose the stream itself.
+  ffmpeg prefers the default/most-channels track, e.g. a 5.1 commentary flagged default. It now extracts the picked
+  stream. Test confirmed failing before the fix.
+- **Language match in `pick_stream`** compared the first two letters of the tag: "spa" → "sp" and "swe" → "sw" never
+  matched "es"/"sv", so the preferred language was ignored. Now maps ISO 639-2 and region tags properly.
+- API key: compared in constant time (hmac.compare_digest), and a key from the environment with a stray newline (a
+  .env file) no longer locks every client out; the client's header is trimmed too.
+- A dropped or cancelled upload left its partial file in the work folder forever; now removed.
+- Commentary detection also catches "visually impaired" / "syntolk" titles (as in the plugin).
+
+New: `engine/tests/` (pytest, runs without GPU or models: the heavy modules are stubbed). Run from engine/:
+`python -m pytest -q tests`. Not part of the release workflow (which only builds the plugin).
+
+Looked at, no change: job queue/cancel/prune, status/srt endpoints, SRT writer, cue builder (in step with the C# port).
+
+Notes / ideas (not done):
+- Uploads have no size limit (an authenticated client could fill the disk); left as is for a LAN engine.
+- Finished jobs keep their SRT text in memory for 24 h; fine at home-server volumes.
