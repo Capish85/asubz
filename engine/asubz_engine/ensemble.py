@@ -40,7 +40,7 @@ def transcribe_ensemble(wav: Path, separate_dialogue: bool = True, pad: float = 
             chunk = arr[int(a0 * 16000):int(b0 * 16000)]
             if len(chunk) >= 1600:
                 res = pk.recognize(chunk, sample_rate=16000)
-                cands[f"P_{sn}"] = [] if T._JUNK.search(res.text) else P._words(res, a0)
+                cands[f"P_{sn}"] = [] if T.junk_chunk(res.text) else P._words(res, a0)
             ws, _ = T._chunk_words(wh, arr, a, b, "en", "transcribe", pad=pad)
             cands[f"W_{sn}"] = [(w[0], w[1], w[2].strip()) for w in ws]
         cands = {k: [w for w in v if lo <= (w[0] + w[1]) / 2 < hi] for k, v in cands.items()}

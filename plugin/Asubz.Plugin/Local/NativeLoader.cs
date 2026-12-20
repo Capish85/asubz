@@ -8,7 +8,8 @@ namespace Asubz.Plugin.Local;
 /// Point ONNX Runtime's P/Invokes at runtimes/&lt;rid&gt;/native next to the plugin dll.</summary>
 public static class NativeLoader
 {
-    private static int _done;
+    private static readonly object Gate = new();
+    private static bool _done;
 
     public static string Rid()
     {
@@ -35,14 +36,19 @@ public static class NativeLoader
 
     public static void Ensure()
     {
-        if (Interlocked.Exchange(ref _done, 1) == 1) return;
-        try
+        // a lock, not a flag swap: a second caller must not create a session before the resolver is in place
+        lock (Gate)
         {
-            NativeLibrary.SetDllImportResolver(typeof(InferenceSession).Assembly, Resolve);
-        }
-        catch (InvalidOperationException)
-        {
-            // a resolver is already registered (by ONNX Runtime itself or the host): rely on it
+            if (_done) return;
+            try
+            {
+                NativeLibrary.SetDllImportResolver(typeof(InferenceSession).Assembly, Resolve);
+            }
+            catch (InvalidOperationException)
+            {
+                // a resolver is already registered (by ONNX Runtime itself or the host): rely on it
+            }
+            _done = true;
         }
     }
 

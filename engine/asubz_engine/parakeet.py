@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import onnx_asr
 from .cues import build_cues
-from .transcribe import Result, _read_wav, _regions, _JUNK
+from .transcribe import Result, _read_wav, _regions, junk_chunk
 
 _model = None
 def _load():
@@ -37,6 +37,6 @@ def transcribe_english(wav: Path, pad: float = 0.4) -> Result:
         chunk = mix[int(a0 * 16000):int(b0 * 16000)]
         if len(chunk) < 1600: continue
         res = m.recognize(chunk, sample_rate=16000)
-        if _JUNK.search(res.text): continue
+        if junk_chunk(res.text): continue
         words += [w for w in _words(res, a0) if lo <= (w[0] + w[1]) / 2 < hi]
     return Result("en", 1.0, build_cues(words))

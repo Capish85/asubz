@@ -32,6 +32,12 @@ def load(name: str, device="cuda", compute="float16") -> WhisperModel:
 
 _JUNK = re.compile(r"(?i)(thanks for watching|subtitles by|amara\.org|undertexter|subtítulos (por|realizados))")
 
+def junk_chunk(text: str) -> bool:
+    """A long chunk is a credit-line hallucination only when the junk phrase is (nearly) all it says
+    (keep in step with LocalTranscriber.IsJunkChunk in the plugin)."""
+    if not _JUNK.search(text): return False
+    return sum(1 for w in _JUNK.sub(" ", text).split() if any(c.isalnum() for c in w)) < 4
+
 def _read_wav(p: Path) -> np.ndarray:
     with wave.open(str(p), "rb") as w:
         assert w.getframerate() == 16000 and w.getnchannels() == 1 and w.getsampwidth() == 2

@@ -77,13 +77,23 @@ public sealed class LocalTranscriber : IDisposable
                 var chunk = new float[to - from];
                 for (var k = 0; k < chunk.Length; k++) chunk[k] = pcm[from + k] / 32768f;
                 var (text, tokens) = _asr.Recognize(chunk);
-                if (!Junk.IsMatch(text))
+                if (!IsJunkChunk(text))
                     words.AddRange(ParakeetTdt.Words(tokens, a0).Where(w => (w.Start + w.End) / 2 >= lo && (w.Start + w.End) / 2 < hi));
             }
             progress?.Report((i + 1) / (double)reg.Count);
         }
         words.Sort((x, y) => x.Start.CompareTo(y.Start));
         return words;
+    }
+
+    /// <summary>A chunk is a credit-line hallucination only when the junk phrase is (nearly) all it says: a chunk can
+    /// hold up to 50 s of dialogue, and "thanks for watching the kids" is real speech (keep in step with junk_chunk in
+    /// engine/asubz_engine/transcribe.py).</summary>
+    public static bool IsJunkChunk(string text)
+    {
+        if (!Junk.IsMatch(text)) return false;
+        var rest = Junk.Replace(text, " ");
+        return rest.Split(' ', StringSplitOptions.RemoveEmptyEntries).Count(w => w.Any(char.IsLetterOrDigit)) < 4;
     }
 
     public List<Cue> Transcribe(short[] pcm, IProgress<double>? progress, CancellationToken ct) =>
@@ -113,12 +123,15 @@ public static class Wav
     {
         using var fs = File.OpenRead(path);
         using var br = new BinaryReader(fs);
-        if (new string(br.ReadChars(4)) != "RIFF") throw new InvalidDataException("not a WAV file");
+        // chunk ids are 4 raw bytes: ReadChars would decode UTF-8 and could swallow more than 4 bytes of a binary id
+        string Id() => System.Text.Encoding.ASCII.GetString(br.ReadBytes(4));
+        if (Id() != "RIFF") throw new InvalidDataException("not a WAV file");
         br.ReadInt32();
-        if (new string(br.ReadChars(4)) != "WAVE") throw new InvalidDataException("not a WAV file");
+        if (Id() != "WAVE") throw new InvalidDataException("not a WAV file");
+        var fmtSeen = false;
         while (fs.Position + 8 <= fs.Length)
         {
-            var id = new string(br.ReadChars(4));
+            var id = Id();
             var size = br.ReadUInt32();
             if (id == "fmt ")
             {
@@ -126,9 +139,11 @@ public static class Wav
                 int ch = BitConverter.ToInt16(fmt, 2), rate = BitConverter.ToInt32(fmt, 4), bits = BitConverter.ToInt16(fmt, 14);
                 if (ch != 1 || rate != LocalTranscriber.SampleRate || bits != 16) throw new InvalidDataException($"expected 16 kHz mono 16-bit, got {rate} Hz {ch} ch {bits} bit");
                 if ((size & 1) == 1) br.ReadByte();
+                fmtSeen = true;
             }
             else if (id == "data")
             {
+                if (!fmtSeen) throw new InvalidDataException("WAV data chunk comes before its format chunk");
                 // ffmpeg may leave 0/0xFFFFFFFF when it could not seek back; then read to the end of the file
                 var bytes = size == 0 || size == uint.MaxValue || fs.Position + size > fs.Length ? fs.Length - fs.Position : size;
                 var samples = new short[bytes / 2];
