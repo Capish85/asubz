@@ -29,6 +29,15 @@ public class DeepDive8Tests
     }
 
     [Fact]
+    public async Task An_engine_that_never_starts_the_job_counts_as_unavailable_not_as_a_file_failure()
+    {
+        var engine = new Engine(_ => "{\"status\":\"queued\"}");   // worker thread died: queued forever
+        var c = new EngineClient(new HttpClient(engine), "http://engine:8765", "", NullLogger.Instance) { QueueLimit = TimeSpan.FromMilliseconds(200) };
+        var e = await Assert.ThrowsAsync<EngineUnavailableException>(() => c.WaitAsync("job", TimeSpan.FromMinutes(5), null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Contains("stuck", e.Message);
+    }
+
+    [Fact]
     public async Task A_running_job_still_times_out()
     {
         var engine = new Engine(_ => "{\"status\":\"running\"}");

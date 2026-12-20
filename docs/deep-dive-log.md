@@ -19,6 +19,7 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 11 | Plugin.cs, service registration, ItemRefresher, configuration, csproj | done |
 | 12 | Engine transcribe.py, translate.py, cli.py, separate.py | done |
 | 13 | Engine setup scripts, requirements, README | done |
+| 14 | Second pass: regressions in runs 1-13 | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -266,3 +267,21 @@ Notes / ideas (not done):
 - The GPU engine's requirements pin `onnxruntime` (CPU), so Parakeet runs on the CPU there even on the GPU machine;
   `onnxruntime-gpu` might be faster. Needs a benchmark on the GPU machine and a download — user's call.
 - Engine setup is PowerShell only; a Linux GPU box would need a small shell equivalent.
+
+## Run 14 — second pass: review of runs 1-13 for regressions (2026-12-20)
+
+Reviewed the whole diff since v0.5.0.0 (21 files) for problems the deep-dive fixes themselves introduced.
+
+Fixed:
+- **Regression from run 8:** queue time no longer counted toward the job timeout, but nothing else bounded it, so an
+  engine whose worker thread died (jobs stay "queued" forever) would block the scheduled task and auto-processing
+  forever. A job not started within 24 h (`EngineClient.QueueLimit`) now counts as an engine outage: the run stops with
+  a message, the engine job is cancelled, and the file is not marked as failed.
+
+Checked, no problem found: run 6's ItemUpdated handler (cheap for items that aren't ours; our own refresh is ignored),
+the queue de-duplication release, run 5's offline-share rule on large library folders (lazy enumeration), run 4's
+re-check with RemoveStale, run 3's guards on Parakeet output (no dialogue dashes produced), run 7's limiter options on
+older ffmpeg (alimiter `level` exists since ffmpeg 4), run 13's AdditionalParts check.
+
+Note: TV shows deleted as a whole (show folder and season folder gone) don't count as "gone" under run 5's rule; their
+metadata-folder subtitles stay. Jellyfin removes the metadata folders of deleted items itself.

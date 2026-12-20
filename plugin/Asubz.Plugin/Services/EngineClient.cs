@@ -29,6 +29,10 @@ public sealed class EngineClient
     /// for the 30 minutes an upload of a long film may take.</summary>
     public TimeSpan ShortTimeout { get; init; } = TimeSpan.FromSeconds(60);
 
+    /// <summary>How long a job may wait in the engine's queue before the engine counts as stuck (its worker died, say).
+    /// Queue time doesn't count toward the job timeout, so without this cap a stuck engine would block every run forever.</summary>
+    public TimeSpan QueueLimit { get; init; } = TimeSpan.FromHours(24);
+
     /// <summary>A usable engine address, or a message saying what is wrong with it.</summary>
     public static string? UrlProblem(string? url) =>
         Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)
@@ -132,6 +136,7 @@ public sealed class EngineClient
     public async Task<JobStatus> WaitAsync(string id, TimeSpan timeout, Action<JobStatus>? onProgress, CancellationToken ct)
     {
         var until = DateTime.UtcNow + timeout;
+        var queuedUntil = DateTime.UtcNow + QueueLimit;
         var misses = 0;
         try
         {
@@ -150,7 +155,12 @@ public sealed class EngineClient
                 onProgress?.Invoke(s);
                 if (s.Status == "done") return s;
                 // the limit is for the work itself: waiting behind other jobs on a busy engine is not this file's fault
-                if (s.Status == "queued") until = DateTime.UtcNow + timeout;
+                if (s.Status == "queued")
+                {
+                    if (DateTime.UtcNow > queuedUntil)   // not this file's fault: stop the run, keep the file's record clean
+                        throw new EngineUnavailableException($"the engine has not started job {id} in {QueueLimit.TotalHours:F0} h; is it stuck? (restart it)");
+                    until = DateTime.UtcNow + timeout;
+                }
                 if (s.Status is "failed" or "cancelled") throw new InvalidOperationException($"engine job {s.Status}: {s.Error}");
                 if (DateTime.UtcNow > until) throw new TimeoutException($"engine job {id} timed out");
                 await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
