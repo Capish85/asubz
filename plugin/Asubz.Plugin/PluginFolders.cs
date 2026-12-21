@@ -39,7 +39,9 @@ public static partial class PluginFolders
         return new(runtimes, folders, bytes);
     }
 
-    /// <summary>An older Asubz that Jellyfin marked Deleted or Superseded, or one it already emptied of meta.json.</summary>
+    /// <summary>Any older Asubz: Jellyfin loads one version of a plugin, so while this one runs an older folder is unused,
+    /// whatever its status. Run 38: after an in-place update Jellyfin gave a leftover 0.5.2.0 folder a fresh "Active"
+    /// meta.json and loaded it instead of the new version; keeping Active folders left that trap in place.</summary>
     private static bool IsAbandoned(string dir)
     {
         var meta = Path.Combine(dir, "meta.json");
@@ -49,8 +51,7 @@ public static partial class PluginFolders
             using var doc = JsonDocument.Parse(File.ReadAllText(meta));
             var root = doc.RootElement;
             var isAsubz = root.TryGetProperty("name", out var n) && n.GetString() == "Asubz";
-            var status = root.TryGetProperty("status", out var s) ? s.GetString() : null;
-            return isAsubz && status is "Deleted" or "Superseded";
+            return isAsubz;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }
     }

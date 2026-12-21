@@ -683,3 +683,17 @@ when it can't (still loaded); the folder goes at the next start. Test with a loc
 Also: the subtitles Asubz deletes itself (an old one after the video was replaced, and leftovers whose video is gone,
 removed in bulk when the scheduled task starts) are now reported to Jellyfin's folder watcher like the writes (run 36),
 so they don't make it re-scan the whole library either.
+
+## Run 38 — Jellyfin's in-place update loaded 0.5.2.0 again; full precision measured (2026-12-21)
+
+23:09: Jellyfin's "Update Plugins" installed 0.5.14.0 and restarted in place. It couldn't delete 0.5.13.0 (its DLL was
+still loaded; the attempt removed its runtimes), the 0.5.14.0 folder was gone afterwards (no log line says why), and
+Jellyfin loaded the leftover Asubz_0.5.2.0, giving it a fresh "Active" meta.json. That folder has no native runtime, so
+Asubz did nothing from then on. 0.5.14's tidy-up only removed older folders marked Deleted/Superseded or without
+meta.json, so it would have kept this one. Now every older Asubz folder goes (Jellyfin loads one version per plugin).
+The server itself needs the stale folders removed with Jellyfin stopped.
+
+Accuracy (nine 12-minute clips, new fair score `score2.py`: fillers left out, gonna/going to, numbers and split
+compounds count as equal): int8 93.54%, full-precision encoder 93.58%: no gain, not shipped. A cast-name respelling
+prototype (character names from tvshow.nfo) made 7 changes, mostly wrong (Boy→Bob, God→Good), and missed Jerry→Gerri:
+shelved. Slow Horses (71%) is a shouted airport chase over radio and alarms.

@@ -31,8 +31,8 @@ public sealed class ParakeetTdt : IDisposable
             return o;
         }
         using (var o = Opts(threads)) _pre = new InferenceSession(preprocessor, o);
-        using (var o = Opts(threads)) _enc = new InferenceSession(Path.Combine(modelDir, "encoder-model.int8.onnx"), o);
-        using (var o = Opts(1)) _dec = new InferenceSession(Path.Combine(modelDir, "decoder_joint-model.int8.onnx"), o);
+        using (var o = Opts(threads)) _enc = new InferenceSession(ModelFile(modelDir, "encoder-model"), o);
+        using (var o = Opts(1)) _dec = new InferenceSession(ModelFile(modelDir, "decoder_joint-model"), o);
 
         var s = _dec.InputMetadata["input_states_1"].Dimensions;   // [layers, batch, size]
         _stateLayers = s[0]; _stateSize = s[2];
@@ -49,6 +49,17 @@ public sealed class ParakeetTdt : IDisposable
         foreach (var (t, id) in pairs) v[id] = t;
         return v;
     }
+
+    /// <summary>The full-precision file (name.onnx, its weights in name.onnx.data) when the folder has it, else the int8
+    /// one the plugin downloads. Full precision is ~4x larger and slower; measured in deep-dive run 38.</summary>
+    public static string ModelFile(string dir, string name)
+    {
+        var full = Path.Combine(dir, name + ".onnx");
+        return File.Exists(full) ? full : Path.Combine(dir, name + ".int8.onnx");
+    }
+
+    /// <summary>True when the folder's encoder is the full-precision one.</summary>
+    public static bool IsFullPrecision(string dir) => !ModelFile(dir, "encoder-model").EndsWith(".int8.onnx", StringComparison.Ordinal);
 
     /// <param name="Prob">The model's probability for this token (softmax over the vocabulary at that step).</param>
     public readonly record struct Token(string Text, double Start, double End, double Prob = 1);

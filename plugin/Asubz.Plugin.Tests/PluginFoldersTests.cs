@@ -29,12 +29,12 @@ public class PluginFoldersTests
         var r = PluginFolders.Tidy(own, new Version(0, 5, 8, 0), "win-x64");
 
         Assert.Equal(3, r.Runtimes);
-        Assert.Equal(2, r.Folders);
+        Assert.Equal(3, r.Folders);
         Assert.True(r.Bytes >= 3000);
         Assert.True(File.Exists(Path.Combine(own, "runtimes", "win-x64", "native", "lib.native")));
         Assert.Equal(new[] { "win-x64" }, Directory.GetDirectories(Path.Combine(own, "runtimes")).Select(Path.GetFileName));
-        Assert.False(Directory.Exists(gone1) || Directory.Exists(gone2));
-        Assert.True(Directory.Exists(active) && Directory.Exists(newer) && Directory.Exists(other) && Directory.Exists(renamed));
+        Assert.False(Directory.Exists(gone1) || Directory.Exists(gone2) || Directory.Exists(active));   // an older Active one too (run 38)
+        Assert.True(Directory.Exists(newer) && Directory.Exists(other) && Directory.Exists(renamed));
         Assert.True(File.Exists(Path.Combine(data, "models", "encoder-model.int8.onnx")));   // models, generated.json: never touched
     }
 
