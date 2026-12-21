@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 8 (runs 20-27). Released 0.5.5.0 (pass 4), 0.5.6.0 (pass 6), 0.5.7.0 (pass 7), 0.5.8.0 (pass 8). Released as 0.5.5.0 after pass 4.
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 9 (runs 20-28). Released 0.5.5.0 (pass 4), 0.5.6.0 (pass 6), 0.5.7.0 (pass 7), 0.5.8.0 (pass 8). Released as 0.5.5.0 after pass 4.
 
 ## Areas
 
@@ -35,6 +35,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 25 | Subtitle languages across the server's library (second loop, pass 6) | done |
 | 26 | Untagged audio in another language (second loop, pass 7) | done |
 | 27 | Translation output on the server's disks (second loop, pass 8) | done |
+| 28 | Review of this loop's code; refresh cost; settings page escaping (second loop, pass 9) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -495,4 +496,17 @@ clean (no overlaps, 41 cues under 0.7 s, 3 over 7.5 s). Comparing 49,646 transla
   cues change, every sampled one for the better; no ordinary English line was reverted.
 
 Existing files keep their bad cues (they count as current); they would only be redone if deleted and forgotten.
+
+## Run 28 — second look at this loop's own changes (2026-12-21)
+
+Server still on 0.5.4.0 (now in season 2 of most series).
+
+- **Run 21's failure cleanup ran at every start** (noted in run 24): now once, marked by `failures.stream-fix` in the
+  shared data folder (`plugins\Asubz.Plugin`, the same for every version, so the old failures are found).
+
+Checked, no change: `FileIndex` subtracts the external entries before the file's streams rather than using the first
+internal index, so a file stream Jellyfin leaves out (attachments) doesn't shift it; Chappelle's Show S02E13 maps
+"stream 0" correctly (its audio is the file's first stream). `ItemRefresher` uses MetadataRefreshMode.Default, which
+reruns only providers whose files changed, so a refresh per item costs no internet lookups. The settings page escapes
+every path, error and log line. Live skip reasons are all tagged foreign audio (nor 21, dan 20, swe 7, fra 2).
 

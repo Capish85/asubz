@@ -27,11 +27,18 @@ public sealed class FailureStore
         _file = Path.Combine(folder, "failures.json");
         _entries = StoreFile.Load<Entry>(_file);   // damaged: kept as .bad, start over rather than block the plugin
         // up to 0.5.4 the audio track was mapped by Jellyfin's stream number, which is shifted when subtitle files sit
-        // beside the video: those failures were Asubz's own, so the videos get a fresh start
+        // beside the video: those failures were Asubz's own, so the videos get a fresh start. Once: a damaged file
+        // fails with the same ffmpeg message, and must not be retried after every restart.
+        var marker = Path.Combine(folder, MigratedMarker);
+        if (File.Exists(marker)) return;
         var wrongStream = _entries.Where(kv => WrongStreamError(kv.Value.LastError)).Select(kv => kv.Key).ToList();
         foreach (var k in wrongStream) _entries.Remove(k);
         if (wrongStream.Count > 0) Save();
+        try { File.WriteAllText(marker, "wrong-stream failures from 0.5.4 and older cleared " + DateTime.UtcNow.ToString("o")); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* tried again next start */ }
     }
+
+    public const string MigratedMarker = "failures.stream-fix";
 
     private static bool WrongStreamError(string error) =>
         error.Contains("ffmpeg failed", StringComparison.Ordinal)

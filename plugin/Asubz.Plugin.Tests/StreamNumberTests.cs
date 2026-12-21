@@ -42,9 +42,16 @@ public class StreamNumberTests
         store.RecordFailure("/tv/a.mkv", "ffmpeg failed (-22): Stream map '' matches no streams. To ignore this, add a trailing '?' to the map.");
         store.RecordFailure("/tv/b.mkv", "ffmpeg failed (-22): [out#0/wav @ 0000] Output file does not contain any stream Error opening output file");
         store.RecordFailure("/tv/c.mkv", "ffmpeg failed (1): Invalid data found when processing input");
+        File.Delete(Path.Combine(dir, FailureStore.MigratedMarker));   // as 0.5.4 left it: no marker yet
         var again = new FailureStore(dir);
         Assert.Equal(new[] { "/tv/c.mkv" }, again.Snapshot().Keys);
         Assert.Equal(new[] { "/tv/c.mkv" }, new FailureStore(dir).Snapshot().Keys);   // saved
+
+        // once only: a damaged file that fails the same way later is not cleared at every restart
+        var store3 = new FailureStore(dir);
+        store3.RecordFailure("/tv/d.mkv", "ffmpeg failed (-22): [in#0] invalid as first byte of an EBML number Output file does not contain any stream");
+        Assert.Contains("/tv/d.mkv", new FailureStore(dir).Snapshot().Keys);
+        Assert.True(File.Exists(Path.Combine(dir, FailureStore.MigratedMarker)));
     }
 
     [FfmpegFact]
