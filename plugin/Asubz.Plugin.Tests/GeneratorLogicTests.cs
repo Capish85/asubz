@@ -100,3 +100,25 @@ public class AutoProcessorTests
         Assert.False(AutoProcessor.IsSettled(new FileInfo(Path.Combine(Path.GetTempPath(), "nope-" + Guid.NewGuid())), DateTime.UtcNow));
     }
 }
+
+public class IncompleteFileTests
+{
+    private static long Ticks(double seconds) => TimeSpan.FromSeconds(seconds).Ticks;
+
+    [Fact]
+    public void A_partly_downloaded_video_is_recognised()
+    {
+        // the server's Naruto 093: 23:36 in the header, 54 s of audio in the file
+        Assert.Equal("the file looks incomplete: 0:54 of audio in a 0:23:36 video", SubtitleGenerator.Incomplete(54.5, Ticks(1416.5)));
+    }
+
+    [Fact]
+    public void Complete_videos_and_unknown_lengths_pass()
+    {
+        Assert.Null(SubtitleGenerator.Incomplete(1410, Ticks(1416.5)));   // audio a little shorter than the video
+        Assert.Null(SubtitleGenerator.Incomplete(40, Ticks(150)));        // short clip: under two minutes missing
+        Assert.Null(SubtitleGenerator.Incomplete(700, Ticks(1400)));      // half is the limit
+        Assert.Null(SubtitleGenerator.Incomplete(54, null));
+        Assert.Null(SubtitleGenerator.Incomplete(54, 0));
+    }
+}

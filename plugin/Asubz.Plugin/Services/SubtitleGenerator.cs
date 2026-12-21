@@ -338,6 +338,7 @@ public sealed class SubtitleGenerator : IDisposable
         await new AudioExtractor(_encoder.EncoderPath, _log).ExtractAsync(item.Path, audio.Index, audio.Channels, wav, ct).ConfigureAwait(false);
         var pcm = Wav.ReadMono16k(wav);
         File.Delete(wav);
+        if (Incomplete(pcm.Length / 16000.0, item.RunTimeTicks) is { } cut) throw new SkipItemException(cut);
         progress?.Report(10);
 
         var threads = Threads(cfg);
@@ -389,6 +390,17 @@ public sealed class SubtitleGenerator : IDisposable
             srts[lang] = Srt.Write(translated);
         }
         return srts;
+    }
+
+    /// <summary>Why a video looks only partly downloaded, or null. ffmpeg reads such a file to where it ends ("File ended
+    /// prematurely") and exits fine; seen on the server: a Naruto episode of 23:36 with 54 s of audio became a
+    /// two-line subtitle. The skip is undone when the file changes (a full download replaces it).</summary>
+    public static string? Incomplete(double audioSeconds, long? runTimeTicks)
+    {
+        if (runTimeTicks is not > 0) return null;
+        var video = TimeSpan.FromTicks(runTimeTicks.Value).TotalSeconds;
+        if (audioSeconds >= video * 0.5 || video - audioSeconds < 120) return null;   // short gaps, trailing silence: fine
+        return $"the file looks incomplete: {TimeSpan.FromSeconds(audioSeconds):m\\:ss} of audio in a {TimeSpan.FromSeconds(video):h\\:mm\\:ss} video";
     }
 
     /// <summary>Loads a model with its ONNX threads below normal priority, and logs how long that took.</summary>

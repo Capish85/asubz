@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 3 (runs 20-22).
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 4 (runs 20-23). Released as 0.5.5.0 after pass 4.
 
 ## Areas
 
@@ -30,6 +30,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 20 | New since 0.5.2: ModelCache, LowPriority, asubz.log, Status endpoint (second loop, pass 1) | done |
 | 21 | Live server log: audio stream numbering (second loop, pass 2) | done |
 | 22 | Languages of existing subtitle files (second loop, pass 3) | done |
+| 23 | Partly downloaded videos (second loop, pass 4) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -418,4 +419,17 @@ rest from getting that far. Left in place: they are the user's to delete.
   counts, so "The English Patient.srt" stays untagged).
 
 Same database query confirmed run 21: external subtitles have indexes 0-2 and the file's video and audio 3 and 4.
+
+## Run 23 — partly downloaded videos (2026-12-21)
+
+The live log's one odd result, "Naruto - 093: 2 English cues in 0 s", is a truncated download: 37 MB, 23:36 in the
+header, 54 s of audio actually in the file (ffmpeg: "File ended prematurely", exit code 0). Asubz wrote a two-line
+Swedish and Spanish subtitle for it, and would have kept it as current.
+
+- **Fix:** the built-in path compares the extracted audio with Jellyfin's run time and skips the video when less than
+  half is there and over two minutes are missing ("the file looks incomplete: 0:54 of audio in a 0:23:36 video").
+  The skip is tied to the file's size and time, so a complete download replacing it is processed. The remote engine
+  path doesn't decode the audio and has no such check.
+
+Not changed: the existing Naruto 093 .sv/.es.asubz.srt stay; they are replaced as stale when the file is replaced.
 
