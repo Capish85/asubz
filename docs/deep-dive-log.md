@@ -646,3 +646,12 @@ False-alarm check of 0.5.12.0's thresholds on hard English (12 minutes from 5:00
 
 Lowest confidence 0.918 (floor 0.80), highest score 1.17 (threshold 2.5): no false alarm.
 
+## Run 35 — subtitle timing against the official subtitles and the audio (2026-12-21)
+
+On the nine benchmark clips, the first matched word of each official line starts a median -0.32 to +0.48 s after
+that line (7 of 9 shows +0.07 to +0.48; TED, whose embedded track is from the same release, +0.32). Against the audio
+itself, words after a pause of 0.6 s start a median 0.02-0.12 s before the sound energy rises (276 words, every show):
+the word times are right. The difference is the official tracks' reading lead-in (~0.2-0.3 s before speech); Asubz
+starts a cue 0.02 s before its first word (`CueBuilder.Lead`). Not changed: a longer lead is a style choice, left
+for the user.
+
