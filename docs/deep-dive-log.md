@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 11 (runs 20-30). Released 0.5.5.0 (pass 4), 0.5.6.0 (pass 6), 0.5.7.0 (pass 7), 0.5.8.0 (pass 8). Released as 0.5.5.0 after pass 4.
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 12 (runs 20-31). Released 0.5.5.0 (pass 4), 0.5.6.0 (pass 6), 0.5.7.0 (pass 7), 0.5.8.0 (pass 8). Released as 0.5.5.0 after pass 4.
 
 ## Areas
 
@@ -38,6 +38,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 28 | Review of this loop's code; refresh cost; settings page escaping (second loop, pass 9) | done |
 | 29 | Plugin folder size across updates (second loop, pass 10) | done |
 | 30 | Data folder safety; speech confidence logging (second loop, pass 11) | done |
+| 31 | Media share going away mid-batch; Jellyfin's own log; remote incomplete check (second loop, pass 12) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -536,4 +537,16 @@ would then lack its runtime until Asubz is reinstalled; the built-in engine says
   over ~1,025 logits per emitted token. Purpose: run 26's open item (Swedish audio without a tag or a release-name
   hint, such as The Truth Will Out) needs a threshold; once the server runs this version, its own log gives the values
   for English episodes and for the Swedish ones, without copying the models here.
+
+## Run 31 — share outages, Jellyfin's view, the GPU engine path (2026-12-21)
+
+- **Media share gone mid-batch** (the media host .8 bluescreened on 2026-12-20): checked, fine. `ProcessAsync` starts
+  with `IsCandidate` (File.Exists), so the remaining items are passed over without a failure; the one item caught
+  mid-extraction gets a failure stamped with size -1, which resets when the file is back.
+- **Jellyfin's server log** (20-21 Dec) has no warning about any Asubz subtitle; its only Asubz lines are the
+  update leftovers ("Unable to delete Asubz_0.x", and two "Failed to load assembly" from 0.4.0/0.5.1 before the
+  .native naming), which run 29's tidy-up removes.
+- **Partly downloaded videos on the GPU engine path:** run 23's check covered only the built-in engine. The
+  extracted FLAC's length is now read from its STREAMINFO header (`Flac.Seconds`) and checked the same way before the
+  upload. Test with real ffmpeg: a 3 s video whose run time says 24 minutes is skipped, not sent.
 

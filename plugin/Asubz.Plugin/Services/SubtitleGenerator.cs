@@ -425,6 +425,7 @@ public sealed class SubtitleGenerator : IDisposable
         setTmp(flac);
         _log.LogInformation("Asubz: {Path}: extracting audio stream {Idx} ({Ch} ch)", item.Path, audio.Index, audio.Channels);
         await new AudioExtractor(_encoder.EncoderPath, _log).ExtractAsync(item.Path, audio.Index, audio.Channels, flac, ct).ConfigureAwait(false);
+        if (Flac.Seconds(flac) is { } sec && Incomplete(sec, item.RunTimeTicks) is { } cut) throw new SkipItemException(cut);
         progress?.Report(5);
 
         // The engine always produces English first; sv/es are translated from it.

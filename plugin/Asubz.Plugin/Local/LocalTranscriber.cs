@@ -128,6 +128,23 @@ internal static class Assets
 }
 
 /// <summary>Reads the 16 kHz mono s16le WAV that ffmpeg writes.</summary>
+/// <summary>Length of a FLAC file from its STREAMINFO header (ffmpeg fills in the sample count when it finishes a file).</summary>
+public static class Flac
+{
+    /// <summary>Seconds of audio, or null when the header is missing or gives no sample count.</summary>
+    public static double? Seconds(string path)
+    {
+        var h = new byte[26];
+        using (var f = File.OpenRead(path))
+            if (f.Read(h, 0, h.Length) < h.Length) return null;
+        if (h[0] != (byte)'f' || h[1] != (byte)'L' || h[2] != (byte)'a' || h[3] != (byte)'C' || (h[4] & 0x7F) != 0) return null;
+        const int si = 8;   // after "fLaC" and the 4-byte block header
+        var rate = (h[si + 10] << 12) | (h[si + 11] << 4) | (h[si + 12] >> 4);
+        var samples = ((long)(h[si + 13] & 0x0F) << 32) | ((long)h[si + 14] << 24) | ((long)h[si + 15] << 16) | ((long)h[si + 16] << 8) | h[si + 17];
+        return rate > 0 && samples > 0 ? samples / (double)rate : null;
+    }
+}
+
 public static class Wav
 {
     public static short[] ReadMono16k(string path)
