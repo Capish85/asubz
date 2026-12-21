@@ -697,3 +697,7 @@ Accuracy (nine 12-minute clips, new fair score `score2.py`: fillers left out, go
 compounds count as equal): int8 93.54%, full-precision encoder 93.58%: no gain, not shipped. A cast-name respelling
 prototype (character names from tvshow.nfo) made 7 changes, mostly wrong (Boy→Bob, God→Good), and missed Jerry→Gerri:
 shelved. Slow Horses (71%) is a shouted airport chase over radio and alarms.
+
+Whisper large-v3 (GPU engine path without Demucs, RTX 3060, 30-108 s per 12-minute clip): fair recall 93.72% vs
+Parakeet int8 93.54%, but the errors differ (Slow Horses 75.1 vs 71.1, Succession 91.8 vs 94.9). Words at least one of
+the two gets right: 95.50% (both: 91.75%), the ceiling for combining them word by word.
