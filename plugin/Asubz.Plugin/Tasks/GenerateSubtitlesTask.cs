@@ -41,7 +41,7 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
         var orphans = _generator.Generated.CleanOrphans();
         if (orphans > 0) _log.LogInformation("Asubz: removed {Count} generated subtitle(s) whose video is gone", orphans);
 
-        var todo = _library.GetItemList(new InternalItemsQuery
+        var candidates = _library.GetItemList(new InternalItemsQuery
             {
                 IncludeItemTypes = new[] { BaseItemKind.Movie, BaseItemKind.Episode },
                 IsVirtualItem = false,
@@ -51,8 +51,8 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             .DistinctBy(i => i.Id)
             .Where(SubtitleGenerator.IsCandidate)
             .Where(i => !_generator.Failures.ShouldSkip(i.Path))
-            .Where(i => _generator.Missing(i, cfg).Count > 0)
-            .ToList();
+            .Where(i => _generator.Missing(i, cfg).Count > 0);
+        var todo = WorkOrder(candidates).ToList();
         if (cfg.MaxItemsPerRun > 0) todo = todo.Take(cfg.MaxItemsPerRun).ToList();
         _log.LogInformation("Asubz: {Count} item(s) need subtitles", todo.Count);
 
@@ -91,4 +91,10 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
         if (outage is not null) throw new InvalidOperationException($"Asubz stopped: {outage.Message}", outage);
         progress.Report(100);
     }
+
+    /// <summary>Newest additions first, so something added today gets subtitles today instead of after days of backlog
+    /// (and a per-run limit takes the newest); within one addition, by path, so a season goes episode by episode.
+    /// Without an order the database's own came out: episode 1 of every series, then episode 2 of every series...</summary>
+    public static IEnumerable<BaseItem> WorkOrder(IEnumerable<BaseItem> items) =>
+        items.OrderByDescending(i => i.DateCreated.Date).ThenBy(i => i.Path, StringComparer.OrdinalIgnoreCase);
 }

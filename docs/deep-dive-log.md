@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 4 (runs 20-23). Released as 0.5.5.0 after pass 4.
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 5 (runs 20-24). Released as 0.5.5.0 after pass 4.
 
 ## Areas
 
@@ -31,6 +31,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 21 | Live server log: audio stream numbering (second loop, pass 2) | done |
 | 22 | Languages of existing subtitle files (second loop, pass 3) | done |
 | 23 | Partly downloaded videos (second loop, pass 4) | done |
+| 24 | Scheduled task work order (second loop, pass 5) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -432,4 +433,17 @@ Swedish and Spanish subtitle for it, and would have kept it as current.
   path doesn't decode the audio and has no such check.
 
 Not changed: the existing Naruto 093 .sv/.es.asubz.srt stay; they are replaced as stale when the file is replaced.
+
+## Run 24 — the scheduled task's order (2026-12-21)
+
+The server was still on 0.5.4.0 at this pass (307 wrong-stream failures by 06:17; 0.5.5.0 fixes them).
+
+- **The backlog ran in database order:** episode 1 of every series, then episode 2 of every series, and so on (the
+  log shows all the S01E09s together). Something added today waited behind ~49 hours of backlog, and a per-run limit
+  took an arbitrary slice. Now newest additions first (by the day added), then by path, so a season goes episode by
+  episode. README notes it.
+
+Noted, not changed: the wrong-stream failure cleanup (run 21) runs at every start, so a video that really fails with
+that ffmpeg message (Futurama S01E09: "invalid as first byte of an EBML number", a damaged file) is retried three
+times after each Jellyfin restart. Each attempt fails within a second; not worth more code.
 
