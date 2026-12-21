@@ -49,6 +49,25 @@ public sealed class SubtitleGenerator : IDisposable
 
     private static string TempFolder => Plugin.Instance?.TempFolder ?? Path.GetTempPath();
 
+    /// <summary>Free bytes on the temp folder's drive (null: unknown); replaceable in tests.</summary>
+    public static Func<string, long?> FreeBytes { get; set; } = dir =>
+    {
+        try { return new DriveInfo(Path.GetFullPath(dir)).AvailableFreeSpace; }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return null; }
+    };
+
+    /// <summary>Why the extracted audio would not fit, or null. 16 kHz 16-bit: 115 MB per hour and track (surround goes
+    /// to the built-in engine as two tracks, ~690 MB for a 3-hour film), plus <see cref="ModelStore.DiskMargin"/> so
+    /// Jellyfin's transcodes and database are not starved. Unknown run time counts as 3 hours.</summary>
+    public static string? TempShortfall(long? free, long? runTimeTicks, int tracks)
+    {
+        if (free is not { } f) return null;
+        var hours = runTimeTicks is > 0 ? TimeSpan.FromTicks(runTimeTicks.Value).TotalHours : 3.0;
+        var need = (long)(hours * 3600 * LocalTranscriber.SampleRate * 2 * tracks * 1.05) + ModelStore.DiskMargin;
+        return f >= need ? null
+            : $"not enough free disk space for the extracted audio in {TempFolder} ({f / 1048576} MB free, {need / 1048576} MB needed)";
+    }
+
     /// <summary>Removes extracted audio (asubz-*.wav/.flac, up to ~230 MB per film) left behind when Jellyfin was stopped or
     /// crashed mid-job. Only files older than <paramref name="olderThan"/>: a running job reads and deletes its own file
     /// within minutes. Returns how many were removed.</summary>
@@ -336,6 +355,7 @@ public sealed class SubtitleGenerator : IDisposable
         }
         var modelDir = dirs[ModelStore.Parakeet];
 
+        if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, audio.Channels > 2 ? 2 : 1) is { } full) throw new EngineUnavailableException(full);
         var wav = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.wav");
         setTmp(wav);
         _log.LogInformation("Asubz: {Path}: extracting audio stream {Idx} ({Ch} ch)", item.Path, audio.Index, audio.Channels);
@@ -424,6 +444,7 @@ public sealed class SubtitleGenerator : IDisposable
     private async Task<Dictionary<string, string>> RemoteAsync(BaseItem item, AudioCandidate audio, EngineClient engine, PluginConfiguration cfg,
         List<string> missing, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
     {
+        if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, 1) is { } full) throw new EngineUnavailableException(full);
         var flac = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.flac");
         setTmp(flac);
         _log.LogInformation("Asubz: {Path}: extracting audio stream {Idx} ({Ch} ch)", item.Path, audio.Index, audio.Channels);

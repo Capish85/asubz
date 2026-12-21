@@ -612,3 +612,9 @@ short chunk, while the whole 12 s at once gives "Move, move, move, move!". More 
 min chunk 4 s / 8 s 91.6% / 91.6%, merge gap 2 s 91.6%, chunks up to 40 s 91.7% (all within noise). The chunking is
 not what limits recall now; the model is (int8 encoder, greedy decoding).
 
+Follow-up bug check on the centre-channel change: surround now goes to the built-in engine as two 16-bit tracks,
+~690 MB of temp audio for a 3-hour film (was ~345 MB), and nothing checked the temp drive's free space; a full drive
+would fail ffmpeg part-way, count as a failure for the film, and starve Jellyfin's own transcodes meanwhile. Now
+`TempShortfall` checks before extraction (both engines; unknown run time counts as 3 hours, plus the 200 MB margin the
+model downloads keep) and stops the run with the reason on the dashboard, without a failure recorded.
+
