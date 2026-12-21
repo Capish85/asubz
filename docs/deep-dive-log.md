@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 2 (runs 20-21).
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 3 (runs 20-22).
 
 ## Areas
 
@@ -29,6 +29,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 19 | Repository hygiene, DESIGN.md | done |
 | 20 | New since 0.5.2: ModelCache, LowPriority, asubz.log, Status endpoint (second loop, pass 1) | done |
 | 21 | Live server log: audio stream numbering (second loop, pass 2) | done |
+| 22 | Languages of existing subtitle files (second loop, pass 3) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -403,4 +404,18 @@ the lowered worker thread, so their pool threads inherit it), the Status endpoin
 Open (needs a look at Jellyfin's data): Futurama S01E02 has .en.srt, .sv.srt and .es-MX.srt, yet it was a candidate
 for Spanish. Either Jellyfin gives the es-MX file no language, or another language was missing. Check after the
 update whether it gets an .es.asubz.srt next to the existing es-MX one.
+
+## Run 22 — subtitle files Jellyfin gives no language (2026-12-21)
+
+Settles run 21's open question with a read-only look at the server's jellyfin.db: Futurama S01E02's
+`.es-MX.srt` is stored with Language NULL and Title "es-MX". Jellyfin doesn't know the tag, so the file didn't count
+as Spanish and Asubz made a second Spanish subtitle beside it. The library has 545 `.es-MX.srt` files; 4 duplicates
+were already made (Behind Her Eyes S01E01-04, `.es.asubz.srt` next to `.es-MX.srt`) before run 21's bug stopped the
+rest from getting that far. Left in place: they are the user's to delete.
+
+- **Fix:** for an external subtitle with no language, `Missing` reads the language from the file name after the
+  video's name (`SubtitleNaming.FromFileName`: "es-MX", "es-419.forced", "hi.sv_SE"; the video's own name never
+  counts, so "The English Patient.srt" stays untagged).
+
+Same database query confirmed run 21: external subtitles have indexes 0-2 and the file's video and audio 3 and 4.
 

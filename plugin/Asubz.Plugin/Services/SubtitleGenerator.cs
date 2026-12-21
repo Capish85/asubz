@@ -142,7 +142,9 @@ public sealed class SubtitleGenerator : IDisposable
     {
         var have = (streams ?? Enumerable.Empty<MediaStream>()).Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced
                                       && !(s.IsExternal && s.Path is not null && generated?.IsOurs(s.Path) == true))   // ours: judged below
-            .Select(s => SubtitleNaming.Normalize(s.Language)).OfType<string>().ToHashSet();
+            .Select(s => SubtitleNaming.Normalize(s.Language)
+                         ?? (s.IsExternal && string.IsNullOrWhiteSpace(s.Language) ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null))
+            .OfType<string>().ToHashSet();
         var wanted = WantedLanguages(cfg);
         foreach (var l in wanted)
             foreach (var p in OurPaths(mediaPath, l, cfg, metadataFolder))

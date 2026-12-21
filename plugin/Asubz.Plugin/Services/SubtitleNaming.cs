@@ -19,6 +19,18 @@ public static class SubtitleNaming
         return cut > 0 && Map.TryGetValue(t[..cut].Trim(), out v) ? v : null;
     }
 
+    /// <summary>The language in an external subtitle file's name: "Show S01E02.es-MX.srt" → "es". Jellyfin leaves the
+    /// language empty for tags it doesn't know, such as es-MX (it puts the tag in the title), so the subtitle the
+    /// user already has would otherwise not count and Asubz would make a second one.</summary>
+    public static string? FromFileName(string? subtitlePath, string mediaPath)
+    {
+        if (string.IsNullOrEmpty(subtitlePath)) return null;
+        var name = Path.GetFileNameWithoutExtension(subtitlePath);
+        var stem = Path.GetFileNameWithoutExtension(mediaPath);
+        if (name.StartsWith(stem, StringComparison.OrdinalIgnoreCase)) name = name[stem.Length..];
+        return name.Split('.', StringSplitOptions.RemoveEmptyEntries).Select(Normalize).FirstOrDefault(l => l is not null);
+    }
+
     /// <summary>"/movies/Foo (2020)/Foo (2020).mkv" + "sv" → "/movies/Foo (2020)/Foo (2020).sv.asubz.srt".</summary>
     /// <param name="folder">Write into this folder instead of the video's (Jellyfin's metadata folder for read-only media).</param>
     public static string PathFor(string mediaPath, string lang, bool tag, string? folder = null)

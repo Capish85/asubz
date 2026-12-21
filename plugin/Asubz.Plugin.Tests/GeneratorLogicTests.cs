@@ -18,6 +18,24 @@ public class MissingLanguageTests
     }
 
     [Fact]
+    public void An_es_MX_file_counts_as_Spanish_though_Jellyfin_gives_it_no_language()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var media = Path.Combine(dir, "Futurama - S01E02 - The Series Has Landed WEBDL-1080p.mkv"); File.WriteAllText(media, "");
+        MediaStream Ext(string? lang, string suffix, string? title = null) => new()
+            { Type = MediaStreamType.Subtitle, Language = lang, IsExternal = true, Title = title, Path = Path.ChangeExtension(media, suffix + ".srt") };
+        // as Jellyfin stored them on the server: es-MX has no language, only the title "es-MX"
+        var streams = new[] { Ext("eng", "en"), Ext(null, "es-MX", "es-MX"), Ext("swe", "sv") };
+        Assert.Empty(SubtitleGenerator.Missing(streams, media, new PluginConfiguration()));
+
+        Assert.Equal("es", SubtitleNaming.FromFileName(Path.Combine(dir, "Film.es-419.forced.srt"), Path.Combine(dir, "Film.mkv")));
+        Assert.Equal("sv", SubtitleNaming.FromFileName(Path.Combine(dir, "Film.hi.sv_SE.srt"), Path.Combine(dir, "Film.mkv")));
+        Assert.Null(SubtitleNaming.FromFileName(Path.Combine(dir, "Film.fr-CA.srt"), Path.Combine(dir, "Film.mkv")));
+        // an untagged file whose video name contains a language word: only the part after the video's name counts
+        Assert.Null(SubtitleNaming.FromFileName(Path.Combine(dir, "The English Patient.srt"), Path.Combine(dir, "The English Patient.mkv")));
+    }
+
+    [Fact]
     public void Built_in_engine_asks_for_all_three_languages()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
