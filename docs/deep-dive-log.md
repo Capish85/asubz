@@ -701,3 +701,15 @@ shelved. Slow Horses (71%) is a shouted airport chase over radio and alarms.
 Whisper large-v3 (GPU engine path without Demucs, RTX 3060, 30-108 s per 12-minute clip): fair recall 93.72% vs
 Parakeet int8 93.54%, but the errors differ (Slow Horses 75.1 vs 71.1, Succession 91.8 vs 94.9). Words at least one of
 the two gets right: 95.50% (both: 91.75%), the ceiling for combining them word by word.
+
+## Run 39 — review of the 0.5.13/0.5.14 changes; first two-model merge (2026-12-22)
+
+Server after the repair: 0.5.14.0 loaded, no errors, idle by design (the "Generate subtitles" task has no schedule;
+the manual run was cancelled at 21:24). Reviewed every change since 0.5.12.0: the folder-watcher calls are safe
+(Jellyfin keeps ignoring a reported path for 45 s after "complete"), per-job .tmp cleanup already exists (none left on
+the three shares), and a missing native runtime already stops the run as "engine unavailable" instead of failing
+files. Removed an unused helper.
+
+Merge prototype without confidences (Parakeet words, plus Whisper's words where Parakeet has none): recall
+93.54 → 94.11%, but precision 94.34 → 93.75%: the added words are as often wrong as right. A useful merge needs both
+models' word probabilities to choose between them.

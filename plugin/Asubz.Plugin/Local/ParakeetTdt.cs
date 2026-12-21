@@ -58,9 +58,6 @@ public sealed class ParakeetTdt : IDisposable
         return File.Exists(full) ? full : Path.Combine(dir, name + ".int8.onnx");
     }
 
-    /// <summary>True when the folder's encoder is the full-precision one.</summary>
-    public static bool IsFullPrecision(string dir) => !ModelFile(dir, "encoder-model").EndsWith(".int8.onnx", StringComparison.Ordinal);
-
     /// <param name="Prob">The model's probability for this token (softmax over the vocabulary at that step).</param>
     public readonly record struct Token(string Text, double Start, double End, double Prob = 1);
 
