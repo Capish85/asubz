@@ -23,9 +23,9 @@ public class LocalParityTests
         var cues = CueBuilder.Build(words);
         Assert.Equal(2, cues.Count);
         Assert.Equal("Hello there.", cues[0].Text);
-        Assert.Equal(0.98, cues[0].Start, 3);              // LEAD 0.02
-        Assert.Equal(1.98, cues[0].End, 3);                // MIN_DUR 1.0 from the cue start
-        Assert.Equal(3.48, cues[1].Start, 3);
+        Assert.Equal(0.80, cues[0].Start, 3);              // LEAD 0.20 (run 35)
+        Assert.Equal(1.92, cues[0].End, 3);                // speech end + TAIL_MIN 0.12 (MIN_DUR from 0.80 ends sooner)
+        Assert.Equal(3.30, cues[1].Start, 3);
         Assert.Equal(4.52, cues[1].End, 3);
         Assert.Equal("one two three four five six seven\neight nine ten eleven twelve",
             CueBuilder.Wrap("one two three four five six seven eight nine ten eleven twelve"));

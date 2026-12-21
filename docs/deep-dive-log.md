@@ -653,5 +653,20 @@ that line (7 of 9 shows +0.07 to +0.48; TED, whose embedded track is from the sa
 itself, words after a pause of 0.6 s start a median 0.02-0.12 s before the sound energy rises (276 words, every show):
 the word times are right. The difference is the official tracks' reading lead-in (~0.2-0.3 s before speech); Asubz
 starts a cue 0.02 s before its first word (`CueBuilder.Lead`). Not changed: a longer lead is a style choice, left
-for the user.
+for the user. User: yes; Lead is now 0.20 s in the plugin and the engine.
+
+## Run 36 — "Jellyfin on the server is slow": every subtitle written re-scanned the whole movie library (2026-12-21)
+
+Server (still on 0.5.4.0) at 21:3x: CPU 18%, 10.8 GB free, disk idle, but Jellyfin's log had 26,000 metadata-provider
+runs for movies in the 20:00 hour. Each time Asubz wrote a subtitle into a movie's folder, Jellyfin's folder watcher
+logged "\\192.168.1.8\MOVIES will be refreshed" one minute later (18:26:34 → 18:27:34, 19:04:18 → 19:05:18,
+20:17:34 → 20:18:34, 20:32:09 → 20:33:09, 20:36:18 → 20:37:18, 20:50:02 → 20:51:03; CAM-TS 21:19 → 21:20) and
+re-validated the whole library: ~690 films per write, ffprobe over the network share, and chapter extraction
+for the same seven films every time. A movie in its own folder has no folder item of its own, so the watcher refreshes
+the library root. Fix: `SubtitleGenerator` reports each write to `ILibraryMonitor` (begin, then complete with
+refresh=false), as Jellyfin's own subtitle downloads do; `ItemRefresher` already refreshes just the item.
+
+Also seen: Jellyfin restarted in-process at 21:24 ("Failure while stopping the server"; the process start time stayed
+13:21) and has thrown "Cannot access a disposed object: MemoryPool" in Kestrel since (9 times by 21:38): a full restart
+of the Jellyfin process clears that. Asubz 0.5.4's scheduled task had run 8 hours (~2.3 cores at below-normal priority).
 

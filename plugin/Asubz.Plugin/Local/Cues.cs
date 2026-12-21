@@ -19,7 +19,9 @@ public static class CueBuilder
 {
     public const int MaxCharsLine = 42;
     public const double MinDur = 1.0, MaxDur = 7.0, MaxCps = 17.0, Gap = 0.04;
-    public const double Lead = 0.02, TailMin = 0.12, TailMax = 0.50;
+    /// <summary>Lead: a cue shows this long before its first word, like official subtitles (run 35: they lead speech by
+    /// ~0.2-0.3 s; the word times themselves match the audio).</summary>
+    public const double Lead = 0.20, TailMin = 0.12, TailMax = 0.50;
 
     private static readonly char[] SentenceEnd = { '.', '?', '!', '…' };
 

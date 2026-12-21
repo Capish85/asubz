@@ -35,10 +35,16 @@ public sealed class SubtitleGenerator : IDisposable
 
     public void Dispose() => Loaded.Dispose();
 
-    public SubtitleGenerator(IMediaSourceManager sources, IMediaEncoder encoder, IHttpClientFactory http, ILogger<SubtitleGenerator> log)
+    /// <param name="monitor">Jellyfin's folder watcher. Told about each subtitle file Asubz writes, so it doesn't react:
+    /// a new file in a movie's folder made it re-scan the whole movie library a minute later (run 36: ~690 films over
+    /// the network share per subtitle written). The item itself is refreshed by <see cref="ItemRefresher"/>.</param>
+    public SubtitleGenerator(IMediaSourceManager sources, IMediaEncoder encoder, IHttpClientFactory http, ILogger<SubtitleGenerator> log,
+        ILibraryMonitor? monitor = null)
     {
-        _sources = sources; _encoder = encoder; _http = http; _log = log;
+        _sources = sources; _encoder = encoder; _http = http; _log = log; _monitor = monitor;
     }
+
+    private readonly ILibraryMonitor? _monitor;
 
     private static string DataFolder => Plugin.Instance?.DataFolderPath ?? Path.Combine(Path.GetTempPath(), "asubz");
 
@@ -295,6 +301,8 @@ public sealed class SubtitleGenerator : IDisposable
                 _log.LogInformation("Asubz: {Dest} already exists, left as it is", dest);
                 return null;
             }
+            _monitor?.ReportFileSystemChangeBeginning(dest + ".tmp");
+            _monitor?.ReportFileSystemChangeBeginning(dest);
             try
             {
                 if (folder is not null) Directory.CreateDirectory(folder);
@@ -308,6 +316,11 @@ public sealed class SubtitleGenerator : IDisposable
             {
                 _log.LogInformation("Asubz: cannot write next to {Path} ({Error}); using Jellyfin's metadata folder", item.Path, e.Message);
                 try { File.Delete(dest + ".tmp"); } catch (Exception) { /* nothing written */ }
+            }
+            finally
+            {
+                _monitor?.ReportFileSystemChangeComplete(dest + ".tmp", false);
+                _monitor?.ReportFileSystemChangeComplete(dest, false);
             }
         }
         return null;

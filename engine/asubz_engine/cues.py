@@ -7,7 +7,7 @@ MAX_LINES = 2
 MIN_DUR, MAX_DUR = 1.0, 7.0
 MAX_CPS = 17.0
 GAP = 0.04
-LEAD = 0.02      # cue appears this long before the first word
+LEAD = 0.20      # cue appears this long before the first word, like official subtitles (plugin: CueBuilder.Lead)
 TAIL_MIN = 0.12  # and stays this long after the last word
 TAIL_MAX = 0.50  # reading-speed extension never goes beyond this after the last word
 
