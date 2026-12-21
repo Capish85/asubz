@@ -55,6 +55,26 @@ def test_translation_guards_match_the_plugin(engine):
     assert sent == ["Where?", "Here.", "Jesus."]   # sounds never reach the model
 
 
+def test_runaway_translations_are_tamed_like_the_plugin(engine):
+    _, L = engine
+    cases = [   # same cases as RunawayTranslationTests in the plugin
+        ("Werner Spitz.", "Werner Spitz. Jag är här för att träffa dig.", "Werner Spitz."),
+        ("Donald!", "Donald, jag är här.", "Donald!"),
+        ("Nanti Shibarunda Todono Ropio, Mundayaru",
+         "I enlighet med artikel 2 i förordning (EU) nr 1307/2013 ska kommissionen i enlighet med artikel 3 i förordning (EU) nr 1307/2013 anta",
+         "Nanti Shibarunda Todono Ropio, Mundayaru"),
+        ("Oh go no kane.", "Nej, nej, nej, nej, nej, nej, nej, nej, nej, nej, nej, nej, nej,", "Nej, nej, nej"),
+        ("Ore no saiko no kokukyo aji wagai.", "No sé, no sé, no sé, no sé, no sé, no sé, no sé, no sé, no sé, no sé, no sé", "No sé, no sé, no sé"),
+        ("Go, go, go, you got it, yeah.", "Kör, kör, kör, kör, kör, ja.", "Kör, kör, kör, kör, ja."),
+    ]
+    for en, out, want in cases:
+        assert L.tame(out, en) == want, en
+    for en, out in [("Miss it, Tiaru.", "No, no, no."), ("Anyway,", "De todos modos,"), ("Where is the car?", "Var är bilen?"),
+                    ("OK.", "OK, då."), ("I'm going home now, I think.", "Jag tror att jag går hem nu.")]:
+        assert L.tame(out, en) == out, en
+    assert L.guarded(["Donald!"], lambda t: ["Donald, jag är här." for _ in t]) == ["Donald!"]
+
+
 def test_translate_cues_uses_the_guards(engine):
     _, L = engine
     from asubz_engine.cues import Cue

@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 7 (runs 20-26). 0.5.6.0 released after pass 6. Released as 0.5.5.0 after pass 4.
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 8 (runs 20-27). Released 0.5.5.0 (pass 4), 0.5.6.0 (pass 6), 0.5.7.0 (pass 7), 0.5.8.0 (pass 8). Released as 0.5.5.0 after pass 4.
 
 ## Areas
 
@@ -34,6 +34,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 24 | Scheduled task work order (second loop, pass 5) | done |
 | 25 | Subtitle languages across the server's library (second loop, pass 6) | done |
 | 26 | Untagged audio in another language (second loop, pass 7) | done |
+| 27 | Translation output on the server's disks (second loop, pass 8) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -478,4 +479,20 @@ original language (OriginalTitle = Name, no production locations).
 Open, needs the user's OK: release names don't help The Truth Will Out ("Det.Som.Goms.I.Sno.S01E01.mkv"). A real fix
 is a confidence check on Parakeet's output (mean probability of the emitted tokens is low on non-English speech),
 which needs calibrating on real audio with the model files (~650 MB, on the Jellyfin server).
+
+## Run 27 — what the translations on disk look like (2026-12-21)
+
+Measured the 1,244 .asubz.srt files on the media disks (E:\TV, D:\MOVIES; the server reads them over SMB): timing is
+clean (no overlaps, 41 cues under 0.7 s, 3 over 7.5 s). Comparing 49,646 translated cues with their English cue:
+
+- **Runaway translations (0.24 % before counting the subtle ones):** loops ("nej" twenty times for eight "no"s,
+  "no sé, no sé, …"), a copied untranslatable name or song line with a stock sentence added ("Donald!" → "Donald, jag
+  är här.", "Werner Spitz. Jag är här för att träffa dig.", a trailing invented word after romanised Japanese), and an
+  EU regulation in Swedish for a line of Japanese. Nearly all on songs and foreign phrases in English audio (anime).
+- **Fix:** `OpusMtTranslator.Tame` (and `tame` in the engine, same tests): back-to-back repeats of a word or 2-3-word
+  phrase are cut to one more than the English has (three is always fine); an output that starts with the English and
+  adds to it, or is over 2.5x + 20 characters longer, gives the English back. Replayed on all 49,646 pairs: ~1,030
+  cues change, every sampled one for the better; no ordinary English line was reverted.
+
+Existing files keep their bad cues (they count as current); they would only be redone if deleted and forgotten.
 

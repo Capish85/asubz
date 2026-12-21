@@ -10,6 +10,9 @@ namespace Asubz.Plugin.Local;
 /// <item>a dialogue line "- Where? - Here." lost its second speaker; each turn is now translated on its own;</item>
 /// <item>outputs gained a leading dash or a made-up second line ("Herregud. - Vad är det?"); trimmed off when the
 /// English has no dialogue dash.</item>
+/// <item>runaway outputs (measured on 49,646 cue pairs on the server, 0.24 %): loops ("Nej, nej, …" twenty times for
+/// eight "no"s, "no sé, no sé, …"), an untranslatable name copied and a stock sentence added ("Werner Spitz. Jag är
+/// här för att träffa dig."), and long invented text (an EU regulation for a line of Japanese); see <see cref="Tame"/>.</item>
 /// </list></summary>
 public static partial class OpusMtTranslator
 {
@@ -49,6 +52,58 @@ public static partial class OpusMtTranslator
         return (m.Success && m.Index > 0 ? o[..m.Index] : o).Trim();
     }
 
+    [GeneratedRegex(@"[\p{L}\p{N}']+[^\p{L}\p{N}']*")]
+    private static partial Regex WordToken();
+
+    private static List<string> Words(string text) => WordToken().Matches(text).Select(m => m.Value).ToList();
+
+    private static string Key(string token) => new string(token.Where(ch => char.IsLetterOrDigit(ch) || ch == '\'').ToArray()).ToLowerInvariant();
+
+    /// <summary>Longest run of one n-gram repeated back to back.</summary>
+    private static int LongestRun(IReadOnlyList<string> keys, int n)
+    {
+        var best = 1;
+        for (var i = 0; i + n <= keys.Count; i++)
+        {
+            var k = 1;
+            while (i + (k + 1) * n <= keys.Count && Enumerable.Range(0, n).All(j => keys[i + k * n + j] == keys[i + j])) k++;
+            best = Math.Max(best, k);
+        }
+        return best;
+    }
+
+    /// <summary>Keeps runaway model output in check, against the English it came from: a word or 2-3-word phrase
+    /// repeated back to back more often than in the English (one more, and three, are always fine) is cut to that count; a
+    /// copied untranslatable source with text invented after it, or an output far longer than the source, gives the
+    /// English back unchanged (names and foreign words read the same in every language).</summary>
+    public static string Tame(string output, string source)
+    {
+        var src = source.Trim();
+        var srcKeys = Words(src).Select(Key).ToList();
+        var tokens = Words(output);
+        var prefix = tokens.Count > 0 ? output[..output.IndexOf(tokens[0], StringComparison.Ordinal)] : output;
+        var cut = false;
+        for (var n = 1; n <= 3; n++)
+        {
+            var cap = Math.Max(3, LongestRun(srcKeys, n) + 1);
+            var keys = tokens.Select(Key).ToList();
+            for (var i = 0; i + n <= tokens.Count; i++)
+            {
+                var k = 1;
+                while (i + (k + 1) * n <= keys.Count && Enumerable.Range(0, n).All(j => keys[i + k * n + j] == keys[i + j])) k++;
+                if (k <= cap) continue;
+                tokens.RemoveRange(i + cap * n, (k - cap) * n);
+                keys.RemoveRange(i + cap * n, (k - cap) * n);
+                cut = true;
+            }
+        }
+        var o = cut ? (prefix + string.Concat(tokens)).Trim().TrimEnd(',').Trim() : output.Trim();
+        var core = src.TrimEnd('.', '!', '?', '…', ',', ' ');
+        if (core.Length >= 4 && o.Length > src.Length + 3 && o.StartsWith(core, StringComparison.OrdinalIgnoreCase)) return src;
+        if (o.Length > 2.5 * src.Length + 20) return src;
+        return o;
+    }
+
     /// <summary>Translates <paramref name="texts"/> with the guards above; <paramref name="translate"/> does the model work.</summary>
     public static string[] Guarded(IReadOnlyList<string> texts, Func<IReadOnlyList<string>, string[]> translate)
     {
@@ -67,7 +122,7 @@ public static partial class OpusMtTranslator
         foreach (var (i, from, count) in owner)
         {
             var parts = Enumerable.Range(from, count)
-                .Select(k => IsNonSpeech(segs[k]) ? segs[k] : Clean(outp[k], segs[k]))
+                .Select(k => IsNonSpeech(segs[k]) ? segs[k] : Tame(Clean(outp[k], segs[k]), segs[k]))
                 .Select(p => p.Length > 0 ? p : "…").ToList();
             res[i] = count == 1 && !texts[i].TrimStart().StartsWith('-') ? parts[0] : string.Join(' ', parts.Select(p => "- " + p));
         }

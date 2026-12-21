@@ -76,6 +76,44 @@ def clean(output: str, source: str = "") -> str:
     m = _TURN.search(o)
     return (o[:m.start()] if m and m.start() > 0 else o).strip()
 
+def _words(text: str) -> list[str]:
+    return re.findall(r"[\w']+[^\w']*", text)
+
+def _key(token: str) -> str:
+    return "".join(ch for ch in token if ch.isalnum() or ch == "'").lower()
+
+def _longest_run(keys: list[str], n: int) -> int:
+    best = 1
+    for i in range(len(keys) - n + 1):
+        k = 1
+        while i + (k + 1) * n <= len(keys) and keys[i + k * n:i + (k + 1) * n] == keys[i:i + n]: k += 1
+        best = max(best, k)
+    return best
+
+def tame(output: str, source: str) -> str:
+    """Like OpusMtTranslator.Tame: cut back-to-back repeats to the English's count (one more, and three, are always fine); give the English
+    back for a copied source with invented text after it, or an output far longer than the source."""
+    src = source.strip()
+    src_keys = [_key(t) for t in _words(src)]
+    tokens = _words(output)
+    prefix = output[:output.index(tokens[0])] if tokens else output
+    cut = False
+    for n in (1, 2, 3):
+        cap = max(3, _longest_run(src_keys, n) + 1)
+        keys = [_key(t) for t in tokens]
+        i = 0
+        while i + n <= len(tokens):
+            k = 1
+            while i + (k + 1) * n <= len(keys) and keys[i + k * n:i + (k + 1) * n] == keys[i:i + n]: k += 1
+            if k > cap:
+                del tokens[i + cap * n:i + k * n]; del keys[i + cap * n:i + k * n]; cut = True
+            i += 1
+    o = (prefix + "".join(tokens)).strip().rstrip(",").strip() if cut else output.strip()
+    core = src.rstrip(".!?…, ")
+    if len(core) >= 4 and len(o) > len(src) + 3 and o.lower().startswith(core.lower()): return src
+    if len(o) > 2.5 * len(src) + 20: return src
+    return o
+
 def guarded(texts: list[str], translate) -> list[str]:
     """Like OpusMtTranslator.Guarded: `translate` maps a list of texts to a list of translations."""
     res: list[str] = [""] * len(texts); segs: list[str] = []; owner = []
@@ -85,7 +123,7 @@ def guarded(texts: list[str], translate) -> list[str]:
         ts = turns(t); owner.append((i, len(segs), len(ts))); segs += ts
     out = translate(segs) if segs else []
     for i, a, n in owner:
-        parts = [segs[k] if non_speech(segs[k]) else clean(out[k], segs[k]) for k in range(a, a + n)]
+        parts = [segs[k] if non_speech(segs[k]) else tame(clean(out[k], segs[k]), segs[k]) for k in range(a, a + n)]
         parts = [p or "…" for p in parts]
         res[i] = parts[0] if n == 1 and not texts[i].lstrip().startswith("-") else " ".join("- " + p for p in parts)
     return res
