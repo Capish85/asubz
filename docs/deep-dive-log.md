@@ -632,3 +632,17 @@ The model's mean token confidence (run 30's log value) separates better: English
 Swedish 0.65-0.68. Now: not English when the score is 2.5 or more, or when the confidence is under 0.80 over at
 least 100 tokens. 0.5.11.0 should not stay the newest release with the 1.5 threshold.
 
+False-alarm check of 0.5.12.0's thresholds on hard English (12 minutes from 5:00, centre channel for 5.1):
+
+| clip | confidence | score |
+|---|---|---|
+| Elvis concert film (2025) | 0.954 | 0.77 |
+| Norsemen S01E01 (Norwegian accents) | 0.948 | 0.59 |
+| MobLand S01E01 (British) | 0.930 | 1.17 |
+| Outlander - Blood of My Blood S01E01 (Scottish) | 0.918 | 1.00 |
+| Under Salt Marsh S01E01 (Welsh) | 0.936 | 0.90 |
+| Jersey Shore S01E01 (shouting, untagged) | 0.951 | 0.77 |
+| Mike Tyson Mysteries S01E01 | 0.958 | 0.96 |
+
+Lowest confidence 0.918 (floor 0.80), highest score 1.17 (threshold 2.5): no false alarm.
+
