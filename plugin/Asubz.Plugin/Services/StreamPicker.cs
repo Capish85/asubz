@@ -17,6 +17,19 @@ public static class StreamPicker
 
     public static bool IsLanguage(AudioCandidate c, string lang) => SubtitleNaming.Normalize(c.Language) == lang;
 
+    /// <summary>The stream's number in the file itself, which ffmpeg's -map needs. Jellyfin numbers a video's external
+    /// subtitle (and audio) files first and shifts the file's own streams up by that many: South Park S01E02 with
+    /// .en.hi.srt and .sv.srt beside it has its audio at index 3 in Jellyfin, but at 1 in the file. Older Jellyfin
+    /// versions numbered external files after the file's streams; then nothing is shifted.</summary>
+    public static int FileIndex(int jellyfinIndex, IEnumerable<(int Index, bool External)> streams)
+    {
+        var all = streams.ToList();
+        var internals = all.Where(s => !s.External).Select(s => s.Index).ToList();
+        if (internals.Count == 0) return jellyfinIndex;
+        var first = internals.Min();
+        return jellyfinIndex - all.Count(s => s.External && s.Index < first);
+    }
+
     /// <summary>Prefer real dialogue tracks: not commentary, then the wanted language (if any), then the default flag, then
     /// most channels (centre channel carries dialogue), then lowest index (usually the original mix).</summary>
     public static AudioCandidate? Pick(IEnumerable<AudioCandidate> streams, string? preferLanguage = null) =>

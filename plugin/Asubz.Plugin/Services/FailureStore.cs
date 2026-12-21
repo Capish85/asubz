@@ -26,7 +26,16 @@ public sealed class FailureStore
         Directory.CreateDirectory(folder);
         _file = Path.Combine(folder, "failures.json");
         _entries = StoreFile.Load<Entry>(_file);   // damaged: kept as .bad, start over rather than block the plugin
+        // up to 0.5.4 the audio track was mapped by Jellyfin's stream number, which is shifted when subtitle files sit
+        // beside the video: those failures were Asubz's own, so the videos get a fresh start
+        var wrongStream = _entries.Where(kv => WrongStreamError(kv.Value.LastError)).Select(kv => kv.Key).ToList();
+        foreach (var k in wrongStream) _entries.Remove(k);
+        if (wrongStream.Count > 0) Save();
     }
+
+    private static bool WrongStreamError(string error) =>
+        error.Contains("ffmpeg failed", StringComparison.Ordinal)
+        && (error.Contains("matches no streams", StringComparison.Ordinal) || error.Contains("does not contain any stream", StringComparison.Ordinal));
 
     private void Save() => StoreFile.TrySave(_file, _entries);
 

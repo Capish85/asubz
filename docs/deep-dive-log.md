@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 1 (run 20).
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 2 (runs 20-21).
 
 ## Areas
 
@@ -28,6 +28,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 18 | Test suite: silent no-op tests, test package pins | done |
 | 19 | Repository hygiene, DESIGN.md | done |
 | 20 | New since 0.5.2: ModelCache, LowPriority, asubz.log, Status endpoint (second loop, pass 1) | done |
+| 21 | Live server log: audio stream numbering (second loop, pass 2) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -384,4 +385,22 @@ es 0.5 s), 67 episodes in 43 minutes, no warnings, 31 of Jellyfin's 50 threads b
 Read, no findings: ModelCache (one item at a time behind the generator's gate, so no two loads of one kind race;
 every Get is inside a lease, so the idle timer never drops a model in use), LowPriority (Linux sessions are created on
 the lowered worker thread, so their pool threads inherit it), the Status endpoint (snapshots, cheap at 5 s polling).
+
+## Run 21 — failures in the live server's asubz.log (2026-12-21)
+
+- **Every video with subtitle files beside it failed (serious).** From 02:02 the server's batch failed one episode
+  after another in a fraction of a second: "ffmpeg failed (-22): Stream map '' matches no streams ... '0:3'" or
+  "Output file does not contain any stream". Asubz mapped the audio by Jellyfin's stream number, but Jellyfin
+  numbers external subtitle files first and shifts the file's own streams up: South Park S01E02 (with .en.hi.srt
+  and .sv.srt) has its audio at 3 in Jellyfin and at 1 in the file, so ffmpeg got a stream that doesn't exist;
+  Futurama S01E02 (three .srt files) got 4, a subtitle stream. Episodes 1 mostly had no .srt files, which is why the
+  batch first looked fine. Now `StreamPicker.FileIndex` turns Jellyfin's number into the file's (count the external
+  entries listed before the file's first stream; none when they are listed after, as older Jellyfin did). Test with
+  real ffmpeg reproduces the server's error before the fix.
+- **Those failures would have become permanent skips** after 3 attempts. `FailureStore` now drops, when it loads,
+  any failure with that ffmpeg signature, so the affected videos are retried after the update.
+
+Open (needs a look at Jellyfin's data): Futurama S01E02 has .en.srt, .sv.srt and .es-MX.srt, yet it was a candidate
+for Spanish. Either Jellyfin gives the es-MX file no language, or another language was missing. Check after the
+update whether it gets an .es.asubz.srt next to the existing es-MX one.
 

@@ -192,9 +192,11 @@ public sealed class SubtitleGenerator : IDisposable
             var missing = Missing(streams, item.Path, cfg, Generated, MetadataFolder(item));
             if (missing.Count == 0) return false;
 
-            // external audio files have their own index space; only streams inside the media file can be mapped
+            // external audio files have their own index space; only streams inside the media file can be mapped, and by
+            // their number in the file, not Jellyfin's (which counts external subtitle files first)
+            var numbering = streams.Select(s => (s.Index, s.IsExternal)).ToList();
             var candidates = streams.Where(s => s.Type == MediaStreamType.Audio && !s.IsExternal).Select(s =>
-                new AudioCandidate(s.Index, s.Language, s.Channels ?? 2, s.IsDefault, s.Title, false)).ToList();
+                new AudioCandidate(StreamPicker.FileIndex(s.Index, numbering), s.Language, s.Channels ?? 2, s.IsDefault, s.Title, false)).ToList();
             // the built-in engine only understands English: prefer an English track (e.g. the original under a default dub)
             var audio = StreamPicker.Pick(candidates, engine is null ? "en" : null);
             if (audio is null) throw new InvalidOperationException("no audio stream");
