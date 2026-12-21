@@ -40,6 +40,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 30 | Data folder safety; speech confidence logging (second loop, pass 11) | done |
 | 31 | Media share going away mid-batch; Jellyfin's own log; remote incomplete check (second loop, pass 12) | done |
 | 32 | English lines in the Swedish files; lost sentences in translation (user report, TED episode 1) | done |
+| 33 | English word accuracy against official subtitles (user request) | in progress |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -572,4 +573,33 @@ or initials like "C.A.R.L.", only before a capital or digit) and each is transla
 engine. Not yet measured against the real models here (they are on the server).
 
 Already made files keep both problems until they are made again.
+
+## Run 33 — catching every word: a benchmark against official subtitles (2026-12-21)
+
+`AccuracyBench` (test, run by hand) transcribes clips with the plugin's own recogniser and `TranscribeOptions`; a local
+scorer aligns the words with the official English subtitle of the same 12 minutes (2:00-14:00) and counts the share
+of its words found (recall), the share of ours that it has (precision), and its lines with nothing found. Nine shows:
+Family Guy, Futurama, Superstore, Slow Horses, Succession, Landman, True Detective, Rick and Morty, TED. Official
+subtitles are condensed ("gonna" for "going to", lines trimmed), so 100% is out of reach; the numbers compare settings.
+About 2.5 minutes for all nine clips at 6 threads.
+
+| setting | recall | precision | lines missed |
+|---|---|---|---|
+| shipped (VAD 0.3) | 89.3% | 94.4% | 79 |
+| **VAD 0.15** | **90.4%** | 94.5% | 56 |
+| VAD 0.10 / 0.05 | 90.5% / 90.5% | 94.5% / 94.2% | 59 / 57 |
+| VAD 0.15 + pad 0.8 s | 90.4% | 94.6% | 53 |
+| min speech 100 ms; chunks 15 s | 89.5%; 89.5% | 94.4%; 94.2% | 74; 78 |
+| VAD 0.15, centre channel only (5.1) | 90.8% | 94.5% | 57 |
+| VAD 0.15, centre + 0.25 L/R | 90.3% | 94.6% | 57 |
+| VAD 0.15, dynaudnorm / speechnorm | 90.4% / 90.0% | 94.5% / 94.7% | 62 / 66 |
+
+What was missed: shouted lines over action and music (Slow Horses' airport chase: "Move, move, move!", 62% recall)
+and quiet asides (True Detective: "You take the log. Yes, sir." peaks at VAD 0.27, below the old 0.3; 12 dB louder it
+is found, but evening out the level over the whole clip helps nothing overall). Interjections ("Whoa!", "Haa-haa")
+make up much of the rest.
+
+- **Kept:** VAD threshold 0.15 in the plugin and in the engine's Parakeet path.
+- **Not taken:** centre channel only is +0.4 points (Slow Horses +5.7) but a release whose dialogue isn't in the centre
+  channel would lose nearly everything; it needs a fallback when the centre is silent before it can ship.
 

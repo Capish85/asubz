@@ -99,7 +99,8 @@ def _regions(arrs: list[np.ndarray], gap: float = 1.0, maxlen: float = 25.0):
     spans = []
     for a in arrs:
         spans += [(s["start"] / 16000, s["end"] / 16000) for s in get_speech_timestamps(
-            a, VadOptions(threshold=0.3, min_silence_duration_ms=250, speech_pad_ms=150, min_speech_duration_ms=250))]
+            # 0.15 like the plugin's TranscribeOptions (run 33: shouted lines over action and quiet asides were missed at 0.3)
+            a, VadOptions(threshold=0.15, min_silence_duration_ms=250, speech_pad_ms=150, min_speech_duration_ms=250))]
     spans.sort()
     out: list[list[float]] = []
     for a, b in spans:

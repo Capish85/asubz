@@ -2,19 +2,38 @@ using System.Text.RegularExpressions;
 
 namespace Asubz.Plugin.Local;
 
+/// <summary>Tuning of <see cref="LocalTranscriber"/>; the defaults are what the plugin ships with.
+/// Measured with AccuracyBench on nine 12-minute clips with official English subtitles (docs/deep-dive-log.md run 33).</summary>
+public sealed record TranscribeOptions
+{
+    /// <summary>0.15: 89.3 → 90.4 % of the subtitles' words found, lines missed entirely 79 → 56, precision unchanged
+    /// (shouted lines over action, quiet asides). Lower (0.10, 0.05) adds nothing and starts adding wrong words.</summary>
+    public float VadThreshold { get; init; } = 0.15f;
+    public int MinSpeechMs { get; init; } = 250;
+    public int MinSilenceMs { get; init; } = 250;
+    public int SpeechPadMs { get; init; } = 150;
+    /// <summary>VAD spans closer than this (s) join one chunk.</summary>
+    public double Gap { get; init; } = 1.0;
+    /// <summary>Chunk length (s) aimed for; unbroken speech is cut between MaxLen and 2×MaxLen.</summary>
+    public double MaxLen { get; init; } = 25.0;
+    /// <summary>Audio (s) added around each chunk for the model's context.</summary>
+    public double Pad { get; init; } = 0.4;
+}
+
 /// <summary>English speech → cues, entirely inside the plugin on the CPU (port of engine/asubz_engine/parakeet.py):
 /// sensitive Silero VAD → speech regions → each region transcribed as an isolated chunk by Parakeet-TDT.</summary>
 public sealed class LocalTranscriber : IDisposable
 {
     public const int SampleRate = 16000;
-    private const double Pad = 0.4;
+    private readonly TranscribeOptions _o;
     private static readonly Regex Junk = new(@"(?i)(thanks for watching|subtitles by|amara\.org|undertexter|subtítulos (por|realizados))", RegexOptions.Compiled);
 
     private readonly SileroVad _vad;
     private readonly ParakeetTdt _asr;
 
-    public LocalTranscriber(string parakeetDir, int threads)
+    public LocalTranscriber(string parakeetDir, int threads, TranscribeOptions? options = null)
     {
+        _o = options ?? new TranscribeOptions();
         _vad = new SileroVad(Assets.Read("silero_vad_v6.onnx"));
         _asr = new ParakeetTdt(parakeetDir, Assets.Read("nemo128.onnx"), threads);
     }
@@ -70,8 +89,9 @@ public sealed class LocalTranscriber : IDisposable
         double probSum = 0; var probCount = 0;
         LastConfidence = null;
         var probs = _vad.Probabilities(pcm, ct);
-        var spans = SileroVad.SpeechTimestamps(probs, pcm.Length, threshold: 0.3f, minSpeechMs: 250, minSilenceMs: 250, speechPadMs: 150);
-        var reg = Regions(spans, probs: probs);
+        var spans = SileroVad.SpeechTimestamps(probs, pcm.Length, threshold: _o.VadThreshold, minSpeechMs: _o.MinSpeechMs,
+            minSilenceMs: _o.MinSilenceMs, speechPadMs: _o.SpeechPadMs);
+        var reg = Regions(spans, _o.Gap, _o.MaxLen, probs);
         var duration = pcm.Length / (double)SampleRate;
         var words = new List<Word>();
         for (var i = 0; i < reg.Count; i++)
@@ -80,7 +100,7 @@ public sealed class LocalTranscriber : IDisposable
             var (a, b) = reg[i];
             var lo = i == 0 ? -1.0 : (reg[i - 1].B + a) / 2;
             var hi = i == reg.Count - 1 ? 1e9 : (b + reg[i + 1].A) / 2;   // partition: padding must not duplicate neighbours' words
-            double a0 = Math.Max(0, a - Pad), b0 = Math.Min(duration, b + Pad);
+            double a0 = Math.Max(0, a - _o.Pad), b0 = Math.Min(duration, b + _o.Pad);
             int from = (int)(a0 * SampleRate), to = Math.Min(pcm.Length, (int)(b0 * SampleRate));
             if (to - from >= 1600)
             {

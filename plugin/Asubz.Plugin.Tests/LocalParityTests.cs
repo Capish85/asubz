@@ -52,6 +52,8 @@ public class LocalParityTests
         var probs = vad.Probabilities(silence, CancellationToken.None);
         Assert.Equal(silence.Length / 512 + 1, probs.Length);
         Assert.Empty(SileroVad.SpeechTimestamps(probs, silence.Length, threshold: 0.3f, minSpeechMs: 250, minSilenceMs: 250, speechPadMs: 150));
+        var o = new TranscribeOptions();   // the shipped threshold finds nothing in silence either
+        Assert.Empty(SileroVad.SpeechTimestamps(probs, silence.Length, threshold: o.VadThreshold, minSpeechMs: o.MinSpeechMs, minSilenceMs: o.MinSilenceMs, speechPadMs: o.SpeechPadMs));
     }
 
     [Fact]
