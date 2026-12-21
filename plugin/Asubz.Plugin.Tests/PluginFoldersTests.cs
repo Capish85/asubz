@@ -1,0 +1,53 @@
+using Asubz.Plugin;
+using Xunit;
+
+/// <summary>The server's plugins folder after a few updates: 0.5.2.0 without meta.json, 0.5.3.0 marked Deleted, both
+/// left behind because Windows wouldn't let Jellyfin delete them, next to a 127 MB running version.</summary>
+public class PluginFoldersTests
+{
+    private static void File_(string path, int bytes = 10) { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, new byte[bytes]); }
+
+    private static void Meta(string dir, string name, string status) =>
+        File.WriteAllText(Path.Combine(dir, "meta.json"), $"{{\"name\":\"{name}\",\"version\":\"x\",\"status\":\"{status}\"}}");
+
+    [Fact]
+    public void Other_platforms_and_abandoned_old_versions_are_removed()
+    {
+        var plugins = Directory.CreateTempSubdirectory("asubz-plugins").FullName;
+        var own = Path.Combine(plugins, "Asubz_0.5.8.0");
+        foreach (var rid in new[] { "win-x64", "linux-x64", "linux-arm64", "osx-arm64" })
+            File_(Path.Combine(own, "runtimes", rid, "native", "lib.native"), 1000);
+        File_(Path.Combine(own, "Asubz.Plugin.dll"));
+        var gone1 = Path.Combine(plugins, "Asubz_0.5.2.0"); File_(Path.Combine(gone1, "Asubz.Plugin.dll"));       // no meta.json
+        var gone2 = Path.Combine(plugins, "Asubz_0.5.3.0"); File_(Path.Combine(gone2, "x.native")); Meta(gone2, "Asubz", "Deleted");
+        var active = Path.Combine(plugins, "Asubz_0.5.1.0"); File_(Path.Combine(active, "a.dll")); Meta(active, "Asubz", "Active");
+        var newer = Path.Combine(plugins, "Asubz_0.6.0.0"); File_(Path.Combine(newer, "a.dll"));
+        var other = Path.Combine(plugins, "Jellyfink_1.23.1.0"); File_(Path.Combine(other, "a.dll"));
+        var renamed = Path.Combine(plugins, "Asubz_0.5.0.0"); File_(Path.Combine(renamed, "a.dll")); Meta(renamed, "Something else", "Deleted");
+
+        var r = PluginFolders.Tidy(own, new Version(0, 5, 8, 0), "win-x64");
+
+        Assert.Equal(3, r.Runtimes);
+        Assert.Equal(2, r.Folders);
+        Assert.True(r.Bytes >= 3000);
+        Assert.True(File.Exists(Path.Combine(own, "runtimes", "win-x64", "native", "lib.native")));
+        Assert.Equal(new[] { "win-x64" }, Directory.GetDirectories(Path.Combine(own, "runtimes")).Select(Path.GetFileName));
+        Assert.False(Directory.Exists(gone1) || Directory.Exists(gone2));
+        Assert.True(Directory.Exists(active) && Directory.Exists(newer) && Directory.Exists(other) && Directory.Exists(renamed));
+    }
+
+    [Fact]
+    public void A_build_folder_or_a_missing_own_runtime_is_left_alone()
+    {
+        var bin = Directory.CreateTempSubdirectory("asubz-bin").FullName;   // not Asubz_<version>
+        foreach (var rid in new[] { "win-x64", "linux-x64" }) File_(Path.Combine(bin, "runtimes", rid, "native", "lib"));
+        Assert.Equal(new PluginFolders.Result(0, 0, 0), PluginFolders.Tidy(bin, new Version(0, 5, 8, 0), "win-x64"));
+        Assert.Equal(2, Directory.GetDirectories(Path.Combine(bin, "runtimes")).Length);
+
+        var plugins = Directory.CreateTempSubdirectory("asubz-plugins").FullName;
+        var own = Path.Combine(plugins, "Asubz_0.5.8.0");
+        File_(Path.Combine(own, "runtimes", "linux-x64", "native", "lib"));   // no runtime for this machine: keep everything
+        Assert.Equal(0, PluginFolders.Tidy(own, new Version(0, 5, 8, 0), "win-x64").Runtimes);
+        Assert.True(Directory.Exists(Path.Combine(own, "runtimes", "linux-x64")));
+    }
+}

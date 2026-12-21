@@ -14,6 +14,22 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         Instance = this;
         _paths = applicationPaths;
         StartLog(applicationPaths.LogDirectoryPath);
+        _ = Task.Run(TidyFolders);   // off the start-up path: deleting a few files is no reason to delay Jellyfin
+    }
+
+    private void TidyFolders()
+    {
+        try
+        {
+            if (Path.GetDirectoryName(typeof(Plugin).Assembly.Location) is not { Length: > 0 } dir) return;
+            var r = PluginFolders.Tidy(dir, Version, Local.NativeLoader.Rid());
+            if (r.Runtimes + r.Folders > 0)
+                Logging.AsubzLog.Instance?.Info($"Tidied the plugins folder: {r.Runtimes} unused platform runtime(s), {r.Folders} old version folder(s), {r.Bytes / 1048576} MB freed");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Logging.AsubzLog.Instance?.Warn("Could not tidy the plugins folder", e);
+        }
     }
 
     private void StartLog(string? directory)

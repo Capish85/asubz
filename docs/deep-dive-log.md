@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 9 (runs 20-28). Released 0.5.5.0 (pass 4), 0.5.6.0 (pass 6), 0.5.7.0 (pass 7), 0.5.8.0 (pass 8). Released as 0.5.5.0 after pass 4.
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 10 (runs 20-29). Released 0.5.5.0 (pass 4), 0.5.6.0 (pass 6), 0.5.7.0 (pass 7), 0.5.8.0 (pass 8). Released as 0.5.5.0 after pass 4.
 
 ## Areas
 
@@ -36,6 +36,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 26 | Untagged audio in another language (second loop, pass 7) | done |
 | 27 | Translation output on the server's disks (second loop, pass 8) | done |
 | 28 | Review of this loop's code; refresh cost; settings page escaping (second loop, pass 9) | done |
+| 29 | Plugin folder size across updates (second loop, pass 10) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -509,4 +510,18 @@ internal index, so a file stream Jellyfin leaves out (attachments) doesn't shift
 "stream 0" correctly (its audio is the file's first stream). `ItemRefresher` uses MetadataRefreshMode.Default, which
 reruns only providers whose files changed, so a refresh per item costs no internet lookups. The settings page escapes
 every path, error and log line. Live skip reasons are all tagged foreign audio (nor 21, dan 20, swe 7, fra 2).
+
+## Run 29 — what updates leave in Jellyfin's plugins folder (2026-12-21)
+
+On the server: Asubz_0.5.4.0 (running) is 127 MB, 106 MB of it ONNX Runtime for linux-x64, linux-arm64 and
+osx-arm64; Asubz_0.5.3.0 (22 MB, meta "Deleted": Jellyfin removed what it could, the loaded native runtime stayed)
+and Asubz_0.5.2.0 (2.4 MB, no meta.json) are leftovers of earlier updates. Each update on Windows leaves one more.
+
+- **Fix:** `PluginFolders.Tidy`, run in the background at start-up: removes `runtimes/<other rid>` from the running
+  version's folder (only when this machine's runtime is there), and older `Asubz_<version>` folders with no meta.json
+  or with status Deleted/Superseded and name Asubz. Only for a real install folder (`Asubz_<version>`), never a build
+  output. Logged in asubz.log with the space freed. Expected on the server: ~106 MB + ~25 MB at the next start.
+
+Trade-off noted: a plugins folder moved to a machine of another platform (a Docker volume moved from x64 to arm64)
+would then lack its runtime until Asubz is reinstalled; the built-in engine says so in its error.
 

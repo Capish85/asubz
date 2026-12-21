@@ -24,6 +24,8 @@ Design, decisions and benchmark numbers: [DESIGN.md](DESIGN.md).
 3. Dashboard → Scheduled Tasks → **Generate subtitles (Asubz)** → run it once for the existing library
    (add a schedule if you want). New items are processed automatically unless you turn that off.
    The task works newest additions first, a season episode by episode.
+   At start-up Asubz keeps its plugin folder small: it removes the ONNX Runtime builds for other platforms (about
+   100 MB) and older Asubz version folders Jellyfin couldn't delete when updating on Windows.
 
 The settings page is in the dashboard's side menu under the plugins section (**Asubz**), as well as under Plugins.
 Asubz also keeps its own log, `asubz.log` in Jellyfin's log folder (rolling, 5 MB × 3 by default), viewable under
