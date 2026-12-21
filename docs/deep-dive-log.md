@@ -606,3 +606,9 @@ make up much of the rest.
   uses the centre unless it is more than 20 dB under the front pair (quad, fake upmixes), then the old mix with peaks
   held at 0.95. The GPU engine still gets the old mono mix. asubz.log says which was used.
 
+Second round (centre channel, VAD 0.15; song lines (♪) left out of the reference from here on, so dialogue only):
+91.6% recall. Slow Horses' shouted lines are found by the VAD (peaks 0.64-0.88), but the recogniser drops them in a
+short chunk, while the whole 12 s at once gives "Move, move, move, move!". More context did not help overall:
+min chunk 4 s / 8 s 91.6% / 91.6%, merge gap 2 s 91.6%, chunks up to 40 s 91.7% (all within noise). The chunking is
+not what limits recall now; the model is (int8 encoder, greedy decoding).
+
