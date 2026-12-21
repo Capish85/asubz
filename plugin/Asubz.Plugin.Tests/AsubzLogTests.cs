@@ -47,6 +47,30 @@ public class AsubzLogTests
     }
 
     [Fact]
+    public void Written_without_a_byte_order_mark()
+    {
+        var log = NewLog();
+        log.Info("first");
+        Assert.Equal((byte)'2', File.ReadAllBytes(log.FilePath)[0]);   // the year, not EF BB BF
+    }
+
+    [Fact]
+    public void Lines_keep_coming_when_the_file_cannot_be_rolled()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // only Windows refuses to rename a file another program has open
+        var log = NewLog();
+        log.Configure(maxSizeMb: 1, maxBackups: 2);
+        log.Info(new string('x', 1100 * 1024));
+        // opened the way log viewers usually open it: shared for reading and writing, not for delete
+        using (new FileStream(log.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            log.Info("written while the file is open");
+        Assert.Contains("written while the file is open", log.Tail());
+        log.Info("after it is closed");
+        Assert.True(File.Exists(log.FilePath + ".1"));   // rolled at the next line
+        Assert.Contains("after it is closed", log.Tail());
+    }
+
+    [Fact]
     public void Tail_returns_the_last_lines()
     {
         var log = NewLog();

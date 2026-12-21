@@ -15,6 +15,9 @@ public sealed class AsubzLog
     /// <summary>The log the plugin writes to; null until the plugin knows Jellyfin's log folder.</summary>
     public static AsubzLog? Instance { get; set; }
 
+    /// <summary>UTF-8 without a byte-order mark, like Jellyfin's own logs (a BOM shows up as junk in some viewers).</summary>
+    private static readonly Encoding Utf8 = new UTF8Encoding(false);
+
     private readonly object _gate = new();
     private long _maxBytes = 5L * 1024 * 1024;
     private int _maxBackups = 2;
@@ -52,11 +55,11 @@ public sealed class AsubzLog
         line.Append(Environment.NewLine);
         lock (_gate)
         {
-            try
-            {
-                Roll();
-                File.AppendAllText(FilePath, line.ToString(), Encoding.UTF8);
-            }
+            // a roll can fail while another program has the file open without delete sharing (a log viewer
+            // or editor on Windows); the line still goes into the current file then
+            try { Roll(); }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+            try { File.AppendAllText(FilePath, line.ToString(), Utf8); }
             catch (Exception x) when (x is IOException or UnauthorizedAccessException)
             {
                 // logging must never break the work it describes

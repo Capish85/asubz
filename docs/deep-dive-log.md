@@ -2,6 +2,8 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 1 (run 20).
+
 ## Areas
 
 | Run | Area | Status |
@@ -25,6 +27,7 @@ Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing i
 | 17 | Third-party notices and licences in the zip | done |
 | 18 | Test suite: silent no-op tests, test package pins | done |
 | 19 | Repository hygiene, DESIGN.md | done |
+| 20 | New since 0.5.2: ModelCache, LowPriority, asubz.log, Status endpoint (second loop, pass 1) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -366,3 +369,19 @@ largest tracked files are the two bundled ONNX assets (1.3 MB) and the test medi
 
 Note for the user: the repository stores files with mixed line endings (the warnings on every commit); normalising
 once with `* text=auto` + `git add --renormalize .` is a single large, content-free commit.
+
+## Run 20 — code added since 0.5.2: ModelCache, LowPriority, asubz.log, Status (2026-12-21)
+
+Checked against 0.5.4.0 running on the server: each model loaded once at the start of the batch (speech 1.1 s, sv and
+es 0.5 s), 67 episodes in 43 minutes, no warnings, 31 of Jellyfin's 50 threads below normal.
+
+- **asubz.log began with a byte-order mark** (EF BB BF, seen on the server's file), and every rolled file again:
+  `File.AppendAllText(..., Encoding.UTF8)` writes one into a new file. Now UTF-8 without BOM, like Jellyfin's logs.
+- **A failed roll dropped log lines.** Roll and append shared one try: on Windows, while another program had asubz.log
+  open without delete sharing, the rename threw and that line (and every line until the file was closed) was lost.
+  Now the line goes into the current file and the roll is tried again at the next line.
+
+Read, no findings: ModelCache (one item at a time behind the generator's gate, so no two loads of one kind race;
+every Get is inside a lease, so the idle timer never drops a model in use), LowPriority (Linux sessions are created on
+the lowered worker thread, so their pool threads inherit it), the Status endpoint (snapshots, cheap at 5 s polling).
+
