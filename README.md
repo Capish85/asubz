@@ -92,7 +92,8 @@ the version (with its MD5 checksum) to `manifest.json` on `main`. Jellyfin serve
 
 ## Known limits
 - The built-in engine only transcribes English. It prefers an English audio track; items whose audio is tagged
-  with another language (or that have no speech) are skipped and listed on the plugin page. Other languages need the GPU engine.
+  with another language (or that have no speech) are skipped and listed on the plugin page. Untagged audio is taken as
+  English unless the release name says otherwise (`Show.S01.SWEDISH.WEB-DL...`). Other languages need the GPU engine.
 - Single video files only: DVD/Blu-ray folders, ISO images, `.strm` links and multi-part films are skipped.
 - The built-in engine needs about 1.3 GB of free memory; with less it doesn't start (the run stops with a message on the
   dashboard) rather than risk Jellyfin being killed.

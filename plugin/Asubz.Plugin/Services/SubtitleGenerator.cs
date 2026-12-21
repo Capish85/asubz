@@ -202,9 +202,13 @@ public sealed class SubtitleGenerator : IDisposable
             // the built-in engine only understands English: prefer an English track (e.g. the original under a default dub)
             var audio = StreamPicker.Pick(candidates, engine is null ? "en" : null);
             if (audio is null) throw new InvalidOperationException("no audio stream");
-            if (engine is null && !StreamPicker.LanguageUnknown(audio) && !StreamPicker.IsLanguage(audio, "en"))
+            // untagged audio is taken as English, unless the release name says otherwise (Parakeet turns Swedish
+            // speech into English-sounding nonsense, which would then be translated)
+            var released = engine is null && StreamPicker.LanguageUnknown(audio) ? StreamPicker.ReleaseLanguage(item.Path) : null;
+            if (engine is null && (released is not null || (!StreamPicker.LanguageUnknown(audio) && !StreamPicker.IsLanguage(audio, "en"))))
             {
-                var reason = $"audio is in '{audio.Language}'; the built-in engine only transcribes English (the GPU engine handles other languages)";
+                var what = released is not null ? $"untagged audio, {released} by the release name" : $"audio is in '{audio.Language}'";
+                var reason = $"{what}; the built-in engine only transcribes English (the GPU engine handles other languages)";
                 Failures.RecordPermanent(item.Path, reason);
                 _log.LogInformation("Asubz: {Path}: skipped, {Reason}", item.Path, reason);
                 return false;

@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 6 (runs 20-25). Released as 0.5.5.0 after pass 4.
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 7 (runs 20-26). 0.5.6.0 released after pass 6. Released as 0.5.5.0 after pass 4.
 
 ## Areas
 
@@ -33,6 +33,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 23 | Partly downloaded videos (second loop, pass 4) | done |
 | 24 | Scheduled task work order (second loop, pass 5) | done |
 | 25 | Subtitle languages across the server's library (second loop, pass 6) | done |
+| 26 | Untagged audio in another language (second loop, pass 7) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -460,4 +461,21 @@ still counted as no Spanish and would get a second Spanish subtitle.
 
 Duplicates already made, all before this fix and left for the user: Behind Her Eyes S01E01-06, `.es.asubz.srt` next to
 `.es-MX.srt`. Server still on 0.5.4.0 at this pass (351 wrong-stream failures since 00:59).
+
+## Run 26 — untagged audio that isn't English (2026-12-21)
+
+5,086 of the library's audio tracks have no language, and the built-in engine takes those as English. Two Swedish
+shows on the server are like that: Springfloden ("und") and The Truth Will Out / Det som göms i snö (no tag). They
+only failed so far because of run 21's bug; with 0.5.5+ Parakeet would turn the Swedish into English-sounding
+nonsense, translated to sv/es (the Naruto fragment in run 23 shows what that looks like). Jellyfin's metadata gives no
+original language (OriginalTitle = Name, no production locations).
+
+- **Fix:** for untagged audio, a language word in capitals in the release name (file name or the two folders above:
+  SWEDISH, DANISH, GERMAN, ...) marks it as not English and the item is skipped like tagged foreign audio. Not when
+  followed by SUBS, not NORDiC (English with Nordic subtitles), not title-case words ("Swedish Dicks"). Over the whole
+  library it matches 21 videos, all really Swedish (Springfloden, Sune's Summer); no false positives.
+
+Open, needs the user's OK: release names don't help The Truth Will Out ("Det.Som.Goms.I.Sno.S01E01.mkv"). A real fix
+is a confidence check on Parakeet's output (mean probability of the emitted tokens is low on non-English speech),
+which needs calibrating on real audio with the model files (~650 MB, on the Jellyfin server).
 

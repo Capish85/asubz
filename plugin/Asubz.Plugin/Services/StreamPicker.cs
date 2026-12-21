@@ -17,6 +17,34 @@ public static class StreamPicker
 
     public static bool IsLanguage(AudioCandidate c, string lang) => SubtitleNaming.Normalize(c.Language) == lang;
 
+    private static readonly HashSet<string> ReleaseLanguages = new(StringComparer.Ordinal)
+    {
+        "SWEDISH", "DANISH", "NORWEGIAN", "FINNISH", "ICELANDIC", "GERMAN", "FRENCH", "SPANISH", "ITALIAN", "DUTCH", "FLEMISH",
+        "POLISH", "CZECH", "HUNGARIAN", "RUSSIAN", "UKRAINIAN", "PORTUGUESE", "TURKISH", "GREEK", "HEBREW", "ARABIC", "HINDI",
+        "JAPANESE", "KOREAN", "CHINESE", "MANDARIN", "CANTONESE", "THAI",
+    };
+
+    private static readonly HashSet<string> SubtitleWords = new(StringComparer.OrdinalIgnoreCase) { "SUB", "SUBS", "SUBBED", "SUBTITLES", "SUBTITLED", "HARDSUB" };
+
+    /// <summary>The spoken language a release name gives, for audio tracks without a language tag: scene and P2P names
+    /// carry the language, in capitals, only when it isn't English ("Springfloden.S01.SWEDISH.WEB-DL.720p"). Looks at
+    /// the file name and the two folders above it. Title-case words don't count ("Swedish Dicks" is an English show),
+    /// nor a language followed by SUBS (subtitles), nor NORDiC (English with Nordic subtitles).</summary>
+    public static string? ReleaseLanguage(string mediaPath)
+    {
+        var names = new List<string> { Path.GetFileNameWithoutExtension(mediaPath) };
+        var dir = Path.GetDirectoryName(mediaPath);
+        for (var i = 0; i < 2 && !string.IsNullOrEmpty(dir); i++) { names.Add(Path.GetFileName(dir)); dir = Path.GetDirectoryName(dir); }
+        foreach (var name in names)
+        {
+            var words = System.Text.RegularExpressions.Regex.Split(name, "[^A-Za-z]+").Where(w => w.Length > 0).ToArray();
+            for (var i = 0; i < words.Length; i++)
+                if (ReleaseLanguages.Contains(words[i]) && !(i + 1 < words.Length && SubtitleWords.Contains(words[i + 1])))
+                    return words[i][0] + words[i][1..].ToLowerInvariant();
+        }
+        return null;
+    }
+
     /// <summary>The stream's number in the file itself, which ffmpeg's -map needs. Jellyfin numbers a video's external
     /// subtitle (and audio) files first and shifts the file's own streams up by that many: South Park S01E02 with
     /// .en.hi.srt and .sv.srt beside it has its audio at index 3 in Jellyfin, but at 1 in the file. Older Jellyfin
