@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 5 (runs 20-24). Released as 0.5.5.0 after pass 4.
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 6 (runs 20-25). Released as 0.5.5.0 after pass 4.
 
 ## Areas
 
@@ -32,6 +32,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 22 | Languages of existing subtitle files (second loop, pass 3) | done |
 | 23 | Partly downloaded videos (second loop, pass 4) | done |
 | 24 | Scheduled task work order (second loop, pass 5) | done |
+| 25 | Subtitle languages across the server's library (second loop, pass 6) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -446,4 +447,17 @@ The server was still on 0.5.4.0 at this pass (307 wrong-stream failures by 06:17
 Noted, not changed: the wrong-stream failure cleanup (run 21) runs at every start, so a video that really fails with
 that ffmpeg message (Futurama S01E09: "invalid as first byte of an EBML number", a damaged file) is retried three
 times after each Jellyfin restart. Each attempt fails within a second; not worth more code.
+
+## Run 25 — subtitle languages across the whole library (2026-12-21)
+
+Read-only count over the server's jellyfin.db (8,473 external subtitle files): besides the 544 `.es-MX.srt` stored
+with no language (run 22), all 166 files Jellyfin lists as Hindi are `.es-MX.hi.srt`, hearing-impaired Spanish:
+Jellyfin can't read es-MX and takes "hi" for Hindi. Run 22's fix only looked at files with no language, so these
+still counted as no Spanish and would get a second Spanish subtitle.
+
+- **Fix:** an external subtitle whose stored language isn't en/sv/es is read from its file name too
+  (`es-MX.hi` → es). A real Hindi file (`.hi.srt`) stays Hindi.
+
+Duplicates already made, all before this fix and left for the user: Behind Her Eyes S01E01-06, `.es.asubz.srt` next to
+`.es-MX.srt`. Server still on 0.5.4.0 at this pass (351 wrong-stream failures since 00:59).
 

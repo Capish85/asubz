@@ -27,6 +27,11 @@ public class MissingLanguageTests
         // as Jellyfin stored them on the server: es-MX has no language, only the title "es-MX"
         var streams = new[] { Ext("eng", "en"), Ext(null, "es-MX", "es-MX"), Ext("swe", "sv") };
         Assert.Empty(SubtitleGenerator.Missing(streams, media, new PluginConfiguration()));
+        // "es-MX.hi.srt" (hearing impaired): Jellyfin stores it as Hindi
+        var hi = new[] { Ext("eng", "en"), Ext("hin", "es-MX.hi", "es-MX"), Ext("swe", "sv") };
+        Assert.Empty(SubtitleGenerator.Missing(hi, media, new PluginConfiguration()));
+        // a real Hindi file stays Hindi
+        Assert.Equal(new[] { "es" }, SubtitleGenerator.Missing(new[] { Ext("eng", "en"), Ext("hin", "hi"), Ext("swe", "sv") }, media, new PluginConfiguration()));
 
         Assert.Equal("es", SubtitleNaming.FromFileName(Path.Combine(dir, "Film.es-419.forced.srt"), Path.Combine(dir, "Film.mkv")));
         Assert.Equal("sv", SubtitleNaming.FromFileName(Path.Combine(dir, "Film.hi.sv_SE.srt"), Path.Combine(dir, "Film.mkv")));
