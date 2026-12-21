@@ -52,4 +52,20 @@ public class LanguageCheckTests
             new ParakeetTdt.Token("zu", 0.3, 0.4), new ParakeetTdt.Token(" the", 0.4, 0.5) }, 0);
         Assert.Equal(new[] { 4, 1 }, w.Select(x => x.Pieces));
     }
+
+    [Fact]
+    public void Real_english_scores_stay_clear_of_the_threshold()
+    {
+        // run 34, the model's own token splits: English up to 1.43 (Slow Horses), Japanese from 4.16
+        Assert.Null(LanguageCheck.NotEnglish(1.43, 0.934, 3000));
+        Assert.NotNull(LanguageCheck.NotEnglish(4.16, 0.95, 3000));
+    }
+
+    [Fact]
+    public void Low_model_confidence_marks_speech_too_sparse_to_score()
+    {
+        Assert.Contains("model confidence 0.65", LanguageCheck.NotEnglish(null, 0.65, 400));   // Swedish: 100-120 words in 12 min
+        Assert.Null(LanguageCheck.NotEnglish(null, 0.65, 40));     // too little to judge
+        Assert.Null(LanguageCheck.NotEnglish(null, 0.93, 4000));   // hardest English measured
+    }
 }

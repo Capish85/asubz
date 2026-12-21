@@ -41,6 +41,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 31 | Media share going away mid-batch; Jellyfin's own log; remote incomplete check (second loop, pass 12) | done |
 | 32 | English lines in the Swedish files; lost sentences in translation (user report, TED episode 1) | done |
 | 33 | English word accuracy against official subtitles (user request) | in progress |
+| 34 | Run 32's language check measured with the real model: English too close to the threshold | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -617,4 +618,17 @@ Follow-up bug check on the centre-channel change: surround now goes to the built
 would fail ffmpeg part-way, count as a failure for the film, and starve Jellyfin's own transcodes meanwhile. Now
 `TempShortfall` checks before extraction (both engines; unknown run time counts as 3 hours, plus the 200 MB margin the
 model downloads keep) and stops the run with the reason on the dashboard, without a failure recorded.
+
+## Run 34 — the language check, measured with the model's own token splits (2026-12-21)
+
+Run 32 calibrated `LanguageCheck` with a greedy longest-match spelling over the model's vocabulary. The benchmark
+now logs the score the plugin computes from the decoder's real tokens, and it runs higher: the nine English clips
+0.88-1.43 (Slow Horses 1.43, Futurama 1.06, TED 1.07), against the 1.5 threshold released in 0.5.11.0. A
+name-heavy English drama could have been skipped as "not English". Japanese (five One Piece episodes from three
+release groups, Naruto Shippuden 287): 4.16-6.43. Swedish (The Truth Will Out S02, tagged swe so skipped by tag anyway):
+only 100-120 words in 12 minutes, too few to score.
+
+The model's mean token confidence (run 30's log value) separates better: English 0.934-0.983, Japanese 0.61-0.70,
+Swedish 0.65-0.68. Now: not English when the score is 2.5 or more, or when the confidence is under 0.80 over at
+least 100 tokens. 0.5.11.0 should not stay the newest release with the 1.5 threshold.
 
