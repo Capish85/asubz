@@ -51,7 +51,7 @@ public sealed class SubtitleGenerator : IDisposable
     public FailureStore Failures => _failures ??= new FailureStore(DataFolder);
 
     /// <summary>The subtitle files this plugin wrote (replaced videos, deleted subtitles, orphans).</summary>
-    public GeneratedStore Generated => _generated ??= new GeneratedStore(DataFolder);
+    public GeneratedStore Generated => _generated ??= new GeneratedStore(DataFolder) { Monitor = _monitor };
 
     private static string TempFolder => Plugin.Instance?.TempFolder ?? Path.GetTempPath();
 

@@ -670,3 +670,16 @@ Also seen: Jellyfin restarted in-process at 21:24 ("Failure while stopping the s
 13:21) and has thrown "Cannot access a disposed object: MemoryPool" in Kestrel since (9 times by 21:38): a full restart
 of the Jellyfin process clears that. Asubz 0.5.4's scheduled task had run 8 hours (~2.3 cores at below-normal priority).
 
+
+## Run 37 — the server ran 0.5.2.0 after a restart; deletions also re-scanned the library (2026-12-21)
+
+After Jellyfin's in-process restart at 21:24 the server's log says `Loaded plugin: "Asubz" "0.5.2.0"` (and again at
+22:12), with "Unable to delete Asubz_0.5.10.0" just before. Asubz_0.5.2.0 held only its four DLLs, no meta.json and no
+runtimes: an earlier start-up tidy-up had deleted the folder file by file, and `Directory.Delete` removed meta.json and
+the runtimes before failing on the still-loaded Asubz.Plugin.dll. Jellyfin treats a plugin folder without meta.json as a
+plugin to load, so a removed version came back. Fix: the tidy-up deletes Asubz.Plugin.dll first and touches nothing else
+when it can't (still loaded); the folder goes at the next start. Test with a locked DLL.
+
+Also: the subtitles Asubz deletes itself (an old one after the video was replaced, and leftovers whose video is gone,
+removed in bulk when the scheduled task starts) are now reported to Jellyfin's folder watcher like the writes (run 36),
+so they don't make it re-scan the whole library either.

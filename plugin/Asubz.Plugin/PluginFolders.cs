@@ -34,7 +34,7 @@ public static partial class PluginFolders
             {
                 var m = VersionFolder().Match(Path.GetFileName(d));
                 if (!m.Success || !Version.TryParse(m.Groups[1].Value, out var v) || v >= own) continue;
-                if (IsAbandoned(d) && TryDelete(d, ref bytes)) folders++;
+                if (IsAbandoned(d) && TryDelete(d, ref bytes, first: "Asubz.Plugin.dll")) folders++;
             }
         return new(runtimes, folders, bytes);
     }
@@ -55,11 +55,19 @@ public static partial class PluginFolders
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }
     }
 
-    private static bool TryDelete(string dir, ref long bytes)
+    /// <param name="first">Deleted before anything else; when it can't be (still loaded), nothing is touched. A partial delete
+    /// once removed an old version's meta.json but not its locked DLL, and Jellyfin then loaded that folder as a plugin
+    /// without a manifest: the server ran 0.5.2.0 again after a restart (run 37).</param>
+    private static bool TryDelete(string dir, ref long bytes, string? first = null)
     {
         long size = 0;
         try { size = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (first is not null && File.Exists(Path.Combine(dir, first)))
+        {
+            try { File.Delete(Path.Combine(dir, first)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }   // loaded: next start
+        }
         try { Directory.Delete(dir, recursive: true); bytes += size; return true; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }   // in use: next start
     }

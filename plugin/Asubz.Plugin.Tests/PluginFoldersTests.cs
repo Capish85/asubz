@@ -52,4 +52,23 @@ public class PluginFoldersTests
         Assert.Equal(0, PluginFolders.Tidy(own, new Version(0, 5, 8, 0), "win-x64").Runtimes);
         Assert.True(Directory.Exists(Path.Combine(own, "runtimes", "linux-x64")));
     }
+
+    [Fact]
+    public void A_loaded_old_version_is_left_whole_so_Jellyfin_never_sees_a_DLL_without_its_manifest()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // only Windows refuses to delete a loaded DLL
+        var plugins = Directory.CreateTempSubdirectory("asubz-plugins-locked").FullName;
+        var own = Path.Combine(plugins, "Asubz_0.5.13.0"); File_(Path.Combine(own, "Asubz.Plugin.dll"));
+        var old = Path.Combine(plugins, "Asubz_0.5.10.0");
+        File_(Path.Combine(old, "Asubz.Plugin.dll")); File_(Path.Combine(old, "runtimes", "win-x64", "native", "lib.native"));
+        Meta(old, "Asubz", "Superseded");
+
+        using (new FileStream(Path.Combine(old, "Asubz.Plugin.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Equal(0, PluginFolders.Tidy(own, new Version(0, 5, 13, 0), "win-x64").Folders);
+        Assert.True(File.Exists(Path.Combine(old, "meta.json")));
+        Assert.True(File.Exists(Path.Combine(old, "runtimes", "win-x64", "native", "lib.native")));
+
+        Assert.Equal(1, PluginFolders.Tidy(own, new Version(0, 5, 13, 0), "win-x64").Folders);   // the next start, unlocked
+        Assert.False(Directory.Exists(old));
+    }
 }

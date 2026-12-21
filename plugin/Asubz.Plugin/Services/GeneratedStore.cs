@@ -1,3 +1,4 @@
+using MediaBrowser.Controller.Library;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -152,7 +153,7 @@ public sealed class GeneratedStore
     public bool RemoveStale(string subtitlePath)
     {
         if (Check(subtitlePath) != State.Stale) return false;
-        try { if (File.Exists(subtitlePath)) File.Delete(subtitlePath); }
+        try { if (File.Exists(subtitlePath)) Delete(subtitlePath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         Forget(subtitlePath);
         return true;
@@ -179,12 +180,23 @@ public sealed class GeneratedStore
             if (!PathCompare.IsGone(e.Media)) continue;
             if (File.Exists(sub))
             {
-                try { if (HashFile(sub) != e.Sha256) { Forget(sub); continue; } File.Delete(sub); n++; }
+                try { if (HashFile(sub) != e.Sha256) { Forget(sub); continue; } Delete(sub); n++; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
             }
             Forget(sub);
         }
         return n;
+    }
+
+    /// <summary>Jellyfin's folder watcher, told about each subtitle deleted here so it doesn't re-scan the whole library
+    /// (run 36). Null in tests and outside Jellyfin.</summary>
+    public ILibraryMonitor? Monitor { get; init; }
+
+    private void Delete(string path)
+    {
+        Monitor?.ReportFileSystemChangeBeginning(path);
+        try { File.Delete(path); }
+        finally { Monitor?.ReportFileSystemChangeComplete(path, false); }
     }
 
     public IReadOnlyDictionary<string, Entry> Snapshot() { lock (_lock) return new Dictionary<string, Entry>(_entries, PathCompare.Comparer); }

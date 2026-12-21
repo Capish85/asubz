@@ -36,4 +36,27 @@ public class LibraryMonitorTests
         var name = Path.GetFileName(dest);
         Assert.Equal(new[] { $"begin {name}.tmp", $"begin {name}", $"done {name}.tmp refresh=False", $"done {name} refresh=False" }, calls);
     }
+
+    [Fact]
+    public void Removing_leftover_subtitles_is_reported_to_the_folder_watcher()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-monitor-orphan").FullName;
+        var media = Path.Combine(dir, "Gone (2020).mkv");
+        var sub = Path.Combine(dir, "Gone (2020).sv.asubz.srt");
+        File.WriteAllBytes(media, new byte[16]);
+        File.WriteAllText(sub, "x");
+        var calls = new List<string>();
+        var monitor = new Mock<ILibraryMonitor>(MockBehavior.Strict);
+        monitor.Setup(m => m.ReportFileSystemChangeBeginning(It.IsAny<string>())).Callback<string>(p => calls.Add("begin " + Path.GetFileName(p)));
+        monitor.Setup(m => m.ReportFileSystemChangeComplete(It.IsAny<string>(), It.IsAny<bool>()))
+            .Callback<string, bool>((p, refresh) => calls.Add($"done {Path.GetFileName(p)} refresh={refresh}"));
+        var store = new GeneratedStore(Path.Combine(dir, "data")) { Monitor = monitor.Object };
+        store.Record(sub, media, "sv", "x");
+        File.Delete(media);
+
+        Assert.Equal(1, store.CleanOrphans());
+
+        Assert.False(File.Exists(sub));
+        Assert.Equal(new[] { "begin Gone (2020).sv.asubz.srt", "done Gone (2020).sv.asubz.srt refresh=False" }, calls);
+    }
 }
