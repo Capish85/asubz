@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 10 (runs 20-29). Released 0.5.5.0 (pass 4), 0.5.6.0 (pass 6), 0.5.7.0 (pass 7), 0.5.8.0 (pass 8). Released as 0.5.5.0 after pass 4.
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 11 (runs 20-30). Released 0.5.5.0 (pass 4), 0.5.6.0 (pass 6), 0.5.7.0 (pass 7), 0.5.8.0 (pass 8). Released as 0.5.5.0 after pass 4.
 
 ## Areas
 
@@ -37,6 +37,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 27 | Translation output on the server's disks (second loop, pass 8) | done |
 | 28 | Review of this loop's code; refresh cost; settings page escaping (second loop, pass 9) | done |
 | 29 | Plugin folder size across updates (second loop, pass 10) | done |
+| 30 | Data folder safety; speech confidence logging (second loop, pass 11) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -524,4 +525,15 @@ and Asubz_0.5.2.0 (2.4 MB, no meta.json) are leftovers of earlier updates. Each 
 
 Trade-off noted: a plugins folder moved to a machine of another platform (a Docker volume moved from x64 to arm64)
 would then lack its runtime until Asubz is reinstalled; the built-in engine says so in its error.
+
+## Run 30 — data folder safety, and measuring for a "not English" check (2026-12-21)
+
+- The data folder `plugins\Asubz.Plugin` (834 MB of models, generated.json, failures.json) sits next to the version
+  folders run 29 tidies. Its name doesn't match `Asubz_<version>`; the test now asserts it is never touched. The models
+  folder holds exactly one copy of each model (Parakeet 622 MB, en-sv 101 MB, en-es 110 MB).
+- **Confidence logged per video:** the decoder now keeps each emitted token's probability (softmax over the
+  vocabulary), and the "English cues" line ends with the mean, e.g. "(6 threads, confidence 0.912)". Cost: one softmax
+  over ~1,025 logits per emitted token. Purpose: run 26's open item (Swedish audio without a tag or a release-name
+  hint, such as The Truth Will Out) needs a threshold; once the server runs this version, its own log gives the values
+  for English episodes and for the Swedish ones, without copying the models here.
 

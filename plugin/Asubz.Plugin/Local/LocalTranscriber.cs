@@ -57,8 +57,15 @@ public sealed class LocalTranscriber : IDisposable
         return res;
     }
 
+    /// <summary>Mean probability of the tokens the last <see cref="TranscribeWords"/> kept (null: none). Logged per
+    /// video: speech in another language comes out as English-sounding words the model is unsure of, so this is the
+    /// measurement a future "not English" check would be calibrated on.</summary>
+    public double? LastConfidence { get; private set; }
+
     public List<Word> TranscribeWords(short[] pcm, IProgress<double>? progress, CancellationToken ct)
     {
+        double probSum = 0; var probCount = 0;
+        LastConfidence = null;
         var probs = _vad.Probabilities(pcm, ct);
         var spans = SileroVad.SpeechTimestamps(probs, pcm.Length, threshold: 0.3f, minSpeechMs: 250, minSilenceMs: 250, speechPadMs: 150);
         var reg = Regions(spans, probs: probs);
@@ -78,11 +85,15 @@ public sealed class LocalTranscriber : IDisposable
                 for (var k = 0; k < chunk.Length; k++) chunk[k] = pcm[from + k] / 32768f;
                 var (text, tokens) = _asr.Recognize(chunk);
                 if (!IsJunkChunk(text))
+                {
+                    foreach (var tk in tokens) { probSum += tk.Prob; probCount++; }
                     words.AddRange(ParakeetTdt.Words(tokens, a0).Where(w => (w.Start + w.End) / 2 >= lo && (w.Start + w.End) / 2 < hi));
+                }
             }
             progress?.Report((i + 1) / (double)reg.Count);
         }
         words.Sort((x, y) => x.Start.CompareTo(y.Start));
+        LastConfidence = probCount > 0 ? probSum / probCount : null;
         return words;
     }
 

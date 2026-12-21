@@ -50,7 +50,8 @@ public sealed class ParakeetTdt : IDisposable
         return v;
     }
 
-    public readonly record struct Token(string Text, double Start, double End);
+    /// <param name="Prob">The model's probability for this token (softmax over the vocabulary at that step).</param>
+    public readonly record struct Token(string Text, double Start, double End, double Prob = 1);
 
     /// <summary>Recognise one chunk of 16 kHz mono audio. Returns tokens with times relative to the chunk.</summary>
     public (string Text, List<Token> Tokens) Recognize(float[] samples)
@@ -103,13 +104,23 @@ public sealed class ParakeetTdt : IDisposable
                 s1 = res.First(x => x.Name == "output_states_1").AsTensor<float>().ToDenseTensor();
                 s2 = res.First(x => x.Name == "output_states_2").AsTensor<float>().ToDenseTensor();
                 prev = token;
-                tokens.Add(new Token(_vocab[token], t * FrameSeconds, (t + step) * FrameSeconds));
+                tokens.Add(new Token(_vocab[token], t * FrameSeconds, (t + step) * FrameSeconds, Softmax(outs, 0, _vocab.Length, token)));
                 emitted++;
             }
             if (step > 0) { t += step; emitted = 0; }
             else if (token == _blank || emitted == MaxTokensPerStep) { t++; emitted = 0; }
         }
         return (string.Concat(tokens.Select(x => x.Text)).TrimStart(' '), tokens);
+    }
+
+    /// <summary>Probability of <paramref name="idx"/> among the logits a[from..to).</summary>
+    public static double Softmax(float[] a, int from, int to, int idx)
+    {
+        double max = a[from];
+        for (var i = from + 1; i < to; i++) if (a[i] > max) max = a[i];
+        double sum = 0;
+        for (var i = from; i < to; i++) sum += Math.Exp(a[i] - max);
+        return Math.Exp(a[idx] - max) / sum;
     }
 
     private static int ArgMax(float[] a, int from, int to)

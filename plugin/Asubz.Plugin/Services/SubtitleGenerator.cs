@@ -361,7 +361,7 @@ public sealed class SubtitleGenerator : IDisposable
         var started = DateTime.UtcNow;
         var asrShare = targets.Count == 0 ? 85.0 : 60.0;   // progress: 10..95, transcription then translation
         // below normal priority (Local.LowPriority): playback and transcoding come first
-        var cues = await LowPriority.Run(() =>
+        var (cues, confidence) = await LowPriority.Run(() =>
         {
             LocalTranscriber tr;
             try { tr = Loaded.Get("asr", asrKey, () => Load("speech model", () => new LocalTranscriber(modelDir, threads))); }
@@ -369,9 +369,11 @@ public sealed class SubtitleGenerator : IDisposable
             {
                 throw new EngineUnavailableException($"the built-in speech engine cannot run on this platform ({Local.NativeLoader.Rid()}): {e.Message}", e);
             }
-            return tr.Transcribe(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
+            var made = tr.Transcribe(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
+            return (made, tr.LastConfidence);
         }).ConfigureAwait(false);
-        _log.LogInformation("Asubz: {Path}: {Cues} English cues in {Sec:F0} s ({Threads} threads)", item.Path, cues.Count, (DateTime.UtcNow - started).TotalSeconds, threads);
+        _log.LogInformation("Asubz: {Path}: {Cues} English cues in {Sec:F0} s ({Threads} threads, confidence {Conf})", item.Path, cues.Count,
+            (DateTime.UtcNow - started).TotalSeconds, threads, confidence is { } c ? c.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) : "-");
 
         if (cues.Count == 0) throw new SkipItemException("no speech found");
         var srts = new Dictionary<string, string>();

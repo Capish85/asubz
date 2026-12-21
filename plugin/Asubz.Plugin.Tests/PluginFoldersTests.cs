@@ -23,6 +23,7 @@ public class PluginFoldersTests
         var active = Path.Combine(plugins, "Asubz_0.5.1.0"); File_(Path.Combine(active, "a.dll")); Meta(active, "Asubz", "Active");
         var newer = Path.Combine(plugins, "Asubz_0.6.0.0"); File_(Path.Combine(newer, "a.dll"));
         var other = Path.Combine(plugins, "Jellyfink_1.23.1.0"); File_(Path.Combine(other, "a.dll"));
+        var data = Path.Combine(plugins, "Asubz.Plugin"); File_(Path.Combine(data, "models", "encoder-model.int8.onnx"));   // the data folder
         var renamed = Path.Combine(plugins, "Asubz_0.5.0.0"); File_(Path.Combine(renamed, "a.dll")); Meta(renamed, "Something else", "Deleted");
 
         var r = PluginFolders.Tidy(own, new Version(0, 5, 8, 0), "win-x64");
@@ -34,6 +35,7 @@ public class PluginFoldersTests
         Assert.Equal(new[] { "win-x64" }, Directory.GetDirectories(Path.Combine(own, "runtimes")).Select(Path.GetFileName));
         Assert.False(Directory.Exists(gone1) || Directory.Exists(gone2));
         Assert.True(Directory.Exists(active) && Directory.Exists(newer) && Directory.Exists(other) && Directory.Exists(renamed));
+        Assert.True(File.Exists(Path.Combine(data, "models", "encoder-model.int8.onnx")));   // models, generated.json: never touched
     }
 
     [Fact]
