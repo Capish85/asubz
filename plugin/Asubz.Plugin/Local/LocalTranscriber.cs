@@ -62,6 +62,9 @@ public sealed class LocalTranscriber : IDisposable
     /// measurement a future "not English" check would be calibrated on.</summary>
     public double? LastConfidence { get; private set; }
 
+    /// <summary><see cref="LanguageCheck.Score"/> of the words the last <see cref="TranscribeWords"/> returned.</summary>
+    public double? LastForeignScore { get; private set; }
+
     public List<Word> TranscribeWords(short[] pcm, IProgress<double>? progress, CancellationToken ct)
     {
         double probSum = 0; var probCount = 0;
@@ -94,6 +97,7 @@ public sealed class LocalTranscriber : IDisposable
         }
         words.Sort((x, y) => x.Start.CompareTo(y.Start));
         LastConfidence = probCount > 0 ? probSum / probCount : null;
+        LastForeignScore = LanguageCheck.Score(words);
         return words;
     }
 

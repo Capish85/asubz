@@ -134,17 +134,17 @@ public sealed class ParakeetTdt : IDisposable
     public static List<Word> Words(IEnumerable<Token> tokens, double offset)
     {
         var words = new List<Word>();
-        string? text = null; double st = 0, en = 0;
+        string? text = null; double st = 0, en = 0; var pieces = 0;
         foreach (var tk in tokens)
         {
             if (text is null || tk.Text.StartsWith(' '))
             {
-                if (text is not null) words.Add(new Word(st, en, text));
-                st = tk.Start + offset; en = tk.End + offset; text = tk.Text.Trim();
+                if (text is not null) words.Add(new Word(st, en, text, pieces));
+                st = tk.Start + offset; en = tk.End + offset; text = tk.Text.Trim(); pieces = 1;
             }
-            else { en = tk.End + offset; text += tk.Text; }
+            else { en = tk.End + offset; text += tk.Text; pieces++; }
         }
-        if (text is not null) words.Add(new Word(st, en, text));
+        if (text is not null) words.Add(new Word(st, en, text, pieces));
         return words.Where(w => w.Text.Length > 0).ToList();
     }
 

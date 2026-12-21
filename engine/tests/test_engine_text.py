@@ -101,3 +101,20 @@ def test_ensemble_compares_numbers(engine, monkeypatch):
     E = importlib.import_module("asubz_engine.ensemble")
     assert E._sim("It's 3 o'clock.", "It's 4 o'clock.") < 1.0
     assert E._sim("It's 3 o'clock.", "it's 3 o'clock") == 1.0
+
+
+def test_sentences_match_the_plugin_and_are_translated_one_by_one(engine):
+    _, L = engine
+    assert L.sentences("Where are you going? I'm going to Karma.") == ["Where are you going?", "I'm going to Karma."]
+    assert L.sentences("Which would allow Dr. Grant to proceed.") == ["Which would allow Dr. Grant to proceed."]
+    assert L.sentences("C.A.R.L. said hi to the U.S. Army.") == ["C.A.R.L. said hi to the U.S. Army."]
+    assert L.sentences("It costs 3.5 million. Wow.") == ["It costs 3.5 million.", "Wow."]
+    assert L.sentences('He said "Go." Then he left.') == ['He said "Go."', "Then he left."]
+    assert L.sentences("so I said no. and he left") == ["so I said no. and he left"]
+    m = {"Where are you going?": "Vart ska du?", "I'm going to Karma.": "Jag ska till Karma.", "Here.": "Här."}
+    sent = []
+    def fake(t): sent.extend(t); return [m[x] for x in t]
+    assert L.guarded(["Where are you going? I'm going to Karma.", "- Where are you going? - Here."], fake) == \
+        ["Vart ska du? Jag ska till Karma.", "- Vart ska du? - Här."]
+    assert len(sent) == 4
+    assert L.guarded(["Hmm. Go home."], lambda t: ["Gå hem." for _ in t]) == ["Hmm. Gå hem."]

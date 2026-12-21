@@ -65,6 +65,29 @@ def non_speech(text: str) -> bool:
     words = [w.strip(".,!?…-\"“”'()[]") for w in text.split()]
     return all(not any(c.isalpha() for c in w) or _INTERJECTION.match(w) for w in words if w)
 
+_ABBREVIATIONS = {"mr", "mrs", "ms", "dr", "st", "jr", "sr", "prof", "vs", "lt", "sgt", "capt", "col", "gen", "mt", "ft", "etc", "approx"}
+
+def _ends_sentence(token: str) -> bool:
+    core = token.rstrip("\"”')")
+    if core.endswith(("?", "!", "…")): return True
+    if not core.endswith("."): return False
+    w = core.rstrip(".").lstrip("\"“'(")
+    if w.lower() in _ABBREVIATIONS: return False
+    return not (w and all(len(s) == 1 and s.isalpha() for s in w.split(".")))   # initials
+
+def _starts_sentence(token: str) -> bool:
+    t = token.lstrip("\"“'(¿¡")
+    return bool(t) and (t[0].isupper() or t[0].isdigit())
+
+def sentences(text: str) -> list[str]:
+    """Like OpusMtTranslator.Sentences: a passage of several sentences lost one in translation, so each goes alone."""
+    toks = text.split(); res: list[str] = []; start = 0
+    for i in range(len(toks) - 1):
+        if _ends_sentence(toks[i]) and _starts_sentence(toks[i + 1]):
+            res.append(" ".join(toks[start:i + 1])); start = i + 1
+    if start < len(toks): res.append(" ".join(toks[start:]))
+    return res
+
 def turns(text: str) -> list[str]:
     t = text.strip()
     if not t.startswith("-"): return [t]
@@ -120,12 +143,16 @@ def guarded(texts: list[str], translate) -> list[str]:
     for i, t in enumerate(texts):
         if not t.strip(): continue
         if non_speech(t): res[i] = t.strip(); continue
-        ts = turns(t); owner.append((i, len(segs), len(ts))); segs += ts
+        spans = []
+        for turn in turns(t):
+            ss = sentences(turn); spans.append((len(segs), len(ss))); segs += ss
+        owner.append((i, spans))
     out = translate(segs) if segs else []
-    for i, a, n in owner:
-        parts = [segs[k] if non_speech(segs[k]) else tame(clean(out[k], segs[k]), segs[k]) for k in range(a, a + n)]
+    for i, spans in owner:
+        parts = [" ".join(p for p in (segs[k] if non_speech(segs[k]) else tame(clean(out[k], segs[k]), segs[k])
+                                      for k in range(a, a + n)) if p) for a, n in spans]
         parts = [p or "…" for p in parts]
-        res[i] = parts[0] if n == 1 and not texts[i].lstrip().startswith("-") else " ".join("- " + p for p in parts)
+        res[i] = parts[0] if len(spans) == 1 and not texts[i].lstrip().startswith("-") else " ".join("- " + p for p in parts)
     return res
 
 def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", translate=None) -> list[Cue]:

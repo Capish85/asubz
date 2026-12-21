@@ -361,7 +361,7 @@ public sealed class SubtitleGenerator : IDisposable
         var started = DateTime.UtcNow;
         var asrShare = targets.Count == 0 ? 85.0 : 60.0;   // progress: 10..95, transcription then translation
         // below normal priority (Local.LowPriority): playback and transcoding come first
-        var (cues, confidence) = await LowPriority.Run(() =>
+        var (cues, confidence, foreign) = await LowPriority.Run(() =>
         {
             LocalTranscriber tr;
             try { tr = Loaded.Get("asr", asrKey, () => Load("speech model", () => new LocalTranscriber(modelDir, threads))); }
@@ -370,12 +370,14 @@ public sealed class SubtitleGenerator : IDisposable
                 throw new EngineUnavailableException($"the built-in speech engine cannot run on this platform ({Local.NativeLoader.Rid()}): {e.Message}", e);
             }
             var made = tr.Transcribe(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
-            return (made, tr.LastConfidence);
+            return (made, tr.LastConfidence, tr.LastForeignScore);
         }).ConfigureAwait(false);
-        _log.LogInformation("Asubz: {Path}: {Cues} English cues in {Sec:F0} s ({Threads} threads, confidence {Conf})", item.Path, cues.Count,
-            (DateTime.UtcNow - started).TotalSeconds, threads, confidence is { } c ? c.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) : "-");
+        _log.LogInformation("Asubz: {Path}: {Cues} English cues in {Sec:F0} s ({Threads} threads, confidence {Conf}, foreign score {Foreign})", item.Path, cues.Count,
+            (DateTime.UtcNow - started).TotalSeconds, threads, confidence is { } c ? c.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) : "-",
+            foreign is { } f ? f.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "-");
 
         if (cues.Count == 0) throw new SkipItemException("no speech found");
+        if (LanguageCheck.NotEnglish(foreign) is { } why) throw new SkipItemException(why);
         var srts = new Dictionary<string, string>();
         if (missing.Contains("en")) srts["en"] = Srt.Write(cues);
 

@@ -8,6 +8,9 @@ namespace Asubz.Plugin.Local;
 /// <item>sounds and interjections ("Hmm.", "Ha ha", "♪ ♪", "AAAH!") came out as invented sentences ("Jag vet inte.");
 /// they are kept as they are;</item>
 /// <item>a dialogue line "- Where? - Here." lost its second speaker; each turn is now translated on its own;</item>
+/// <item>two or more sentences in one go lost one of them ("Where are you going? I'm going to Karma." → "Jag ska till
+/// Karma."): measured on this library's own files (run 32), such passages kept a median 67 % of their words in Swedish
+/// against 100 % for a single sentence; each sentence is now translated on its own, see <see cref="Sentences"/>;</item>
 /// <item>outputs gained a leading dash or a made-up second line ("Herregud. - Vad är det?"); trimmed off when the
 /// English has no dialogue dash.</item>
 /// <item>runaway outputs (measured on 49,646 cue pairs on the server, 0.24 %): loops ("Nej, nej, …" twenty times for
@@ -41,6 +44,43 @@ public static partial class OpusMtTranslator
         var t = text.Trim();
         if (!t.StartsWith('-')) return new List<string> { t };
         return TurnBreak().Split(LeadingDash().Replace(t, "")).Where(x => x.Length > 0).ToList();
+    }
+
+    private static readonly HashSet<string> Abbreviations = new(StringComparer.OrdinalIgnoreCase)
+        { "mr", "mrs", "ms", "dr", "st", "jr", "sr", "prof", "vs", "lt", "sgt", "capt", "col", "gen", "mt", "ft", "etc", "approx" };
+
+    /// <summary>The sentences of one turn ("Ah, sweet! That means he's gonna do it." → "Ah, sweet!", "That means he's
+    /// gonna do it."). A sentence ends at . ? ! or … (closing quotes allowed) before a word that starts with a capital or
+    /// a digit, except after a title ("Dr.", "Mr.") or initials ("C.A.R.L.", "U.S."). Keep in step with sentences() in
+    /// engine/asubz_engine/translate.py.</summary>
+    public static List<string> Sentences(string text)
+    {
+        var toks = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var res = new List<string>();
+        var start = 0;
+        for (var i = 0; i < toks.Length - 1; i++)
+            if (EndsSentence(toks[i]) && StartsSentence(toks[i + 1]))
+            {
+                res.Add(string.Join(' ', toks[start..(i + 1)])); start = i + 1;
+            }
+        if (start < toks.Length) res.Add(string.Join(' ', toks[start..]));
+        return res;
+    }
+
+    private static bool EndsSentence(string token)
+    {
+        var core = token.TrimEnd('"', '”', '\'', ')');
+        if (core.EndsWith('?') || core.EndsWith('!') || core.EndsWith('…')) return true;
+        if (!core.EndsWith('.')) return false;
+        var w = core.TrimEnd('.').TrimStart('"', '“', '\'', '(');
+        if (Abbreviations.Contains(w)) return false;
+        return !(w.Length > 0 && w.Split('.').All(s => s.Length == 1 && char.IsLetter(s[0])));   // initials
+    }
+
+    private static bool StartsSentence(string token)
+    {
+        var t = token.TrimStart('"', '“', '\'', '(', '¿', '¡');
+        return t.Length > 0 && (char.IsUpper(t[0]) || char.IsDigit(t[0]));
     }
 
     /// <summary>Removes a leading dash and anything after an invented " - " turn, for a source without dialogue dashes.</summary>
@@ -109,22 +149,29 @@ public static partial class OpusMtTranslator
     {
         var res = new string[texts.Count];
         var segs = new List<string>();
-        var owner = new List<(int Text, int From, int Count)>();
+        var owner = new List<(int Text, List<(int From, int Count)> Spans)>();
         for (var i = 0; i < texts.Count; i++)
         {
             if (string.IsNullOrWhiteSpace(texts[i])) { res[i] = ""; continue; }
             if (IsNonSpeech(texts[i])) { res[i] = texts[i].Trim(); continue; }
             var turns = Turns(texts[i]);
-            owner.Add((i, segs.Count, turns.Count));
-            segs.AddRange(turns);
+            var spans = new List<(int From, int Count)>();
+            foreach (var turn in turns)
+            {
+                var ss = Sentences(turn);
+                spans.Add((segs.Count, ss.Count));
+                segs.AddRange(ss);
+            }
+            owner.Add((i, spans));
         }
         var outp = segs.Count > 0 ? translate(segs) : Array.Empty<string>();
-        foreach (var (i, from, count) in owner)
+        foreach (var (i, spans) in owner)
         {
-            var parts = Enumerable.Range(from, count)
-                .Select(k => IsNonSpeech(segs[k]) ? segs[k] : Tame(Clean(outp[k], segs[k]), segs[k]))
+            var parts = spans.Select(sp => string.Join(' ', Enumerable.Range(sp.From, sp.Count)
+                    .Select(k => IsNonSpeech(segs[k]) ? segs[k] : Tame(Clean(outp[k], segs[k]), segs[k]))
+                    .Where(p => p.Length > 0)))
                 .Select(p => p.Length > 0 ? p : "…").ToList();
-            res[i] = count == 1 && !texts[i].TrimStart().StartsWith('-') ? parts[0] : string.Join(' ', parts.Select(p => "- " + p));
+            res[i] = spans.Count == 1 && !texts[i].TrimStart().StartsWith('-') ? parts[0] : string.Join(' ', parts.Select(p => "- " + p));
         }
         return res;
     }

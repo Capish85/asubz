@@ -2,7 +2,7 @@
 
 Hourly bug/improvement hunts (started 2026-12-20). Local commits only: nothing is pushed, tagged or released.
 
-Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 12 (runs 20-31). Released 0.5.5.0 (pass 4), 0.5.6.0 (pass 6), 0.5.7.0 (pass 7), 0.5.8.0 (pass 8). Released as 0.5.5.0 after pass 4.
+Second loop (started 2026-12-21): the user allows a release after 4-5 passes of this loop. Passes so far: 12 (runs 20-31); run 32 on the user's report. Released 0.5.5.0 (pass 4), 0.5.6.0 (pass 6), 0.5.7.0 (pass 7), 0.5.8.0 (pass 8). Released as 0.5.5.0 after pass 4.
 
 ## Areas
 
@@ -39,6 +39,7 @@ Second loop (started 2026-12-21): the user allows a release after 4-5 passes of 
 | 29 | Plugin folder size across updates (second loop, pass 10) | done |
 | 30 | Data folder safety; speech confidence logging (second loop, pass 11) | done |
 | 31 | Media share going away mid-batch; Jellyfin's own log; remote incomplete check (second loop, pass 12) | done |
+| 32 | English lines in the Swedish files; lost sentences in translation (user report, TED episode 1) | done |
 
 All areas covered once (runs 1-10). Later runs: second passes, cross-cutting checks, and the open notes below.
 
@@ -549,4 +550,26 @@ would then lack its runtime until Asubz is reinstalled; the built-in engine says
 - **Partly downloaded videos on the GPU engine path:** run 23's check covered only the built-in engine. The
   extracted FLAC's length is now read from its STREAMINFO header (`Flac.Seconds`) and checked the same way before the
   upload. Test with real ffmpeg: a 3 s video whose run time says 24 minutes is skipped, not sent.
+
+## Run 32 — "English subs among the Swedish ones", and accuracy (TED: The Animated Series 1x01) (2026-12-21)
+
+**English lines.** Of 76,481 translated cues next to an Asubz English file, 12,695 equal the English. 12,385 of them are
+One Piece (up to 40% of an episode) and Naruto: Japanese audio with no language tag (`und` or none), which the
+English-only model writes down as English-looking gibberish ("Oashino Okokuni, Shitoshizukuno"); Opus-MT copies such
+lines unchanged (run 31's Tame also gives the source back). The rest are interjections ("Mm-hmm.", "Oh."), kept on
+purpose. Fix: `LanguageCheck` scores the transcript (share of words the model spelled with 4+ tokens / 0.20 + share of
+capitalised words mid-sentence / 0.12) and skips the video at 1.5 or more. Measured with the model's own 1,024-token
+vocabulary on this library: Asubz English transcripts 0.63-1.14, the 302 Japanese ones 1.86-6.40. Needs 150 words.
+The score is logged per video ("foreign score") so the threshold can be checked on the server.
+
+**Lost sentences.** TED 1x01's Swedish file, set against the episode's own English track: recognition is close, but
+"Go for the meats! The meats are the win!" became "Köttet är seger!", "Was I close? I feel like I was close this time."
+lost its first sentence, "Ah, sweet!" vanished. Measured on all Asubz files with their English transcript: a sentence
+unit holding one sentence keeps a median 100% of its words in Swedish and Spanish; holding two or more, 67-75% (sv) and
+81-85% (es), and 42-54% of such units in Swedish lose more than 30%. Opus-MT is trained on one subtitle line at a time
+and drops a sentence from longer input. Fix: `Sentences` splits each turn into sentences (not after titles like "Dr."
+or initials like "C.A.R.L.", only before a capital or digit) and each is translated alone, in the plugin and the
+engine. Not yet measured against the real models here (they are on the server).
+
+Already made files keep both problems until they are made again.
 

@@ -3,7 +3,8 @@ using System.Text;
 
 namespace Asubz.Plugin.Local;
 
-public readonly record struct Word(double Start, double End, string Text);
+/// <param name="Pieces">How many speech-model tokens the word was spelled with (1 when unknown).</param>
+public readonly record struct Word(double Start, double End, string Text, int Pieces = 1);
 
 public sealed class Cue
 {
