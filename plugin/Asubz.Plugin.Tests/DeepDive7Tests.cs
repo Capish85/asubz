@@ -57,7 +57,7 @@ public class DeepDive7Tests
 
         var wav = Path.Combine(dir, "out.wav");
         await new AudioExtractor("ffmpeg", NullLogger.Instance).ExtractAsync(src, 0, 6, wav, CancellationToken.None);
-        var pcm = Asubz.Plugin.Local.Wav.ReadMono16k(wav);
+        var pcm = Asubz.Plugin.Local.Wav.ReadDialogue16k(wav, out _);   // the centre track (run 33)
         Assert.InRange(pcm.Length / 16000.0, 2.95, 3.05);
         var clipped = pcm.Count(s => s >= 32766 || s <= -32767);
         Assert.True(clipped < 10, $"{clipped} clipped samples");

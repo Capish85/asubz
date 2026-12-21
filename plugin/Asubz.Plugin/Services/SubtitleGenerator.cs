@@ -340,8 +340,9 @@ public sealed class SubtitleGenerator : IDisposable
         setTmp(wav);
         _log.LogInformation("Asubz: {Path}: extracting audio stream {Idx} ({Ch} ch)", item.Path, audio.Index, audio.Channels);
         await new AudioExtractor(_encoder.EncoderPath, _log).ExtractAsync(item.Path, audio.Index, audio.Channels, wav, ct).ConfigureAwait(false);
-        var pcm = Wav.ReadMono16k(wav);
+        var pcm = Wav.ReadDialogue16k(wav, out var source);
         File.Delete(wav);
+        if (audio.Channels > 2) _log.LogInformation("Asubz: {Path}: speech from the {Source}", item.Path, source);
         if (Incomplete(pcm.Length / 16000.0, item.RunTimeTicks) is { } cut) throw new SkipItemException(cut);
         progress?.Report(10);
 

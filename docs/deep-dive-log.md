@@ -600,6 +600,9 @@ is found, but evening out the level over the whole clip helps nothing overall). 
 make up much of the rest.
 
 - **Kept:** VAD threshold 0.15 in the plugin and in the engine's Parakeet path.
-- **Not taken:** centre channel only is +0.4 points (Slow Horses +5.7) but a release whose dialogue isn't in the centre
-  channel would lose nearly everything; it needs a fallback when the centre is silent before it can ship.
+- **Centre channel, with a fallback:** centre only is +0.4 points (90.8%; Slow Horses 64 → 70%, Succession 92 → 93%,
+  TED and Landman -0.5). Over 45 shows' 5.1 tracks (2 minutes each) the centre was never more than 10 dB under the
+  front pair. The built-in engine now gets surround as two tracks (centre; front pair at half level); `ReadDialogue16k`
+  uses the centre unless it is more than 20 dB under the front pair (quad, fake upmixes), then the old mix with peaks
+  held at 0.95. The GPU engine still gets the old mono mix. asubz.log says which was used.
 

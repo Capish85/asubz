@@ -23,13 +23,24 @@ public sealed class AudioExtractor
     public static string BuildFilter(int channels) =>
         (channels > 2 ? "pan=mono|c0=1.0*FC+0.5*FL+0.5*FR,alimiter=limit=0.95:level=0," : "") + "aresample=16000:async=1:first_pts=0";
 
-    /// <summary>Output codec follows the file extension: .wav → 16-bit PCM (built-in engine), anything else → FLAC (remote engine).</summary>
-    public static IReadOnlyList<string> BuildArgs(string input, int streamIndex, int channels, string output) => new[]
+    /// <summary>For the built-in engine's surround audio: two tracks, the centre channel and the front pair at half level,
+    /// so <see cref="Local.Wav.ReadDialogue16k"/> can take the centre alone (run 33: dialogue sits there, the front pair
+    /// carries the music and effects) and fall back to the usual mix when the centre is near silent.</summary>
+    public static string BuildSplitFilter() => "pan=stereo|c0=FC|c1=0.5*FL+0.5*FR,aresample=16000:async=1:first_pts=0";
+
+    /// <summary>Output codec follows the file extension: .wav → 16-bit PCM (built-in engine; surround as the two tracks of
+    /// <see cref="BuildSplitFilter"/>), anything else → mono FLAC (remote engine).</summary>
+    public static IReadOnlyList<string> BuildArgs(string input, int streamIndex, int channels, string output)
     {
-        "-v", "error", "-y", "-i", input, "-map", $"0:{streamIndex}", "-vn", "-sn", "-dn",
-        "-af", BuildFilter(channels), "-ac", "1", "-ar", "16000",
-        "-c:a", output.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) ? "pcm_s16le" : "flac", output,
-    };
+        var wav = output.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+        var split = wav && channels > 2;
+        return new[]
+        {
+            "-v", "error", "-y", "-i", input, "-map", $"0:{streamIndex}", "-vn", "-sn", "-dn",
+            "-af", split ? BuildSplitFilter() : BuildFilter(channels), "-ac", split ? "2" : "1", "-ar", "16000",
+            "-c:a", wav ? "pcm_s16le" : "flac", output,
+        };
+    }
 
     /// <summary>Background work: Jellyfin's own transcodes (normal priority) and playback come first.</summary>
     public static bool LowerPriority(Process p)

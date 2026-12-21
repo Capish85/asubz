@@ -171,6 +171,90 @@ public static class Flac
 
 public static class Wav
 {
+    /// <summary>The centre is used alone unless it is this much quieter (RMS) than the front pair: -20 dB. Over 45 shows'
+    /// 5.1 tracks the centre was at most 10 dB under the front pair; a quad or fake-upmix track has none at all.</summary>
+    public const double CentreFloor = 0.1;
+
+    /// <summary>16 kHz audio for the recogniser: a mono WAV as it is; a two-track WAV from
+    /// <see cref="Services.AudioExtractor.BuildSplitFilter"/> as its centre track when that carries sound, else centre +
+    /// front pair (the old mix, peaks held under full scale). <paramref name="source"/> says which was used.</summary>
+    public static short[] ReadDialogue16k(string path, out string source)
+    {
+        var (channels, offset, bytes) = Header(path, allowStereo: true);
+        if (channels == 1) { source = "mono"; return ReadMono16k(path); }
+        var frames = (int)(bytes / 4);
+        double sc = 0, ss = 0;
+        var buf = new byte[1 << 16];
+        using (var fs = File.OpenRead(path))
+        {
+            fs.Seek(offset, SeekOrigin.Begin);
+            long left = (long)frames * 4;
+            while (left > 0)
+            {
+                var n = fs.Read(buf, 0, (int)Math.Min(buf.Length, left)) & ~3;
+                if (n <= 0) break;
+                for (var i = 0; i < n; i += 4)
+                {
+                    double c = BitConverter.ToInt16(buf, i), s = BitConverter.ToInt16(buf, i + 2);
+                    sc += c * c; ss += s * s;
+                }
+                left -= n;
+            }
+        }
+        var centre = ss == 0 ? sc > 0 : Math.Sqrt(sc / ss) >= CentreFloor;
+        source = centre ? "centre channel" : "centre + front mix (centre near silent)";
+        var res = new short[frames];
+        using (var fs = File.OpenRead(path))
+        {
+            fs.Seek(offset, SeekOrigin.Begin);
+            var k = 0;
+            while (k < frames)
+            {
+                var n = fs.Read(buf, 0, (int)Math.Min(buf.Length, (long)(frames - k) * 4)) & ~3;
+                if (n <= 0) break;
+                for (var i = 0; i < n; i += 4, k++)
+                {
+                    int c = BitConverter.ToInt16(buf, i), s = BitConverter.ToInt16(buf, i + 2);
+                    res[k] = centre ? (short)c : (short)Math.Clamp(c + s, -31130, 31130);   // 0.95 of full scale, as the old limiter
+                }
+            }
+        }
+        return res;
+    }
+
+    /// <summary>Channels, data offset and data length of a 16 kHz 16-bit WAV.</summary>
+    private static (int Channels, long Offset, long Bytes) Header(string path, bool allowStereo)
+    {
+        using var fs = File.OpenRead(path);
+        using var br = new BinaryReader(fs);
+        string Id() => System.Text.Encoding.ASCII.GetString(br.ReadBytes(4));
+        if (Id() != "RIFF") throw new InvalidDataException("not a WAV file");
+        br.ReadInt32();
+        if (Id() != "WAVE") throw new InvalidDataException("not a WAV file");
+        var ch = 0;
+        while (fs.Position + 8 <= fs.Length)
+        {
+            var id = Id();
+            var size = br.ReadUInt32();
+            if (id == "fmt ")
+            {
+                var fmt = br.ReadBytes((int)size);
+                ch = BitConverter.ToInt16(fmt, 2); int rate = BitConverter.ToInt32(fmt, 4), bits = BitConverter.ToInt16(fmt, 14);
+                if (!(ch == 1 || (allowStereo && ch == 2)) || rate != LocalTranscriber.SampleRate || bits != 16)
+                    throw new InvalidDataException($"expected 16 kHz {(allowStereo ? "mono or stereo" : "mono")} 16-bit, got {rate} Hz {ch} ch {bits} bit");
+                if ((size & 1) == 1) br.ReadByte();
+            }
+            else if (id == "data")
+            {
+                if (ch == 0) throw new InvalidDataException("WAV data chunk comes before its format chunk");
+                var bytes = size == 0 || size == uint.MaxValue || fs.Position + size > fs.Length ? fs.Length - fs.Position : size;
+                return (ch, fs.Position, bytes);
+            }
+            else fs.Seek(size + (size & 1), SeekOrigin.Current);
+        }
+        throw new InvalidDataException("WAV has no data chunk");
+    }
+
     public static short[] ReadMono16k(string path)
     {
         using var fs = File.OpenRead(path);
