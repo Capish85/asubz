@@ -808,3 +808,15 @@ marked the whole library as failed. Now a model that won't load (OnnxRuntimeExce
 FormatException) stops the run; its files are checked against their SHA-256, damaged ones are removed (downloaded
 again next run), intact ones kept (no fresh 650 MB download every run for another cause). Same for the translation
 models.
+
+## Run 49 — sentences Opus-MT cut down to their first clause (2026-12-22)
+
+Server: still 0.5.14.0, idle. Compared the en/sv/es of "Avengers - Doomsday" (986 cues each): no empty lines, a
+handful of near-copies (names and "No, no, no"; fine), but some long lines came back as a short summary, e.g. "We
+ain't got no more bourbon though, I can tell you that." → "Vi har inte mer bourbon." Now a sentence of 8+ words with a
+comma whose translation has under 45% of its words is translated again clause by clause (clauses of 3+ words), joined
+with commas (later clauses lowercased unless they start with a name), and kept only when it holds more of the text.
+Same in the GPU engine's guard. On the whole film with the real models: sv retried 4 clauses for 2 sentences, both
+better ("Vi har inte mer bourbon, det kan jag säga dig."; "Nu är det minnesvalven, glöm det, det är borta."); es none.
+Cost: one extra small batch per film. Note: int8 Opus-MT output depends on how lines are batched, so a line can come
+out a little differently between runs with another batch size; scoring must use the shipped batching.

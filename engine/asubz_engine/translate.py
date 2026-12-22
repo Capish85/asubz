@@ -137,6 +137,35 @@ def tame(output: str, source: str) -> str:
     if len(o) > 2.5 * len(src) + 20: return src
     return o
 
+def _clause(translated: str, source: str, inner: bool) -> str:
+    t = (translated or "").strip().rstrip(".,")
+    if not inner or len(t) < 2 or not t[0].isupper(): return t
+    w = _words(source); first = re.sub(r"[^\w']+$", "", w[0]) if w else ""
+    name = bool(first) and first[0].isupper() and first != "I" and not first.startswith("I'")
+    return t if name else t[0].lower() + t[1:]
+
+def retry_dropped(segs: list[str], out: list[str], translate) -> None:
+    """Like OpusMtTranslator.RetryDropped: a segment of 8+ words that came back with under 45% of its words is translated
+    again clause by clause (split at commas, clauses of 3+ words); kept when it holds more of the text."""
+    redo = []; clauses: list[str] = []
+    for k, seg in enumerate(segs):
+        n = len(_words(seg))
+        if n < 8 or len(_words(out[k] or "")) >= 0.45 * n or "," not in seg: continue
+        parts: list[str] = []
+        for piece in (x.strip() for x in seg.split(",")):
+            if not piece: continue
+            if parts and (len(_words(piece)) < 3 or len(_words(parts[-1])) < 3): parts[-1] += ", " + piece
+            else: parts.append(piece)
+        if len(parts) < 2: continue
+        redo.append((k, len(clauses), len(parts))); clauses += parts
+    if not redo: return
+    again = translate(clauses)
+    for k, a, n in redo:
+        joined = ", ".join(x for x in (_clause(again[c], clauses[c], c > a) for c in range(a, a + n)) if x)
+        if not joined: continue
+        t = segs[k].rstrip(); end = t[-1] if t and t[-1] in ".?!…" else ""
+        if len(_words(joined)) > len(_words(out[k] or "")): out[k] = joined + end
+
 def guarded(texts: list[str], translate) -> list[str]:
     """Like OpusMtTranslator.Guarded: `translate` maps a list of texts to a list of translations."""
     res: list[str] = [""] * len(texts); segs: list[str] = []; owner = []
@@ -147,7 +176,8 @@ def guarded(texts: list[str], translate) -> list[str]:
         for turn in turns(t):
             ss = sentences(turn); spans.append((len(segs), len(ss))); segs += ss
         owner.append((i, spans))
-    out = translate(segs) if segs else []
+    out = list(translate(segs)) if segs else []
+    retry_dropped(segs, out, translate)
     for i, spans in owner:
         parts = [" ".join(p for p in (segs[k] if non_speech(segs[k]) else tame(clean(out[k], segs[k]), segs[k])
                                       for k in range(a, a + n)) if p) for a, n in spans]

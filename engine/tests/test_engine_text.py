@@ -118,3 +118,19 @@ def test_sentences_match_the_plugin_and_are_translated_one_by_one(engine):
         ["Vart ska du? Jag ska till Karma.", "- Vart ska du? - Här."]
     assert len(sent) == 4
     assert L.guarded(["Hmm. Go home."], lambda t: ["Gå hem." for _ in t]) == ["Hmm. Gå hem."]
+
+
+def test_a_dropped_clause_is_translated_again_clause_by_clause(engine):
+    guarded = engine[1].guarded
+    model = {
+        "We ain't got no more bourbon though, I can tell you that.": "Vi har inte mer bourbon.",
+        "We ain't got no more bourbon though": "Vi har dock ingen mer bourbon",
+        "I can tell you that.": "Det kan jag säga dig.",
+        "Okay, see you tomorrow at the office then.": "Okej, vi ses i morgon på kontoret då.",
+    }
+    calls = []
+    def tr(segs):
+        calls.append(list(segs)); return [model.get(s, "?") for s in segs]
+    res = guarded(["We ain't got no more bourbon though, I can tell you that.", "Okay, see you tomorrow at the office then."], tr)
+    assert res == ["Vi har dock ingen mer bourbon, det kan jag säga dig.", "Okej, vi ses i morgon på kontoret då."]
+    assert len(calls) == 2

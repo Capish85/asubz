@@ -165,6 +165,7 @@ public static partial class OpusMtTranslator
             owner.Add((i, spans));
         }
         var outp = segs.Count > 0 ? translate(segs) : Array.Empty<string>();
+        RetryDropped(segs, outp, translate);
         foreach (var (i, spans) in owner)
         {
             var parts = spans.Select(sp => string.Join(' ', Enumerable.Range(sp.From, sp.Count)
@@ -174,6 +175,48 @@ public static partial class OpusMtTranslator
             res[i] = spans.Count == 1 && !texts[i].TrimStart().StartsWith('-') ? parts[0] : string.Join(' ', parts.Select(p => "- " + p));
         }
         return res;
+    }
+
+    /// <summary>Opus-MT sometimes condenses a sentence with commas to its first clause: "We ain't got no more bourbon though,
+    /// I can tell you that." came back as "Vi har inte mer bourbon." (run 49: 5 of 986 lines of a film). A segment of 8+
+    /// words that came back with under 45% of its words is translated again clause by clause (split at commas, clauses
+    /// of at least 3 words) and the result kept when it holds more of the text.</summary>
+    public static void RetryDropped(IReadOnlyList<string> segs, string[] outp, Func<IReadOnlyList<string>, string[]> translate)
+    {
+        var redo = new List<(int Seg, int From, int Count)>();
+        var clauses = new List<string>();
+        for (var k = 0; k < segs.Count; k++)
+        {
+            var n = Words(segs[k]).Count;
+            if (n < 8 || Words(outp[k] ?? "").Count >= 0.45 * n || !segs[k].Contains(',')) continue;
+            var parts = new List<string>();
+            foreach (var piece in segs[k].Split(',').Select(x => x.Trim()).Where(x => x.Length > 0))
+                if (parts.Count > 0 && (Words(piece).Count < 3 || Words(parts[^1]).Count < 3)) parts[^1] += ", " + piece;
+                else parts.Add(piece);
+            if (parts.Count < 2) continue;
+            redo.Add((k, clauses.Count, parts.Count));
+            clauses.AddRange(parts);
+        }
+        if (redo.Count == 0) return;
+        var again = translate(clauses);
+        foreach (var (k, from, count) in redo)
+        {
+            var joined = string.Join(", ", Enumerable.Range(from, count).Select(c => Clause(again[c], clauses[c], c > from)).Where(x => x.Length > 0));
+            if (joined.Length == 0) continue;
+            var end = segs[k].TrimEnd() is { Length: > 0 } t && ".?!…".Contains(t[^1]) ? t[^1].ToString() : "";
+            if (Words(joined).Count > Words(outp[k] ?? "").Count) outp[k] = joined + end;
+        }
+    }
+
+    /// <summary>A clause's translation inside a sentence: no full stop, and lowercase after the first clause unless the
+    /// English clause starts with a name ("I" is capitalised by rule, not as a name).</summary>
+    private static string Clause(string? translated, string source, bool inner)
+    {
+        var t = (translated ?? "").Trim().TrimEnd('.', ',');
+        if (!inner || t.Length < 2 || !char.IsUpper(t[0])) return t;
+        var first = (Words(source).FirstOrDefault() ?? "").TrimEnd(" ,.!?…;:\"-".ToCharArray());
+        var name = first.Length > 0 && char.IsUpper(first[0]) && first != "I" && !first.StartsWith("I'", StringComparison.Ordinal);
+        return name ? t : char.ToLowerInvariant(t[0]) + t[1..];
     }
 
     /// <summary>Translates all texts, batching texts of similar length together (less padding, faster).</summary>
