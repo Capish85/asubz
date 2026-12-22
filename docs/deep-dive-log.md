@@ -911,3 +911,12 @@ audio read, but it neither stepped aside for a stream nor waited for a killed ff
 EnglishText.Reader checks every 5 s (YieldCheck) and throws YieldException like AudioExtractor, and waits for ffmpeg's
 exit on a cancel or timeout. Test: real ffmpeg reading an endless .ass through a named pipe stops within seconds of
 "watching". Server: idle since the task was cancelled at 16:28 (nothing new in asubz.log).
+
+## Run 57 — release 0.5.19.0; nothing ran because the separate engine was switched on (2026-12-22)
+
+Server: at 18:41 a new film was "left for the scheduled task, engine unreachable". The settings saved at 16:35:23 (when
+the user turned on pause while playing) have UseRemoteEngine=true with http://127.0.0.1:8765, but nothing listens on
+8765 there and until 16:28 the built-in engine did the work. The page's load and save are symmetric and a save before
+the load finishes would clear the box, not tick it, so most likely a slip; the setting is the user's to change back.
+The settings page only showed it as a banner on the overview tab; plain Save now pops up "Saved, but the engine does
+not answer" with what to do. Released 0.5.19.0 with runs 52–57.

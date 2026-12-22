@@ -489,7 +489,19 @@
                 });
             });
         }
-        q('#AsubzConfigForm').addEventListener('submit', function (e) { e.preventDefault(); save(function () { loadHealth().then(refresh); }); });
+        q('#AsubzConfigForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            save(function () {
+                loadHealth().then(function (r) {
+                    refresh();
+                    // a separate engine that doesn't answer means nothing gets made (new items are left waiting): say so now,
+                    // not only in a banner on another tab (run 57: switched on by mistake, nothing ran for hours)
+                    if (q('#UseRemoteEngine').checked && r && !r.builtIn && !r.ok)
+                        Dashboard.alert({ title: 'Saved, but the engine does not answer', message: engineText(r) +
+                            ' Until it does, nothing is generated. Start the engine, or untick "Use a separate Asubz engine" to use the built-in one.' });
+                });
+            });
+        });
         q('#AsubzSaveCheck').addEventListener('click', function () { save(function () { showTab('engine'); checkEngine(); }); });
 
         page.addEventListener('pageshow', function () {
