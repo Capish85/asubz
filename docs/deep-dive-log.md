@@ -831,3 +831,10 @@ can't fit two lines of 42 costs heavily, and a cut after punctuation is slightly
 (parity cases updated). "Avengers - Doomsday" with the real models (same translations, only the split differs):
 lines over 42: sv 24 → 10, es 52 → 22 (the rest are single cues whose translation is longer than two full lines);
 cues ending at a pause sv 91.7 → 92.7%, es 90.8 → 92.1%; reading speed unchanged (p95 23 / 25 chars/s).
+
+## Run 51 — release 0.5.18.0 (2026-12-22)
+
+Fuzz test for the new split (3,000 random units, 1-120 words, 1-8 cues): every word kept in order, the right number
+of parts, none empty when there are enough words; the largest searched unit (400 words, 40 cues) splits well under
+2 s. Released 0.5.18.0 with runs 48-50: a model that won't load stops the run (damaged files removed), cut-down
+translations retried clause by clause, translations split over cues by characters within two lines.
