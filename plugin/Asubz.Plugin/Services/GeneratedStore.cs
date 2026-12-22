@@ -188,6 +188,29 @@ public sealed class GeneratedStore
         return n;
     }
 
+    /// <summary>Removes our unchanged subtitles of every video whose English one (ours, unchanged) <paramref name="foreign"/>
+    /// says is gibberish, with their Swedish/Spanish translations of it. Returns those videos. For subtitles made before
+    /// the language check existed (run 46: 0.5.4 wrote One Piece/Naruto files with mislabelled or untagged audio).</summary>
+    public List<string> RemoveForeign(Func<string, bool> foreign)
+    {
+        var videos = new List<string>();
+        foreach (var (sub, e) in Snapshot())
+        {
+            if (e.Lang != "en" || Check(sub) != State.Current) continue;
+            string text;
+            try { text = File.ReadAllText(sub); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            if (!foreign(text)) continue;
+            foreach (var (other, oe) in Snapshot())
+            {
+                if (!PathCompare.Comparer.Equals(oe.Media, e.Media) || Check(other) != State.Current) continue;
+                try { Delete(other); Forget(other); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            videos.Add(e.Media);
+        }
+        return videos;
+    }
+
     /// <summary>Jellyfin's folder watcher, told about each subtitle deleted here so it doesn't re-scan the whole library
     /// (run 36). Null in tests and outside Jellyfin.</summary>
     public ILibraryMonitor? Monitor { get; init; }

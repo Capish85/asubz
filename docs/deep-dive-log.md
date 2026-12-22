@@ -770,3 +770,17 @@ On the share: 35 Naruto Shippuden episodes and "[Naruto-Kun.Hu] Naruto - 120" ha
 subtitles made by the server's 0.5.4.0 on 2026-12-21 (13:46–21:23, after the first cleanup): 108 files of phonetic
 Japanese ("Masamano Saibo Isha Guna Di Kenba Oto not…"). Current versions skip such videos, but never re-check a video
 that already has subtitles. Naruto (186) and One Piece (72) Asubz files all belong to English-tagged audio.
+
+## Run 46 — old gibberish subtitles found by their text and cleaned up at task start (2026-12-22)
+
+Run 45's audit went by audio tags, and that was wrong: all 24 "[K-F] One Piece" episodes with Asubz subtitles have
+audio tagged English (aac, eng), yet the speech is Japanese and the text is gibberish ("Kimio Yobukato mote atogolo
+daio."). Text-only score (share of capitalised words mid-sentence, not "I", at least 150 such words) over every
+.en.asubz.srt on TV and MOVIES (88 files): real English 0.037-0.090, gibberish 0.162-0.582; the hard-English bench clips
+(Elvis, Norsemen, Outlander, MobLand, Tyson, Jersey Shore, Salt Marsh) at most 0.067, the nine accuracy clips at most
+0.065, the Japanese clips 0.42-0.55. Threshold 0.13.
+
+At the start of each scheduled run Asubz now reads its own unchanged English subtitles; one that scores as gibberish
+is removed with its unchanged Swedish/Spanish translations, and the video is recorded as not English so it isn't
+redone. Edited files are never touched. The server's generated.json lists the affected files (38 Naruto Shippuden,
+1 Naruto, the K-F One Piece ones), so the next run on this version clears them: 180 files on the share now.

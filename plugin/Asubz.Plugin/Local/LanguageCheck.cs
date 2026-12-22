@@ -34,6 +34,28 @@ public static class LanguageCheck
         return n < MinWords ? null : longWords / (double)n / 0.20 + capitals / (double)n / 0.12;
     }
 
+    /// <summary>Share of capitalised words mid-sentence in a finished subtitle file (not "I"), for subtitles made before
+    /// the check above existed. Run 46 on this library: real English 0.019-0.090 (hard English clips at most 0.067),
+    /// the One Piece/Naruto gibberish 0.162-0.582. Null under 150 such words.</summary>
+    public static double? TextScore(string srt)
+    {
+        var text = string.Join(' ', srt.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !char.IsDigit(l[0])));
+        int mid = 0, caps = 0; var start = true;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"[A-Za-z][A-Za-z']*|[.?!…]"))
+        {
+            var w = m.Value;
+            if (w is "." or "?" or "!" or "…") { start = true; continue; }
+            if (!start && w != "I") { mid++; if (char.IsUpper(w[0])) caps++; }
+            start = false;
+        }
+        return mid < MinWords ? null : caps / (double)mid;
+    }
+
+    public const double TextThreshold = 0.13;
+
+    /// <summary>True when an English subtitle file reads like another language spelled as English.</summary>
+    public static bool TextLooksForeign(string srt) => TextScore(srt) is { } s && s >= TextThreshold;
+
     private static bool EndsSentence(string text) => text.TrimEnd('"', '\'', ')').EndsWith('.') || text.EndsWith('?') || text.EndsWith('!');
 
     /// <summary>The skip reason when the score or the model's confidence says the speech isn't English, else null.</summary>
