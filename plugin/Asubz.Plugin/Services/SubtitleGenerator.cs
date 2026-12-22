@@ -398,7 +398,7 @@ public sealed class SubtitleGenerator : IDisposable
         var (cues, confidence, foreign, tokens) = await LowPriority.Run(() =>
         {
             LocalTranscriber tr;
-            try { tr = Loaded.Get("asr", asrKey, () => Load("speech model", () => new LocalTranscriber(modelDir, threads))); }
+            try { tr = Loaded.Get("asr", asrKey, () => Load("speech model", modelDir, ModelStore.Parakeet, () => new LocalTranscriber(modelDir, threads))); }
             catch (Exception e) when (e is DllNotFoundException or TypeInitializationException or EntryPointNotFoundException or BadImageFormatException)
             {
                 throw new EngineUnavailableException($"the built-in speech engine cannot run on this platform ({Local.NativeLoader.Rid()}): {e.Message}", e);
@@ -424,7 +424,7 @@ public sealed class SubtitleGenerator : IDisposable
             var mtDir = dirs[ModelStore.Translation(lang)];
             var translated = await LowPriority.Run(() =>
             {
-                var mt = Loaded.Get("mt-" + lang, $"{mtDir}|{threads}", () => Load($"{lang} translation model", () => new OpusMt(mtDir, threads)));
+                var mt = Loaded.Get("mt-" + lang, $"{mtDir}|{threads}", () => Load($"{lang} translation model", mtDir, ModelStore.Translation(lang), () => new OpusMt(mtDir, threads)));
                 return CueTranslator.Translate(cues, texts =>
                     OpusMtTranslator.TranslateAll(mt, texts, TranslateBatch, ct, new SyncProgress(p => progress?.Report(from + span * p))));
             }).ConfigureAwait(false);
@@ -445,11 +445,22 @@ public sealed class SubtitleGenerator : IDisposable
         return $"the file looks incomplete: {TimeSpan.FromSeconds(audioSeconds):m\\:ss} of audio in a {TimeSpan.FromSeconds(video):h\\:mm\\:ss} video";
     }
 
-    /// <summary>Loads a model with its ONNX threads below normal priority, and logs how long that took.</summary>
-    private T Load<T>(string what, Func<T> create)
+    /// <summary>Loads a model with its ONNX threads below normal priority, and logs how long that took. A model that won't
+    /// load stops the run instead of counting as a failure of every video (three runs of that marked the whole library as
+    /// failed): damaged files (checked against their SHA-256) are removed so the next run downloads them again; intact
+    /// ones are kept, so a different cause doesn't mean a fresh download every run (run 48).</summary>
+    private T Load<T>(string what, string dir, ModelStore.ModelSet set, Func<T> create)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var made = LowPriority.CreateLowered(create);
+        T made;
+        try { made = LowPriority.CreateLowered(create); }
+        catch (Exception e) when (e is Microsoft.ML.OnnxRuntime.OnnxRuntimeException or InvalidDataException or FormatException)
+        {
+            var damaged = ModelStore.RemoveDamaged(dir, set);
+            throw new EngineUnavailableException(damaged.Count > 0
+                ? $"the {what} could not be loaded: {string.Join(", ", damaged)} damaged and removed; downloaded again on the next run"
+                : $"the {what} could not be loaded ({e.Message}); its files are intact", e);
+        }
         _log.LogInformation("Asubz: loaded the {What} in {Sec:F1} s (kept until 2 minutes without work)", what, sw.Elapsed.TotalSeconds);
         return made;
     }

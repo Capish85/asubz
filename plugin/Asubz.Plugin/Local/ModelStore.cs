@@ -89,6 +89,27 @@ public sealed class ModelStore
             : Parakeet with { BaseUrl = baseUrl ?? Parakeet.BaseUrl, Files = files ?? Parakeet.Files };
     }
 
+    /// <summary>Checks each present file of <paramref name="set"/> in <paramref name="dir"/> against its SHA-256 and deletes the
+    /// ones that don't match. Returns their names.</summary>
+    public static List<string> RemoveDamaged(string dir, ModelSet set)
+    {
+        var bad = new List<string>();
+        foreach (var f in set.Files)
+        {
+            var path = Path.Combine(dir, f.Name);
+            try
+            {
+                if (!File.Exists(path)) continue;
+                string hash;
+                using (var s = File.OpenRead(path)) hash = Convert.ToHexString(SHA256.HashData(s)).ToLowerInvariant();
+                if (hash == f.Sha256) continue;
+                File.Delete(path); bad.Add(f.Name);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return bad;
+    }
+
     public string DirOf(ModelSet set) => Path.Combine(_root, set.Key);
 
     public string ParakeetDir => DirOf(_parakeet);

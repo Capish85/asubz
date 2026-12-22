@@ -797,3 +797,14 @@ would remove good subtitles and mark the video as not English.
 Live (server on 0.5.14.0, 2026-12-22): "Avengers - Doomsday" arrived in CAM-TS at 09:48 (Jellyfin re-scanned that
 library once, for the new file), Asubz made en/sv/es by itself in about 4 minutes (107 s transcription, ~30 s per
 translation) and wrote at 09:55:18; no library-wide re-scan followed. The run 36 fix works on the real server.
+
+## Run 48 — a model that won't load stops the run instead of failing every video (2026-12-22)
+
+Server: still 0.5.14.0; two MOVIES re-scans at 11:52/11:55 with no Asubz write near them (another cause). Model
+download reviewed: resume by HTTP Range, size and SHA-256 checked, a stall becomes a TimeoutException and resumes
+(tested). Gap: at load only the sizes are checked, and a load error from ONNX Runtime (a damaged file of the right
+size) wasn't an "engine unavailable" error, so it counted as a failure of each video; three runs of that would have
+marked the whole library as failed. Now a model that won't load (OnnxRuntimeException, InvalidDataException,
+FormatException) stops the run; its files are checked against their SHA-256, damaged ones are removed (downloaded
+again next run), intact ones kept (no fresh 650 MB download every run for another cause). Same for the translation
+models.
