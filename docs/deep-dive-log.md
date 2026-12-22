@@ -784,3 +784,12 @@ At the start of each scheduled run Asubz now reads its own unchanged English sub
 is removed with its unchanged Swedish/Spanish translations, and the video is recorded as not English so it isn't
 redone. Edited files are never touched. The server's generated.json lists the affected files (38 Naruto Shippuden,
 1 Naruto, the K-F One Piece ones), so the next run on this version clears them: 180 files on the share now.
+
+## Run 47 — the shipped text check run over the real library (2026-12-22)
+
+`TextScoreBench` (env-gated) runs `LanguageCheck.TextScore` as shipped over every .en.asubz.srt on TV and MOVIES:
+exactly the 60 files the Python measurement called gibberish are flagged (36 Naruto, 24 K-F One Piece), none
+elsewhere, none too short to judge. The highest real English, "A Couple of Lies" S01E01 at 0.090, owed most of it to
+"I'm", "I've", "I'll"; these now count like "I" (ignored): real English at most 0.077, gibberish 0.152 and up, the
+same 60 flagged. The threshold stays 0.13, nearer the gibberish: a miss leaves a file as it is, while a false alarm
+would remove good subtitles and mark the video as not English.

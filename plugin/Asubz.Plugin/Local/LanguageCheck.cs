@@ -34,9 +34,10 @@ public static class LanguageCheck
         return n < MinWords ? null : longWords / (double)n / 0.20 + capitals / (double)n / 0.12;
     }
 
-    /// <summary>Share of capitalised words mid-sentence in a finished subtitle file (not "I"), for subtitles made before
-    /// the check above existed. Run 46 on this library: real English 0.019-0.090 (hard English clips at most 0.067),
-    /// the One Piece/Naruto gibberish 0.162-0.582. Null under 150 such words.</summary>
+    /// <summary>Share of capitalised words mid-sentence in a finished subtitle file (not "I", "I'm", "I've"), for subtitles made before
+    /// the check above existed. Run 47 on this library (all 88 English files Asubz made): real English at most 0.077,
+    /// the One Piece/Naruto gibberish 0.152 and up; the hard-English bench clips at most 0.067. The threshold sits nearer
+    /// the gibberish: a miss leaves a file as it is, a false alarm would remove good subtitles. Null under 150 such words.</summary>
     public static double? TextScore(string srt)
     {
         var text = string.Join(' ', srt.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !char.IsDigit(l[0])));
@@ -45,7 +46,7 @@ public static class LanguageCheck
         {
             var w = m.Value;
             if (w is "." or "?" or "!" or "…") { start = true; continue; }
-            if (!start && w != "I") { mid++; if (char.IsUpper(w[0])) caps++; }
+            if (!start && w != "I" && !w.StartsWith("I'", StringComparison.Ordinal)) { mid++; if (char.IsUpper(w[0])) caps++; }   // I, I'm, I've: always capitals
             start = false;
         }
         return mid < MinWords ? null : caps / (double)mid;
