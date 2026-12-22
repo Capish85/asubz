@@ -713,3 +713,14 @@ files. Removed an unused helper.
 Merge prototype without confidences (Parakeet words, plus Whisper's words where Parakeet has none): recall
 93.54 → 94.11%, but precision 94.34 → 93.75%: the added words are as often wrong as right. A useful merge needs both
 models' word probabilities to choose between them.
+
+## Run 40 — confidence merge of Parakeet and Whisper: 93.5 → 94.5% (2026-12-22)
+
+Both models now give a confidence per word (Parakeet: the lowest token probability in the word, new `Word.Prob`;
+Whisper: faster-whisper's word probability). Merge (`.bench/acc_fc/cmerge.py`): align the two word sequences; agreement
+→ keep; different words → the higher mean confidence; Parakeet-only words → keep; Whisper-only words → keep if their
+mean probability ≥ 0.7. Fair recall 93.54 → 94.45%, precision 94.34 → 94.41%. A 36-point grid around it stays between
+94.4 and 94.6%, and every clip gains over Parakeet alone (Futurama 95.0→95.3, Rick and Morty 94.2→95.6, Succession
+94.9→95.8, True Detective 88.4→89.3, Slow Horses 71.1→74.8); on four clips the merge beats both models.
+
+It needs Whisper, so it belongs in the GPU engine: run Parakeet (ONNX) next to Whisper there and merge per speech region.
