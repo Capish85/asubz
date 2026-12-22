@@ -37,6 +37,7 @@ public static class CueTranslator
             while (o.Count < k) o.Add("");
             return o.Take(k).ToList();
         }
+        if (Balanced(words, weights) is { } best) return best;
         var total = (double)weights.Sum();
         var parts = new List<string>();
         int pos = 0, acc = 0;
@@ -48,6 +49,54 @@ public static class CueTranslator
         }
         parts.Add(string.Join(' ', words[pos..]));
         return parts;
+    }
+
+    /// <summary>Cuts the translated words into weights.Count non-empty parts whose lengths follow the English cues' lengths
+    /// in characters (not in words), and that each fit two lines of <see cref="CueBuilder.MaxCharsLine"/> wherever the
+    /// text allows: a translation runs longer than the English, and dealing out words by count put 24 Swedish and 52
+    /// Spanish lines of one film over the limit (run 50). Null for a unit too long to search (the old split is used).</summary>
+    private static List<string>? Balanced(string[] words, IReadOnlyList<int> weights)
+    {
+        int k = weights.Count, n = words.Length;
+        const int MaxPartWords = 40;
+        if (n > k * MaxPartWords || n > 400) return null;
+        var pre = new int[n + 1];
+        for (var i = 0; i < n; i++) pre[i + 1] = pre[i] + words[i].Length;
+        int Len(int a, int b) => pre[b] - pre[a] + (b - a - 1);
+        // the longest line of the most even two-line layout of words[a..b)
+        int Line(int a, int b)
+        {
+            var whole = Len(a, b);
+            if (whole <= CueBuilder.MaxCharsLine) return whole;
+            var best = whole;
+            for (var i = a + 1; i < b; i++) best = Math.Min(best, Math.Max(Len(a, i), Len(i, b)));
+            return best;
+        }
+        double totalW = weights.Sum(), chars = Len(0, n);
+        var target = weights.Select(w => chars * w / totalW).ToArray();
+        double Cost(int j, int a, int b)
+        {
+            double dev = (Len(a, b) - target[j]) / Math.Max(target[j], 12);
+            var over = Line(a, b) - CueBuilder.MaxCharsLine;
+            var pause = b == n || ",.;:?!…".Contains(words[b - 1][^1]) ? 0 : 0.05;   // a cue ends best at a pause
+            return dev * dev + pause + (over > 0 ? 100 + 10.0 * over : 0);
+        }
+        var dp = new double[k + 1, n + 1];
+        var from = new int[k + 1, n + 1];
+        for (var j = 0; j <= k; j++) for (var b = 0; b <= n; b++) dp[j, b] = double.PositiveInfinity;
+        dp[0, 0] = 0;
+        for (var j = 1; j <= k; j++)
+            for (var b = j; b <= n - (k - j); b++)
+                for (var a = Math.Max(j - 1, b - MaxPartWords); a < b; a++)
+                {
+                    if (double.IsPositiveInfinity(dp[j - 1, a])) continue;
+                    var c = dp[j - 1, a] + Cost(j - 1, a, b);
+                    if (c < dp[j, b]) { dp[j, b] = c; from[j, b] = a; }
+                }
+        if (double.IsPositiveInfinity(dp[k, n])) return null;
+        var parts = new string[k];
+        for (int j = k, b = n; j > 0; b = from[j, b], j--) parts[j - 1] = string.Join(' ', words[from[j, b]..b]);
+        return parts.ToList();
     }
 
     public static List<Cue> MergeEmpty(IEnumerable<Cue> cues)

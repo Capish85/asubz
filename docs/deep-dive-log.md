@@ -820,3 +820,14 @@ Same in the GPU engine's guard. On the whole film with the real models: sv retri
 better ("Vi har inte mer bourbon, det kan jag säga dig."; "Nu är det minnesvalven, glöm det, det är borta."); es none.
 Cost: one extra small batch per film. Note: int8 Opus-MT output depends on how lines are batched, so a line can come
 out a little differently between runs with another batch size; scoring must use the shipped batching.
+
+## Run 50 — translated lines that ran over the line limit (2026-12-22)
+
+Server: still 0.5.14.0, idle. Layout of all Asubz subtitles on CAM-TS and MOVIES: English never over 42 characters
+a line, but 492 Swedish and 976 Spanish lines were. Cause: `CueTranslator.Split` dealt the translated words out to
+the cues by word count in proportion to the English cue lengths, ignoring word lengths and whether a share fits two
+lines. Now a small dynamic program picks the cut points: lengths follow the English cues in characters, a part that
+can't fit two lines of 42 costs heavily, and a cut after punctuation is slightly preferred. Same in the GPU engine
+(parity cases updated). "Avengers - Doomsday" with the real models (same translations, only the split differs):
+lines over 42: sv 24 → 10, es 52 → 22 (the rest are single cues whose translation is longer than two full lines);
+cues ending at a pause sv 91.7 → 92.7%, es 90.8 → 92.1%; reading speed unchanged (p95 23 / 25 chars/s).

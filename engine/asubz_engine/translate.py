@@ -8,7 +8,7 @@ import re
 import sentencepiece as spm
 import ctranslate2
 from huggingface_hub import snapshot_download
-from .cues import Cue, _wrap
+from .cues import Cue, _wrap, MAX_CHARS_LINE
 
 REPO = "JustFrederik/nllb-200-distilled-1.3B-ct2-int8"
 NLLB = {"en": "eng_Latn", "sv": "swe_Latn", "es": "spa_Latn"}
@@ -38,12 +38,48 @@ def _units(cues: list[Cue]) -> list[list[int]]:
     if cur: units.append(cur)
     return units
 
+def _balanced(words: list[str], weights: list[int]) -> list[str] | None:
+    """Like CueTranslator.Balanced: parts that follow the English cues' lengths in characters and fit two lines of
+    MAX_CHARS_LINE wherever the text allows. None for a unit too long to search."""
+    k, n, cap = len(weights), len(words), 40
+    if n > k * cap or n > 400: return None
+    pre = [0]
+    for w in words: pre.append(pre[-1] + len(w))
+    def ln(a, b): return pre[b] - pre[a] + (b - a - 1)
+    def line(a, b):
+        whole = ln(a, b)
+        if whole <= MAX_CHARS_LINE: return whole
+        return min([whole] + [max(ln(a, i), ln(i, b)) for i in range(a + 1, b)])
+    chars, tw = ln(0, n), sum(weights)
+    target = [chars * w / tw for w in weights]
+    def cost(j, a, b):
+        dev = (ln(a, b) - target[j]) / max(target[j], 12)
+        over = line(a, b) - MAX_CHARS_LINE
+        pause = 0 if b == n or words[b - 1][-1] in ",.;:?!…" else 0.05   # a cue ends best at a pause
+        return dev * dev + pause + (100 + 10.0 * over if over > 0 else 0)
+    inf = float("inf")
+    dp = [[inf] * (n + 1) for _ in range(k + 1)]; frm = [[0] * (n + 1) for _ in range(k + 1)]
+    dp[0][0] = 0
+    for j in range(1, k + 1):
+        for b in range(j, n - (k - j) + 1):
+            for a in range(max(j - 1, b - cap), b):
+                if dp[j - 1][a] == inf: continue
+                c = dp[j - 1][a] + cost(j - 1, a, b)
+                if c < dp[j][b]: dp[j][b] = c; frm[j][b] = a
+    if dp[k][n] == inf: return None
+    parts, b = [""] * k, n
+    for j in range(k, 0, -1):
+        a = frm[j][b]; parts[j - 1] = " ".join(words[a:b]); b = a
+    return parts
+
 def _split(text: str, weights: list[int]) -> list[str]:
     words = text.split()
     if len(weights) == 1 or len(words) <= len(weights):
         if len(weights) == 1: return [text]
         out = words[:len(weights)-1] + [" ".join(words[len(weights)-1:])]
         return out + [""] * (len(weights) - len(out))
+    best = _balanced(words, weights)
+    if best is not None: return best
     total, parts, pos, acc = sum(weights), [], 0, 0
     for k, w in enumerate(weights[:-1]):
         acc += w

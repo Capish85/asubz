@@ -8,7 +8,9 @@ public class CueTranslatorTests
     [Theory]
     [InlineData("a b c d e f g h", new[] { 10, 30 }, new[] { "a b", "c d e f g h" })]
     [InlineData("Hej då", new[] { 5, 5, 5 }, new[] { "Hej", "då", "" })]
-    [InlineData("ett två tre fyra fem", new[] { 12, 12 }, new[] { "ett två", "tre fyra fem" })]   // round half to even
+    [InlineData("ett två tre fyra fem", new[] { 12, 12 }, new[] { "ett två tre", "fyra fem" })]   // by characters: 11 and 8, not 7 and 12
+    [InlineData("Beroende på flera viktiga variabler, mig själv, bland dem, brittiska, vi vet medan du är här att det", new[] { 40, 44, 20 },
+        new[] { "Beroende på flera viktiga variabler,", "mig själv, bland dem, brittiska, vi vet medan", "du är här att det" })]   // at a pause, each fits
     [InlineData("x", new[] { 3, 4 }, new[] { "x", "" })]
     [InlineData("uno dos tres cuatro cinco seis siete", new[] { 20, 5, 9 }, new[] { "uno dos tres cuatro", "cinco", "seis siete" })]
     [InlineData("a b c d", new[] { 1, 1, 1, 1 }, new[] { "a", "b", "c", "d" })]
