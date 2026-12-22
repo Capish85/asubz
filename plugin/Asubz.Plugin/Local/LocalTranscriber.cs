@@ -18,6 +18,12 @@ public sealed record TranscribeOptions
     public double MaxLen { get; init; } = 25.0;
     /// <summary>Audio (s) added around each chunk for the model's context.</summary>
     public double Pad { get; init; } = 0.4;
+    /// <summary>A hole of at least this many seconds in a chunk's words where the VAD is sure of speech (mean probability
+    /// ≥ <see cref="HoleVad"/>) is transcribed again on its own, between the words around it: in a long chunk Parakeet
+    /// sometimes skips a phrase it hears when given those seconds alone. Run 52 on the 9 accuracy clips: fair recall
+    /// 93.54 → 93.71%, precision unchanged (1.0 s: 93.69%; 0.6 s with VAD 0.4 added noise). 0 turns this off.</summary>
+    public double HoleMin { get; init; } = 0.8;
+    public double HoleVad { get; init; } = 0.5;
 }
 
 /// <summary>English speech → cues, entirely inside the plugin on the CPU (port of engine/asubz_engine/parakeet.py):
@@ -76,6 +82,44 @@ public sealed class LocalTranscriber : IDisposable
         return res;
     }
 
+    /// <summary>Holes filled by the last <see cref="TranscribeWords"/> (for the bench).</summary>
+    public int LastHolesFilled { get; private set; }
+
+    private List<Word> FillHoles(List<Word> cw, short[] pcm, float[] probs, double a0, double b0)
+    {
+        const double window = 512.0 / SampleRate;
+        double Vad(double x, double y)
+        {
+            int i = Math.Max(0, (int)(x / window)), j = Math.Min(probs.Length, (int)Math.Ceiling(y / window));
+            if (j <= i) return 0;
+            double sum = 0; for (var k = i; k < j; k++) sum += probs[k];
+            return sum / (j - i);
+        }
+        var res = new List<Word>(cw);
+        // holes between neighbouring words, and before the first / after the last word of the chunk
+        var edges = new List<(double From, double To, double WinA, double WinB)>();
+        if (cw.Count == 0) return res;
+        edges.Add((a0 + _o.Pad, cw[0].Start, a0, cw[0].End));
+        for (var i = 0; i + 1 < cw.Count; i++) edges.Add((cw[i].End, cw[i + 1].Start, cw[i].Start, cw[i + 1].End));
+        edges.Add((cw[^1].End, b0 - _o.Pad, cw[^1].Start, b0));
+        foreach (var (from, to, wa, wb) in edges)
+        {
+            if (to - from < _o.HoleMin || Vad(from, to) < _o.HoleVad) continue;
+            int s0 = Math.Max(0, (int)(wa * SampleRate)), s1 = Math.Min(pcm.Length, (int)(wb * SampleRate));
+            if (s1 - s0 < 1600) continue;
+            var chunk = new float[s1 - s0];
+            for (var k = 0; k < chunk.Length; k++) chunk[k] = pcm[s0 + k] / 32768f;
+            var (text, tokens) = _asr.Recognize(chunk);
+            if (IsJunkChunk(text)) continue;
+            var got = ParakeetTdt.Words(tokens, s0 / (double)SampleRate)
+                .Where(w => (w.Start + w.End) / 2 > from + 0.05 && (w.Start + w.End) / 2 < to - 0.05).ToList();
+            if (got.Count == 0) continue;
+            res.AddRange(got); LastHolesFilled++;
+        }
+        res.Sort((x, y) => x.Start.CompareTo(y.Start));
+        return res;
+    }
+
     /// <summary>Mean probability of the tokens the last <see cref="TranscribeWords"/> kept (null: none). Logged per
     /// video: speech in another language comes out as English-sounding words the model is unsure of, so this is the
     /// measurement a future "not English" check would be calibrated on.</summary>
@@ -90,7 +134,7 @@ public sealed class LocalTranscriber : IDisposable
     public List<Word> TranscribeWords(short[] pcm, IProgress<double>? progress, CancellationToken ct)
     {
         double probSum = 0; var probCount = 0;
-        LastConfidence = null;
+        LastConfidence = null; LastHolesFilled = 0;
         var probs = _vad.Probabilities(pcm, ct);
         var spans = SileroVad.SpeechTimestamps(probs, pcm.Length, threshold: _o.VadThreshold, minSpeechMs: _o.MinSpeechMs,
             minSilenceMs: _o.MinSilenceMs, speechPadMs: _o.SpeechPadMs);
@@ -113,7 +157,9 @@ public sealed class LocalTranscriber : IDisposable
                 if (!IsJunkChunk(text))
                 {
                     foreach (var tk in tokens) { probSum += tk.Prob; probCount++; }
-                    words.AddRange(ParakeetTdt.Words(tokens, a0).Where(w => (w.Start + w.End) / 2 >= lo && (w.Start + w.End) / 2 < hi));
+                    var cw = ParakeetTdt.Words(tokens, a0);
+                    if (_o.HoleMin > 0) cw = FillHoles(cw, pcm, probs, a0, b0);
+                    words.AddRange(cw.Where(w => (w.Start + w.End) / 2 >= lo && (w.Start + w.End) / 2 < hi));
                 }
             }
             progress?.Report((i + 1) / (double)reg.Count);

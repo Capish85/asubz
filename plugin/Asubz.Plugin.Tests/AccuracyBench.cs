@@ -39,7 +39,7 @@ public class AccuracyBench(ITestOutputHelper output)
             }
             var sw = Stopwatch.StartNew();
             var words = tr.TranscribeWords(pcm, null, CancellationToken.None);
-            output.WriteLine($"{Path.GetFileName(wav)}: {words.Count} words in {sw.Elapsed.TotalSeconds:F0} s, confidence {tr.LastConfidence:F3}, foreign score {tr.LastForeignScore:F2}");
+            output.WriteLine($"{Path.GetFileName(wav)}: {words.Count} words in {sw.Elapsed.TotalSeconds:F0} s, confidence {tr.LastConfidence:F3}, holes filled {tr.LastHolesFilled}, foreign score {tr.LastForeignScore:F2}");
             File.WriteAllText(Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(wav)}.{tag}.json"),
                 JsonSerializer.Serialize(words.Select(w => new object[] { w.Start, w.End, w.Text, w.Prob })));
         }

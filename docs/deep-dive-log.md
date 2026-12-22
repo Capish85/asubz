@@ -838,3 +838,18 @@ Fuzz test for the new split (3,000 random units, 1-120 words, 1-8 cues): every w
 of parts, none empty when there are enough words; the largest searched unit (400 words, 40 cues) splits well under
 2 s. Released 0.5.18.0 with runs 48-50: a model that won't load stops the run (damaged files removed), cut-down
 translations retried clause by clause, translations split over cues by characters within two lines.
+
+## Run 52 — phrases Parakeet skips inside a long chunk (2026-12-22)
+
+Server: 0.5.18.0 loaded cleanly after the user's update; the user's task run removed exactly the 180 gibberish files
+(60 videos), all 28 real English Asubz subtitles still there, no warnings. Accuracy: the misses of the shipped setup
+(8 clips, Slow Horses aside) are about 29% near-spellings (names), 28% other words, 43% dropped words, many of them
+stammers the reference keeps ("i i", "i mean i mean"). Of the 4+ word drops, some are reference junk (laughs, an
+addic7ed credit), some the model can't hear at all even on the raw audio (True Detective's faint "You take the log",
+shouted "Santa Claus is coming"), and some it skips only inside a long chunk: Landman's "How best to put this?" sits in
+a 31 s region, missing there, heard when those 5 s are given alone. New: a hole of 0.8 s or more in a chunk's words
+where the VAD's mean probability is 0.5 or more is transcribed again on its own, from the word before to the word
+after, keeping only words inside the hole (`TranscribeOptions.HoleMin/HoleVad`). Bench (fair recall / precision):
+off 93.54 / 94.34; 1.0 s 93.69 / 94.29; 0.8 s 93.71 / 94.29 (shipped); 0.6 s with VAD 0.4 93.73 / 94.08 (adds "La la",
+"Mm", "to to"). No clip worse; Futurama, Landman, Rick and Morty, Superstore, Slow Horses better. About 1 s more per
+15-22 s clip. Same in the GPU engine's Parakeet path (VAD probabilities from faster-whisper's Silero model).

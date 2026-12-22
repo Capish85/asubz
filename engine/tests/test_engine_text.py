@@ -134,3 +134,23 @@ def test_a_dropped_clause_is_translated_again_clause_by_clause(engine):
     res = guarded(["We ain't got no more bourbon though, I can tell you that.", "Okay, see you tomorrow at the office then."], tr)
     assert res == ["Vi har dock ingen mer bourbon, det kan jag säga dig.", "Okej, vi ses i morgon på kontoret då."]
     assert len(calls) == 2
+
+
+def test_a_hole_where_the_vad_hears_speech_is_transcribed_again(engine, monkeypatch):
+    import numpy as np, types, importlib
+    monkeypatch.setitem(sys.modules, "onnx_asr", types.ModuleType("onnx_asr"))
+    sys.modules.pop("asubz_engine.parakeet", None)
+    P = importlib.import_module("asubz_engine.parakeet")
+    R = types.SimpleNamespace
+    mix = np.zeros(16000 * 6, dtype=np.float32)
+    probs = np.zeros(len(mix) // 512 + 1); probs[int(2.0 / 0.032):int(3.6 / 0.032)] = 0.9   # speech 2.0-3.6 s
+    words = [(0.5, 1.0, "they"), (1.0, 1.4, "are"), (4.0, 4.5, "disrupting")]
+    calls = []
+    def rec(x):
+        calls.append(len(x) / 16000)   # window from "are" to "disrupting": 1.0-4.5 s
+        return R(text="are how best disrupting", tokens=[" are", " how", " best", " disrupting"],
+                 timestamps=[0.0, 1.2, 1.8, 3.0], end_timestamps=[0.4, 1.6, 2.2, 3.5])
+    out = P.fill_holes(words, mix, probs, 0.0, 6.0, 0.4, rec)
+    assert [w[2] for w in out] == ["they", "are", "how", "best", "disrupting"]
+    assert calls == [3.5]
+    assert P.fill_holes(words, mix, np.zeros_like(probs), 0.0, 6.0, 0.4, rec) == words   # no speech: no second pass
