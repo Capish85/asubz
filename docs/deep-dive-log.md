@@ -741,3 +741,12 @@ dashboard uninstall that couldn't remove it): the likeliest way 0.5.14.0 vanishe
 Last night the server ran 0.5.2.0 for an hour with nothing in asubz.log. Now the start-up tidy-up also looks for a newer
 Asubz folder with its DLL that isn't marked Deleted and logs a warning naming both versions, the newer one's status,
 and the fix (restart the Jellyfin service). Newer folders are never touched.
+
+## Run 43 — one failing version no longer skips a film's other versions (2026-12-22)
+
+Server: still 0.5.14.0 (Jellyfin's plugin update hasn't run), idle, no Asubz errors. Read the new-item processor:
+items are queued once, wait for the file to settle and stop growing, and then each version of the film is processed
+(1080p and 4K shown as one movie). An error in one version escaped the loop over versions, so the remaining versions
+were skipped without a word; the scheduled task and "Generate now" already caught errors per version. Now each version
+is caught on its own (an unavailable engine still stops the item). No unit test: the loop waits the real 2.5-minute
+settle time; covered by the build and the existing suite.

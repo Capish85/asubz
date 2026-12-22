@@ -155,8 +155,17 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                         _log.LogWarning("Asubz: engine unreachable, {Path} left for the scheduled task", item.Path);
                         continue;
                     }
-                    if (await _generator.ProcessAsync(item, engine, null, ct).ConfigureAwait(false))
-                        _refresher.Refresh(item);
+                    try
+                    {
+                        if (await _generator.ProcessAsync(item, engine, null, ct).ConfigureAwait(false))
+                            _refresher.Refresh(item);
+                    }
+                    catch (EngineUnavailableException) { throw; }   // no point trying the other versions now
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        // one version failing (a damaged 4K file, say) must not leave the film's other versions without subtitles
+                        _log.LogError(e, "Asubz: auto-processing failed for {Path}", item.Path);
+                    }
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
