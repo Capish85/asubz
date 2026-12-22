@@ -15,6 +15,7 @@ public class LibraryMonitorTests
     [Fact]
     public async Task The_folder_watcher_ignores_the_subtitle_files_Asubz_writes()
     {
+        QuietPaths.Hold = TimeSpan.Zero;   // reported at once here; the hold has its own test
         var dir = Directory.CreateTempSubdirectory("asubz-monitor").FullName;
         var media = Path.Combine(dir, "Film (2026).mkv");
         File.WriteAllBytes(media, new byte[16]);
@@ -40,6 +41,7 @@ public class LibraryMonitorTests
     [Fact]
     public void Removing_leftover_subtitles_is_reported_to_the_folder_watcher()
     {
+        QuietPaths.Hold = TimeSpan.Zero;
         var dir = Directory.CreateTempSubdirectory("asubz-monitor-orphan").FullName;
         var media = Path.Combine(dir, "Gone (2020).mkv");
         var sub = Path.Combine(dir, "Gone (2020).sv.asubz.srt");
@@ -58,5 +60,24 @@ public class LibraryMonitorTests
 
         Assert.False(File.Exists(sub));
         Assert.Equal(new[] { "begin Gone (2020).sv.asubz.srt", "done Gone (2020).sv.asubz.srt refresh=False" }, calls);
+    }
+
+    [Fact]
+    public async Task Done_reaches_Jellyfin_only_after_the_hold()
+    {
+        var done = new List<string>();
+        var monitor = new Mock<ILibraryMonitor>(MockBehavior.Strict);
+        monitor.Setup(m => m.ReportFileSystemChangeComplete(It.IsAny<string>(), It.IsAny<bool>())).Callback<string, bool>((p, r) => { lock (done) done.Add($"{p} {r}"); });
+        QuietPaths.Hold = TimeSpan.FromMilliseconds(400);
+        try
+        {
+            QuietPaths.Done(monitor.Object, "/tv/x.sv.asubz.srt");
+            await Task.Delay(150);
+            lock (done) Assert.Empty(done);   // still ignored by Jellyfin: late network events don't trigger a refresh
+            for (var i = 0; i < 50 && done.Count == 0; i++) await Task.Delay(50);
+            lock (done) Assert.Equal(new[] { "/tv/x.sv.asubz.srt False" }, done);
+        }
+        finally { QuietPaths.Hold = TimeSpan.FromMinutes(3); }
+        QuietPaths.Done(null, "/tv/y.srt");   // no monitor: nothing to do
     }
 }

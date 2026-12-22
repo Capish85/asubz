@@ -123,7 +123,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             }
             finally
             {
-                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+                SubtitleGenerator.TryDelete(tmp);
             }
         }
     }

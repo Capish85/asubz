@@ -219,7 +219,7 @@ public sealed class GeneratedStore
     {
         Monitor?.ReportFileSystemChangeBeginning(path);
         try { File.Delete(path); }
-        finally { Monitor?.ReportFileSystemChangeComplete(path, false); }
+        finally { QuietPaths.Done(Monitor, path); }
     }
 
     public IReadOnlyDictionary<string, Entry> Snapshot() { lock (_lock) return new Dictionary<string, Entry>(_entries, PathCompare.Comparer); }

@@ -55,7 +55,7 @@ public class PauseWhilePlayingTests
         var sw = System.Diagnostics.Stopwatch.StartNew();
         await Assert.ThrowsAsync<YieldException>(() => new AudioExtractor("ffmpeg", NullLogger.Instance).ExtractAsync(src, 0, 1, wav, CancellationToken.None, () => watching));
         Assert.InRange(sw.Elapsed.TotalSeconds, 1, 15);
-        if (File.Exists(wav)) File.Delete(wav);   // ffmpeg has exited: its file isn't held open
+        Assert.True(SubtitleGenerator.TryDelete(wav));   // ffmpeg has exited: its file can be removed
         stop.Cancel();
     }
 
@@ -67,7 +67,7 @@ public class PauseWhilePlayingTests
         var wav = Path.Combine(Path.GetTempPath(), $"asubz-cancel-{Guid.NewGuid():N}.wav");
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new AudioExtractor("ffmpeg", NullLogger.Instance).ExtractAsync(src, 0, 1, wav, cts.Token));
-        if (File.Exists(wav)) File.Delete(wav);   // throws if ffmpeg still had it open
+        Assert.True(SubtitleGenerator.TryDelete(wav));
         stop.Cancel();
     }
 }
@@ -93,5 +93,20 @@ public class NotReadyTests
         await Assert.ThrowsAsync<ItemNotReadyException>(() => gen.ProcessAsync(item, null, null, CancellationToken.None));
         Assert.False(gen.Failures.Snapshot().ContainsKey(media));
         Assert.False(gen.Failures.ShouldSkip(media));
+    }
+}
+
+public class TryDeleteTests
+{
+    [Fact]
+    public async Task A_file_held_for_a_moment_is_still_deleted()
+    {
+        var f = Path.Combine(Path.GetTempPath(), $"asubz-held-{Guid.NewGuid():N}.wav");
+        var held = new FileStream(f, FileMode.Create, FileAccess.Write, FileShare.None);   // like a scanner briefly holding it
+        var release = Task.Delay(600).ContinueWith(_ => held.Dispose());
+        Assert.True(SubtitleGenerator.TryDelete(f));
+        await release;
+        Assert.False(File.Exists(f));
+        Assert.True(SubtitleGenerator.TryDelete(f));   // already gone: fine
     }
 }

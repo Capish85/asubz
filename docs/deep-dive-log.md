@@ -885,3 +885,19 @@ is waited for (up to 10 s). "The Cat in the Hat" was offered 5 minutes after it 
 streams, and failed with "no audio stream": that is now ItemNotReadyException, never a failure; new-item processing
 tries again every 2 minutes (up to 10 times), the scheduled task skips it for that run. Tests: an endless named-pipe
 source read by real ffmpeg stops within seconds of "watching" and leaves a deletable file; same after a cancel.
+
+## Run 55 — the cleanup made Jellyfin refresh the whole TV library; temp files held a moment (2026-12-22)
+
+At 15:43:42 the cleanup deleted 180 nonsense English subtitles (and their translations) in Naruto, Naruto Shippuden and
+One Piece; at 15:46:42 Jellyfin's watcher refreshed those three series and the whole `\\192.168.1.8\TV` library. Asubz
+reports every delete to ILibraryMonitor, but Jellyfin only ignores a reported path for 45 s after "complete"
+(LibraryMonitor.ReportFileSystemChangeComplete), and the share's change notifications came about two minutes later
+(server LibraryMonitorDelay is 60 s; refresh at +3:00). The events were in sibling folders, so the watcher rebased its
+refresher onto their parent (CreateRefresher "They are siblings"), the library root. Fix: QuietPaths.Done reports
+"complete" 3 minutes late for every write and delete, and the cleanup queues a refresh of each video it removed
+subtitles from itself, so nothing is missed. Not observed live yet: it shows on the next cleanup or large batch.
+
+A pause test failed once in five full runs: after ffmpeg had exited, its .wav still couldn't be deleted for a moment
+(most likely a virus scan of the newly closed file). Production did the same one-try delete, so such a file was left
+behind, and the delete right after reading the audio would have failed the whole item. Now SubtitleGenerator.TryDelete
+retries for up to 3 s everywhere a temp audio or subtitle file is removed; leftovers are still swept at the next run.

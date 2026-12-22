@@ -106,6 +106,21 @@ public sealed class SubtitleGenerator : IDisposable
     }
 
     /// <summary><see cref="CleanTempFiles(string, TimeSpan, DateTime)"/> on the plugin's temp folder, logging what it did.</summary>
+    /// <summary>Deletes a temporary file, trying again for a few seconds: just after ffmpeg exits, the file can still be
+    /// held for a moment (a virus scanner looking at the newly closed file), and one try then left it behind.</summary>
+    public static bool TryDelete(string path, int attempts = 10, int waitMs = 300)
+    {
+        for (var i = 1; ; i++)
+        {
+            try { if (File.Exists(path)) File.Delete(path); return true; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (i >= attempts) return false;
+                Thread.Sleep(waitMs);
+            }
+        }
+    }
+
     public void CleanTempFiles()
     {
         var n = CleanTempFiles(TempFolder, TimeSpan.FromHours(12), DateTime.UtcNow);
@@ -292,8 +307,7 @@ public sealed class SubtitleGenerator : IDisposable
             finally
             {
                 // cleanup must never replace the real error (a locked temp file on Windows, say)
-                try { if (tmp is not null && File.Exists(tmp)) File.Delete(tmp); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _log.LogDebug(e, "Asubz: could not delete {Tmp}", tmp); }
+                if (tmp is not null && !TryDelete(tmp)) _log.LogDebug("Asubz: could not delete {Tmp}; removed at the next run", tmp);
                 foreach (var l in missing)
                     foreach (var t in OurPaths(item.Path, l, cfg, MetadataFolder(item)).Select(x => x + ".tmp"))
                         try { if (File.Exists(t)) File.Delete(t); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -333,8 +347,8 @@ public sealed class SubtitleGenerator : IDisposable
             }
             finally
             {
-                _monitor?.ReportFileSystemChangeComplete(dest + ".tmp", false);
-                _monitor?.ReportFileSystemChangeComplete(dest, false);
+                QuietPaths.Done(_monitor, dest + ".tmp");
+                QuietPaths.Done(_monitor, dest);
             }
         }
         return null;
@@ -433,7 +447,7 @@ public sealed class SubtitleGenerator : IDisposable
         _log.LogInformation("Asubz: {Path}: extracting audio stream {Idx} ({Ch} ch)", item.Path, audio.Index, audio.Channels);
         await new AudioExtractor(_encoder.EncoderPath, _log).ExtractAsync(item.Path, audio.Index, audio.Channels, wav, ct, _yieldWhen).ConfigureAwait(false);
         var pcm = Wav.ReadDialogue16k(wav, out var source);
-        File.Delete(wav);
+        TryDelete(wav);   // a moment's hold on it must not fail the item
         if (audio.Channels > 2) _log.LogInformation("Asubz: {Path}: speech from the {Source}", item.Path, source);
         if (Incomplete(pcm.Length / 16000.0, item.RunTimeTicks) is { } cut) throw new SkipItemException(cut);
         progress?.Report(10);
@@ -515,7 +529,7 @@ public sealed class SubtitleGenerator : IDisposable
 
         // The engine always produces English first; sv/es are translated from it.
         var id = await engine.SubmitAsync(flac, missing.Where(l => l != "en"), ct).ConfigureAwait(false);
-        File.Delete(flac);
+        TryDelete(flac);
         var st = await engine.WaitAsync(id, TimeSpan.FromMinutes(Math.Max(5, cfg.JobTimeoutMinutes)),
             s => progress?.Report(5 + 90 * s.Progress), ct).ConfigureAwait(false);
         _log.LogInformation("Asubz: {Path}: engine finished (spoken language {Lang})", item.Path, st.Language);

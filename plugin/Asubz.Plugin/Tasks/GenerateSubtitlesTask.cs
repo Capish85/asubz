@@ -45,6 +45,8 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             const string why = "an earlier English subtitle read like another language spelled as English (removed with its translations)";
             _generator.Failures.RecordPermanent(video, why);
             _log.LogInformation("Asubz: {Path}: removed our subtitles, {Reason}", video, why);
+            // Jellyfin's watcher is told to look away (QuietPaths), so the video is refreshed here to drop the subtitles
+            if (_library.FindByPath(video, false) is { } gone) _refresher.Refresh(gone);
         }
 
         var candidates = _library.GetItemList(new InternalItemsQuery
