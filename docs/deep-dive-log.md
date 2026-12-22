@@ -930,3 +930,13 @@ Found: new-item processing is one item at a time, and run 54's retry of a video 
 place, 2 min × up to 10, holding up every new video behind it for up to 20 minutes. Now it goes back to the end of the
 queue (AutoProcessor.Requeue, not before 2 minutes, once only if a library event queued it meanwhile) and the others
 go first. Server: unchanged (0.5.18.0, separate engine ticked with none running; asked the user).
+
+## Run 59 — the subtitle reader dropped number-only dialogue; a damaged timing line threw (2026-12-22)
+
+Run 53's Srt.Read (used to translate from a video's own English subtitles) removed every trailing all-digits line of
+a block as "the next block's number", so a last line of dialogue that is only a number ("What year was it?" / "1984")
+was lost. Now a trailing number is removed only after a blank line, or when it is the number the next block should
+have. An hour field of 11 digits made int.Parse throw OverflowException outside the reader's error handling, which
+would have counted the video as failed; the timing pattern now takes at most 3 digits of hours (the line is then
+not a timing line). The speaker-label rule (uppercase words and a colon at the start of a line) was read and left.
+Server: unchanged (0.5.18.0; separate engine ticked with none running, nothing made since 16:28; asked the user).

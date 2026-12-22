@@ -17,6 +17,23 @@ public class EnglishTextTests
         Assert.Equal(c.Select(x => x.Text), Srt.Read(Srt.Write(c)).Select(x => x.Text));
     }
 
+    [Fact]
+    public void A_line_of_dialogue_that_is_only_a_number_is_kept()
+    {
+        var srt = "1\n00:00:01,000 --> 00:00:02,000\nWhat year was it?\n1984\n\n2\n00:00:03,000 --> 00:00:04,000\nHow many?\n\n" +
+                  "3\n00:00:05,000 --> 00:00:06,000\n12\n\n4\n00:00:07,000 --> 00:00:08,000\nNo blank line before the next number\n5\n00:00:09,000 --> 00:00:10,000\nEnd\n";
+        var c = Srt.Read(srt);
+        Assert.Equal(new[] { "What year was it?\n1984", "How many?", "12", "No blank line before the next number", "End" }, c.Select(x => x.Text));
+    }
+
+    [Fact]
+    public void A_damaged_timing_line_does_not_throw()
+    {
+        var srt = "1\n99999999999:00:01,000 --> 99999999999:00:02,000\nBroken\n\n2\n00:00:03,000 --> 00:00:04,000\nFine\n";
+        var c = Srt.Read(srt);
+        Assert.Equal("Fine", Assert.Single(c).Text);
+    }
+
     [Theory]
     [InlineData("<i>I know.</i>", "I know.")]
     [InlineData("{\\an8}Somewhere in Ohio", "Somewhere in Ohio")]

@@ -124,7 +124,7 @@ public static class Srt
     }
 
     private static readonly System.Text.RegularExpressions.Regex Timing = new(
-        @"(\d+):(\d{1,2}):(\d{1,2})[,.](\d{1,3})\s*-->\s*(\d+):(\d{1,2}):(\d{1,2})[,.](\d{1,3})", System.Text.RegularExpressions.RegexOptions.Compiled);
+        @"(\d{1,3}):(\d{1,2}):(\d{1,2})[,.](\d{1,3})\s*-->\s*(\d{1,3}):(\d{1,2}):(\d{1,2})[,.](\d{1,3})", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>Cues of an SRT file: tolerates a BOM, CRLF, missing or wrong numbers, "." before the milliseconds and blank
     /// lines inside a block (a block runs to the next timing line). Sorted by start.</summary>
@@ -136,7 +136,14 @@ public static class Srt
         void Flush()
         {
             if (cur is null) return;
-            while (text.Count > 0 && (text[^1].Trim().Length == 0 || IsNumber(text[^1]))) text.RemoveAt(text.Count - 1);   // next block's number
+            TrimBlank(text);
+            // the next block's number: after a blank line, or the number that block should have. Not a line of
+            // dialogue that is only a number ("What year?" / "1984"), which used to be dropped (run 59)
+            if (text.Count > 0 && IsNumber(text[^1]) && ((text.Count > 1 && text[^2].Trim().Length == 0) || text[^1].Trim() == (res.Count + 2).ToString(CultureInfo.InvariantCulture)))
+            {
+                text.RemoveAt(text.Count - 1);
+                TrimBlank(text);
+            }
             cur.Text = string.Join('\n', text.Select(t => t.Trim()).Where(t => t.Length > 0));
             res.Add(cur); text.Clear();
         }
@@ -155,6 +162,11 @@ public static class Srt
         Flush();
         res.Sort((x, y) => x.Start.CompareTo(y.Start));
         return res;
+    }
+
+    private static void TrimBlank(List<string> text)
+    {
+        while (text.Count > 0 && text[^1].Trim().Length == 0) text.RemoveAt(text.Count - 1);
     }
 
     private static bool IsNumber(string l) => l.Trim().Length > 0 && l.Trim().All(char.IsDigit);
