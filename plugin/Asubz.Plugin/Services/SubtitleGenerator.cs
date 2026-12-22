@@ -373,7 +373,7 @@ public sealed class SubtitleGenerator : IDisposable
         List<Cue>? fromText = null;
         if (english is not null && cfg.TranslateFromSubtitles && !missing.Contains("en") && missing.Count > 0)
         {
-            var (got, why) = await new EnglishText.Reader(_encoder.EncoderPath, TempFolder).ReadAsync(item.Path, english, item.RunTimeTicks, ct).ConfigureAwait(false);
+            var (got, why) = await new EnglishText.Reader(_encoder.EncoderPath, TempFolder).ReadAsync(item.Path, english, item.RunTimeTicks, ct, _yieldWhen).ConfigureAwait(false);
             if (got is not null)
             {
                 fromText = got;

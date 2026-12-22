@@ -901,3 +901,13 @@ A pause test failed once in five full runs: after ffmpeg had exited, its .wav st
 (most likely a virus scan of the newly closed file). Production did the same one-try delete, so such a file was left
 behind, and the delete right after reading the audio would have failed the whole item. Now SubtitleGenerator.TryDelete
 retries for up to 3 s everywhere a temp audio or subtitle file is removed; leftovers are still swept at the next run.
+
+## Run 56 — the English-subtitle read steps aside for streams too (2026-12-22)
+
+Review of runs 53–55. The step-aside retry in the scheduled task is right (`n--`, then the gate at the top of the loop
+waits and the same item is redone). Gap: since run 53 a video that only lacks translations can be translated from its
+own English subtitles, and pulling an embedded track out with ffmpeg reads the whole file over the share, like the
+audio read, but it neither stepped aside for a stream nor waited for a killed ffmpeg before deleting its file. Now
+EnglishText.Reader checks every 5 s (YieldCheck) and throws YieldException like AudioExtractor, and waits for ffmpeg's
+exit on a cancel or timeout. Test: real ffmpeg reading an endless .ass through a named pipe stops within seconds of
+"watching". Server: idle since the task was cancelled at 16:28 (nothing new in asubz.log).

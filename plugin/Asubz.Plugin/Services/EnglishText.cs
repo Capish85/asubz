@@ -81,10 +81,10 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     {
         public static TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(10);
 
-        public async Task<(List<Cue>? Cues, string Why)> ReadAsync(string mediaPath, EnglishText e, long? runTimeTicks, CancellationToken ct)
+        public async Task<(List<Cue>? Cues, string Why)> ReadAsync(string mediaPath, EnglishText e, long? runTimeTicks, CancellationToken ct, Func<bool>? yieldWhen = null)
         {
             string text;
-            try { text = await TextAsync(mediaPath, e, ct).ConfigureAwait(false); }
+            try { text = await TextAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false); }
             catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException
                                           or System.ComponentModel.Win32Exception)
             {
@@ -95,7 +95,10 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             return why is null ? (cues, "") : (null, why);
         }
 
-        private async Task<string> TextAsync(string mediaPath, EnglishText e, CancellationToken ct)
+        /// <summary>How often a running subtitle read checks whether it should step aside.</summary>
+        public static TimeSpan YieldCheck { get; set; } = TimeSpan.FromSeconds(5);
+
+        private async Task<string> TextAsync(string mediaPath, EnglishText e, CancellationToken ct, Func<bool>? yieldWhen)
         {
             if (e.ExternalPath is { } file && Path.GetExtension(file).Equals(".srt", StringComparison.OrdinalIgnoreCase))
                 return await File.ReadAllTextAsync(file, ct).ConfigureAwait(false);
@@ -111,10 +114,28 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 limit.CancelAfter(Timeout);
                 var err = p.StandardError.ReadToEndAsync(limit.Token);
-                try { await p.WaitForExitAsync(limit.Token).ConfigureAwait(false); }
+                try
+                {
+                    // an embedded track means reading the whole file over the network: step aside for a stream like the
+                    // audio read does (pause while playing)
+                    var exit = p.WaitForExitAsync(limit.Token);
+                    while (!exit.IsCompleted)
+                    {
+                        await Task.WhenAny(exit, Task.Delay(YieldCheck, limit.Token)).ConfigureAwait(false);
+                        limit.Token.ThrowIfCancellationRequested();
+                        if (!exit.IsCompleted && yieldWhen?.Invoke() == true)
+                        {
+                            try { p.Kill(true); } catch { /* already gone */ }
+                            try { p.WaitForExit(10000); } catch (InvalidOperationException) { }
+                            throw new YieldException("someone started watching");
+                        }
+                    }
+                    await exit.ConfigureAwait(false);
+                }
                 catch (OperationCanceledException)
                 {
                     try { p.Kill(true); } catch { /* already gone */ }
+                    try { p.WaitForExit(10000); } catch (InvalidOperationException) { }   // let go of tmp before it is deleted
                     if (ct.IsCancellationRequested) throw;
                     throw new TimeoutException($"ffmpeg took over {Timeout.TotalMinutes:F0} min");
                 }

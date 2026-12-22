@@ -110,3 +110,44 @@ public class TryDeleteTests
         Assert.True(SubtitleGenerator.TryDelete(f));   // already gone: fine
     }
 }
+
+/// <summary>Run 56: reading the video's own English subtitles (a whole-file read for an embedded track) steps aside too.</summary>
+public class SubtitleReadYieldTests
+{
+    [FfmpegFact]
+    public async Task A_running_subtitle_read_stops_when_someone_starts_watching()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var name = $"asubz-test-{Guid.NewGuid():N}.ass";
+        using var stop = new CancellationTokenSource();
+        var server = Task.Run(async () =>
+        {
+            await using var pipe = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            await pipe.WaitForConnectionAsync(stop.Token);
+            try
+            {
+                await pipe.WriteAsync(System.Text.Encoding.UTF8.GetBytes(
+                    "[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"), stop.Token);
+                for (var i = 0; !stop.IsCancellationRequested; i++)
+                {
+                    await pipe.WriteAsync(System.Text.Encoding.UTF8.GetBytes($"Dialogue: 0,0:00:{i % 60:00}.00,0:00:{i % 60:00}.50,Default,,0,0,0,,Line {i}\n"), stop.Token);
+                    await Task.Delay(100, stop.Token);
+                }
+            }
+            catch (Exception e) when (e is IOException or OperationCanceledException) { }
+        });
+        var old = EnglishText.Reader.YieldCheck;
+        EnglishText.Reader.YieldCheck = TimeSpan.FromMilliseconds(200);
+        try
+        {
+            var watching = false;
+            _ = Task.Delay(1500).ContinueWith(_ => watching = true);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var reader = new EnglishText.Reader("ffmpeg", Path.GetTempPath());
+            await Assert.ThrowsAsync<YieldException>(() => reader.ReadAsync("unused.mkv", new EnglishText(null, @"\\.\pipe\" + name, "English", false),
+                null, CancellationToken.None, () => watching));
+            Assert.InRange(sw.Elapsed.TotalSeconds, 1, 15);
+        }
+        finally { EnglishText.Reader.YieldCheck = old; stop.Cancel(); }
+    }
+}
