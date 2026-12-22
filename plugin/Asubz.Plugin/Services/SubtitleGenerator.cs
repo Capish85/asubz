@@ -12,6 +12,12 @@ namespace Asubz.Plugin.Services;
 /// remembered so it isn't retried until the file changes.</summary>
 public sealed class SkipItemException(string reason) : Exception(reason);
 
+/// <summary>Jellyfin hasn't read the file's streams yet (a video just added): try again later, not a failure.</summary>
+public sealed class ItemNotReadyException(string reason) : Exception(reason);
+
+/// <summary>Work on the item was stopped because someone started watching (pause while playing): redo it later, not a failure.</summary>
+public sealed class YieldException(string reason) : Exception(reason);
+
 /// <summary>Reports immediately on the caller's thread (Progress&lt;T&gt; posts later and can arrive after "100 %").</summary>
 public sealed class SyncProgress(Action<double> report) : IProgress<double>
 {
@@ -200,17 +206,22 @@ public sealed class SubtitleGenerator : IDisposable
     /// <param name="engine">Remote engine client, or null for the built-in engine.</param>
     /// <returns>true when subtitles were written. Throws on failure (recorded in <see cref="Failures"/>).</returns>
     private volatile string? _current;
+    private Func<bool>? _yieldWhen;   // set for the item in progress (one at a time, under _gate)
 
     /// <summary>The video being processed right now, or null (for the settings page).</summary>
     public string? Current => _current;
 
-    public async Task<bool> ProcessAsync(BaseItem item, EngineClient? engine, IProgress<double>? progress, CancellationToken ct)
+    /// <param name="yieldWhen">Checked every few seconds while the file is read over the network: when it turns true the
+    /// read stops and <see cref="YieldException"/> is thrown (someone started watching; "Generate now" passes none).</param>
+    public async Task<bool> ProcessAsync(BaseItem item, EngineClient? engine, IProgress<double>? progress, CancellationToken ct,
+        Func<bool>? yieldWhen = null)
     {
         var cfg = Plugin.Instance?.Configuration ?? throw new InvalidOperationException("Asubz is not initialised");
         if (!IsCandidate(item) || Failures.ShouldSkip(item.Path)) return false;
 
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         _current = item.Path;
+        _yieldWhen = yieldWhen;
         try
         {
             var streams = _sources.GetMediaStreams(item.Id);
@@ -226,7 +237,9 @@ public sealed class SubtitleGenerator : IDisposable
                 new AudioCandidate(StreamPicker.FileIndex(s.Index, numbering), s.Language, s.Channels ?? 2, s.IsDefault, s.Title, false)).ToList();
             // the built-in engine only understands English: prefer an English track (e.g. the original under a default dub)
             var audio = StreamPicker.Pick(candidates, engine is null ? "en" : null);
-            if (audio is null) throw new InvalidOperationException("no audio stream");
+            // a video just added can be offered before Jellyfin has read its streams (seen: "The Cat in the Hat", 5 min
+            // after it arrived, had English 5.1 audio but no streams listed yet)
+            if (audio is null) throw new ItemNotReadyException("Jellyfin lists no audio stream for it (yet)");
             // untagged audio is taken as English, unless the release name says otherwise (Parakeet turns Swedish
             // speech into English-sounding nonsense, which would then be translated)
             var released = engine is null && StreamPicker.LanguageUnknown(audio) ? StreamPicker.ReleaseLanguage(item.Path) : null;
@@ -269,6 +282,7 @@ public sealed class SubtitleGenerator : IDisposable
                 return false;
             }
             catch (OperationCanceledException) { throw; }
+            catch (YieldException) { throw; }   // someone started watching: redone later, not this file's fault
             catch (EngineUnavailableException) { throw; }   // engine outage / model download: not this file's fault
             catch (Exception e)
             {
@@ -285,7 +299,7 @@ public sealed class SubtitleGenerator : IDisposable
                         try { if (File.Exists(t)) File.Delete(t); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
         }
-        finally { _current = null; _gate.Release(); }
+        finally { _current = null; _yieldWhen = null; _gate.Release(); }
     }
 
     /// <summary>Writes next to the video, or into Jellyfin's metadata folder for the item when the media folder is
@@ -417,7 +431,7 @@ public sealed class SubtitleGenerator : IDisposable
         var wav = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.wav");
         setTmp(wav);
         _log.LogInformation("Asubz: {Path}: extracting audio stream {Idx} ({Ch} ch)", item.Path, audio.Index, audio.Channels);
-        await new AudioExtractor(_encoder.EncoderPath, _log).ExtractAsync(item.Path, audio.Index, audio.Channels, wav, ct).ConfigureAwait(false);
+        await new AudioExtractor(_encoder.EncoderPath, _log).ExtractAsync(item.Path, audio.Index, audio.Channels, wav, ct, _yieldWhen).ConfigureAwait(false);
         var pcm = Wav.ReadDialogue16k(wav, out var source);
         File.Delete(wav);
         if (audio.Channels > 2) _log.LogInformation("Asubz: {Path}: speech from the {Source}", item.Path, source);
@@ -495,7 +509,7 @@ public sealed class SubtitleGenerator : IDisposable
         var flac = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.flac");
         setTmp(flac);
         _log.LogInformation("Asubz: {Path}: extracting audio stream {Idx} ({Ch} ch)", item.Path, audio.Index, audio.Channels);
-        await new AudioExtractor(_encoder.EncoderPath, _log).ExtractAsync(item.Path, audio.Index, audio.Channels, flac, ct).ConfigureAwait(false);
+        await new AudioExtractor(_encoder.EncoderPath, _log).ExtractAsync(item.Path, audio.Index, audio.Channels, flac, ct, _yieldWhen).ConfigureAwait(false);
         if (Flac.Seconds(flac) is { } sec && Incomplete(sec, item.RunTimeTicks) is { } cut) throw new SkipItemException(cut);
         progress?.Report(5);
 

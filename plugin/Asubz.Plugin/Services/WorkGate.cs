@@ -32,7 +32,18 @@ public sealed class WorkGate
     /// <summary>A video is playing (not paused) in some session. A paused player is ignored: Jellyfin keeps an idle
     /// paused session for a long time, and it would otherwise hold up the work for hours.</summary>
     public bool SomeoneWatching() =>
-        _sessions.Sessions.Any(s => s.NowPlayingItem is { MediaType: MediaType.Video } && s.PlayState is not { IsPaused: true });
+        _sessions.Sessions.Any(s => IsWatching(s.NowPlayingItem?.MediaType, s.PlayState?.IsPaused == true, s.LastPlaybackCheckIn, DateTime.UtcNow));
+
+    /// <summary>A player that has said nothing for this long is taken as gone (an app closed or a TV switched off without
+    /// reporting a stop): playing clients report their position every few seconds, and a vanished one must not hold up
+    /// the work until Jellyfin forgets the session.</summary>
+    public static readonly TimeSpan SilentPlayer = TimeSpan.FromMinutes(10);
+
+    public static bool IsWatching(MediaType? type, bool paused, DateTime lastCheckInUtc, DateTime nowUtc) =>
+        type == MediaType.Video && !paused && nowUtc - lastCheckInUtc < SilentPlayer;
+
+    /// <summary>For work in progress: true when it should step aside now (pause while playing is on and someone watches).</summary>
+    public bool ShouldYield() => Plugin.Instance?.Configuration is { PauseWhilePlaying: true } && SomeoneWatching();
 
     /// <summary>Why work has to wait now, or null when it may go ahead.</summary>
     public string? WaitReason(PluginConfiguration cfg)

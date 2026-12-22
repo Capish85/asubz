@@ -1,0 +1,97 @@
+using System.IO.Pipes;
+using Asubz.Plugin.Services;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+using MediaType = Jellyfin.Data.Enums.MediaType;
+
+/// <summary>Run 54: pause while playing also stops an audio read already under way, a vanished player doesn't hold
+/// the work up, and a stopped ffmpeg's half-written file can be deleted at once.</summary>
+public class PauseWhilePlayingTests
+{
+    [Fact]
+    public void Only_a_video_playing_and_reporting_counts_as_watching()
+    {
+        var now = DateTime.UtcNow;
+        Assert.True(WorkGate.IsWatching(MediaType.Video, false, now.AddSeconds(-10), now));
+        Assert.False(WorkGate.IsWatching(MediaType.Video, true, now.AddSeconds(-10), now));      // paused
+        Assert.False(WorkGate.IsWatching(MediaType.Audio, false, now.AddSeconds(-10), now));     // music
+        Assert.False(WorkGate.IsWatching(null, false, now, now));                               // nothing playing
+        Assert.False(WorkGate.IsWatching(MediaType.Video, false, now.AddMinutes(-11), now));     // player gone silent
+    }
+
+    /// <summary>An endless, slow source like a busy network share: a WAV header claiming hours, then silence trickling in.</summary>
+    private static (string Path, CancellationTokenSource Stop) EndlessPipe()
+    {
+        var name = "asubz-test-" + Guid.NewGuid().ToString("N");
+        var stop = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            await using var pipe = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            await pipe.WaitForConnectionAsync(stop.Token);
+            var h = new byte[44];
+            "RIFF"u8.CopyTo(h); BitConverter.GetBytes(int.MaxValue).CopyTo(h, 4); "WAVEfmt "u8.CopyTo(h.AsSpan(8));
+            BitConverter.GetBytes(16).CopyTo(h, 16); BitConverter.GetBytes((short)1).CopyTo(h, 20); BitConverter.GetBytes((short)1).CopyTo(h, 22);
+            BitConverter.GetBytes(16000).CopyTo(h, 24); BitConverter.GetBytes(32000).CopyTo(h, 28); BitConverter.GetBytes((short)2).CopyTo(h, 32);
+            BitConverter.GetBytes((short)16).CopyTo(h, 34); "data"u8.CopyTo(h.AsSpan(36)); BitConverter.GetBytes(int.MaxValue - 36).CopyTo(h, 40);
+            try
+            {
+                await pipe.WriteAsync(h, stop.Token);
+                var chunk = new byte[32000];
+                while (!stop.IsCancellationRequested) { await pipe.WriteAsync(chunk, stop.Token); await Task.Delay(100, stop.Token); }
+            }
+            catch (Exception e) when (e is IOException or OperationCanceledException) { }   // ffmpeg killed, or test over
+        });
+        return (@"\\.\pipe\" + name, stop);
+    }
+
+    [FfmpegFact]
+    public async Task A_running_audio_read_stops_when_someone_starts_watching()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // the endless source is a Windows named pipe
+        var (src, stop) = EndlessPipe();
+        var wav = Path.Combine(Path.GetTempPath(), $"asubz-yield-{Guid.NewGuid():N}.wav");
+        var watching = false;
+        _ = Task.Delay(1500).ContinueWith(_ => watching = true);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        await Assert.ThrowsAsync<YieldException>(() => new AudioExtractor("ffmpeg", NullLogger.Instance).ExtractAsync(src, 0, 1, wav, CancellationToken.None, () => watching));
+        Assert.InRange(sw.Elapsed.TotalSeconds, 1, 15);
+        if (File.Exists(wav)) File.Delete(wav);   // ffmpeg has exited: its file isn't held open
+        stop.Cancel();
+    }
+
+    [FfmpegFact]
+    public async Task A_cancelled_audio_read_leaves_a_file_that_can_be_deleted()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (src, stop) = EndlessPipe();
+        var wav = Path.Combine(Path.GetTempPath(), $"asubz-cancel-{Guid.NewGuid():N}.wav");
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new AudioExtractor("ffmpeg", NullLogger.Instance).ExtractAsync(src, 0, 1, wav, cts.Token));
+        if (File.Exists(wav)) File.Delete(wav);   // throws if ffmpeg still had it open
+        stop.Cancel();
+    }
+}
+
+/// <summary>Run 54: a video offered before Jellyfin has read its streams is "not ready", not a failure.</summary>
+[Collection("Plugin.Instance")]
+public class NotReadyTests
+{
+    [Fact]
+    public async Task A_video_without_streams_yet_is_not_ready_and_not_a_failure()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-notready").FullName;
+        var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "just arrived");
+        var item = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Moq.Mock<MediaBrowser.Controller.Library.IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaBrowser.Model.Entities.MediaStream>());
+        var enc = new Moq.Mock<MediaBrowser.Controller.MediaEncoding.IMediaEncoder>(); enc.SetupGet(e => e.EncoderPath).Returns("ffmpeg");
+        var http = new Moq.Mock<IHttpClientFactory>();
+        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { GenerateEnglish = true, GenerateSwedish = false, GenerateSpanish = false };
+        PluginWiringTests.EnsurePlugin(cfg);
+        var gen = new SubtitleGenerator(src.Object, enc.Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
+
+        await Assert.ThrowsAsync<ItemNotReadyException>(() => gen.ProcessAsync(item, null, null, CancellationToken.None));
+        Assert.False(gen.Failures.Snapshot().ContainsKey(media));
+        Assert.False(gen.Failures.ShouldSkip(media));
+    }
+}

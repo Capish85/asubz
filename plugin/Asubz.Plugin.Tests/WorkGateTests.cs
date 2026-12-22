@@ -17,7 +17,7 @@ public class WorkGateTests
 {
     private static SessionInfo Session(MediaType? playing, bool paused = false)
     {
-        var s = new SessionInfo(new Mock<ISessionManager>().Object, NullLogger.Instance);
+        var s = new SessionInfo(new Mock<ISessionManager>().Object, NullLogger.Instance) { LastPlaybackCheckIn = DateTime.UtcNow };   // a playing client reports in
         if (playing is { } t) s.NowPlayingItem = new BaseItemDto { MediaType = t };
         s.PlayState = new PlayerStateInfo { IsPaused = paused };
         return s;

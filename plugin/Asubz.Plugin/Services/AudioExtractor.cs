@@ -52,14 +52,16 @@ public sealed class AudioExtractor
         }
     }
 
-    public async Task ExtractAsync(string input, int streamIndex, int channels, string output, CancellationToken ct)
+    /// <param name="yieldWhen">Looked at every few seconds: when true, ffmpeg is stopped and <see cref="YieldException"/>
+    /// thrown, so a stream that just started gets the network and the disk (pause while playing).</param>
+    public async Task ExtractAsync(string input, int streamIndex, int channels, string output, CancellationToken ct, Func<bool>? yieldWhen = null)
     {
         var psi = new ProcessStartInfo(_ffmpeg) { RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in BuildArgs(input, streamIndex, channels, output)) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("could not start ffmpeg");
         LowerPriority(p);
         var err = p.StandardError.ReadToEndAsync(ct);
-        var stalled = false;
+        var stalled = false; var yielded = false;
         try
         {
             // watchdog: the output must keep growing
@@ -69,6 +71,12 @@ public sealed class AudioExtractor
             {
                 await Task.WhenAny(exit, Task.Delay(TimeSpan.FromSeconds(Math.Min(5, StallTimeout.TotalSeconds / 2)), ct)).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
+                if (!exit.IsCompleted && yieldWhen?.Invoke() == true)
+                {
+                    yielded = true;
+                    try { p.Kill(true); } catch { /* already gone */ }
+                    break;
+                }
                 var size = File.Exists(output) ? new FileInfo(output).Length : 0;
                 if (size != lastSize) { lastSize = size; lastGrowth = DateTime.UtcNow; }
                 else if (DateTime.UtcNow - lastGrowth > StallTimeout && !exit.IsCompleted)
@@ -80,7 +88,15 @@ public sealed class AudioExtractor
             }
             await p.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) { try { p.Kill(true); } catch { /* already gone */ } throw; }
+        catch (OperationCanceledException)
+        {
+            try { p.Kill(true); } catch { /* already gone */ }
+            // let it exit before the caller deletes its half-written file: a file still open can't be deleted on Windows
+            // (run 54: a cancelled run left a 109 MB .wav in Jellyfin's temp folder)
+            try { p.WaitForExit(10000); } catch (InvalidOperationException) { }
+            throw;
+        }
+        if (yielded) throw new YieldException("someone started watching");
         if (stalled)
             throw new TimeoutException($"ffmpeg made no progress for {StallTimeout.TotalMinutes:F0} min reading {input} (stalled share or broken file)");
         if (p.ExitCode != 0)

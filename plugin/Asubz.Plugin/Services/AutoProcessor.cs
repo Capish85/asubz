@@ -121,6 +121,10 @@ public sealed class AutoProcessor : IHostedService, IDisposable
 
     public static readonly TimeSpan SizeCheckInterval = TimeSpan.FromSeconds(30);
 
+    /// <summary>A video Jellyfin hasn't read yet (no streams listed) is tried again this often, up to this many times.</summary>
+    public static TimeSpan NotReadyDelay { get; set; } = TimeSpan.FromMinutes(2);
+    public const int NotReadyAttempts = 10;
+
     private async Task RunAsync(CancellationToken ct)
     {
         await foreach (var (id, added) in _queue.Reader.ReadAllAsync(ct).ConfigureAwait(false))
@@ -151,20 +155,41 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                     if (_generator.Missing(item, cfg).Count == 0) continue;
                     var engine = _generator.CreateEngine(cfg);
                     if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
-                    {
+                        {
                         _log.LogWarning("Asubz: engine unreachable, {Path} left for the scheduled task", item.Path);
                         continue;
                     }
-                    try
+                    for (var attempt = 1; ; attempt++)
                     {
-                        if (await _generator.ProcessAsync(item, engine, null, ct).ConfigureAwait(false))
-                            _refresher.Refresh(item);
-                    }
-                    catch (EngineUnavailableException) { throw; }   // no point trying the other versions now
-                    catch (Exception e) when (e is not OperationCanceledException)
-                    {
-                        // one version failing (a damaged 4K file, say) must not leave the film's other versions without subtitles
-                        _log.LogError(e, "Asubz: auto-processing failed for {Path}", item.Path);
+                        try
+                        {
+                            if (await _generator.ProcessAsync(item, engine, null, ct, _gate.ShouldYield).ConfigureAwait(false))
+                                _refresher.Refresh(item);
+                            break;
+                        }
+                        catch (YieldException)
+                        {
+                            _log.LogInformation("Asubz: {Path}: stopped, someone started watching; it is redone when nobody is", item.Path);
+                            await _gate.WaitAsync(ct).ConfigureAwait(false);
+                        }
+                        catch (ItemNotReadyException e) when (attempt < NotReadyAttempts)
+                        {
+                            _log.LogInformation("Asubz: {Path}: {Reason}; trying again in {Min:F0} minutes", item.Path, e.Message, NotReadyDelay.TotalMinutes);
+                            await Task.Delay(NotReadyDelay, ct).ConfigureAwait(false);
+                            await _gate.WaitAsync(ct).ConfigureAwait(false);
+                        }
+                        catch (ItemNotReadyException e)
+                        {
+                            _log.LogWarning("Asubz: {Path}: {Reason}; left for the scheduled task", item.Path, e.Message);
+                            break;
+                        }
+                        catch (EngineUnavailableException) { throw; }   // no point trying the other versions now
+                        catch (Exception e) when (e is not OperationCanceledException)
+                        {
+                            // one version failing (a damaged 4K file, say) must not leave the film's other versions without subtitles
+                            _log.LogError(e, "Asubz: auto-processing failed for {Path}", item.Path);
+                            break;
+                        }
                     }
                 }
             }

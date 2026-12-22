@@ -73,13 +73,23 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             await _gate.WaitAsync(ct).ConfigureAwait(false);   // nobody watching, inside the allowed hours
             try
             {
-                if (await _generator.ProcessAsync(item, engine, itemProgress, ct).ConfigureAwait(false))
+                if (await _generator.ProcessAsync(item, engine, itemProgress, ct, _gate.ShouldYield).ConfigureAwait(false))
                 {
                     generated++;
                     _refresher.Refresh(item);   // lets Jellyfin index the new subtitle files of this item
                 }
             }
             catch (OperationCanceledException) { throw; }
+            catch (YieldException)
+            {
+                // someone started watching while this item's audio was being read: wait, then do the same item again
+                _log.LogInformation("Asubz: {Path}: stopped, someone started watching; it is redone when nobody is", item.Path);
+                n--;
+            }
+            catch (ItemNotReadyException e)
+            {
+                _log.LogInformation("Asubz: {Path}: skipped this run, {Reason}", item.Path, e.Message);
+            }
             catch (EngineUnavailableException e)
             {
                 _log.LogError(e, "Asubz: {Reason}; stopping this run (remaining items are retried next run)", e.Message);

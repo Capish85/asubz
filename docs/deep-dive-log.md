@@ -868,3 +868,20 @@ Measured on S06E01 and S06E03, against the human Swedish beside them: chrF 76.2 
 shown at their time 70.7 → 73.0% and 66.5 → 71.2%. Also fixed: a two-speaker line ("- Where? - Here.") is wrapped with
 each turn on its own line (the dash of the second turn used to end up at the end of the first line), in the plugin and
 the engine.
+
+## Run 54 — slow stream starts, pause while playing, a new film given up on (2026-12-22)
+
+Slow stream starts (user report): the Jellyfin server's 1 Gbps link was full (117 MB/s in) and the file server's TV
+disk ~50% busy (queue ~9). Most of it was Jellyfin's own library work (a scan since 11:28 refreshing every item:
+embedded-subtitle extraction, up to ~20 whole-file reads at once and 91 MB/s, chapter images, probing), plus Asubz's
+audio reads and the downloader. The user turned on "Wait while someone is watching". Checked it: it was only looked at
+before each item, so an audio read already under way kept the network during a stream start, and a player that
+vanished without reporting a stop would have held the work up until Jellyfin dropped the session. Now: while a
+background item's audio is read, the gate is checked every few seconds; when someone starts watching, ffmpeg is
+stopped (YieldException) and the item redone once nobody is (task and new-item processing; "Generate now" doesn't
+yield). A player that hasn't reported in for 10 minutes no longer counts. A cancelled run left a 109 MB .wav in
+Jellyfin's temp folder: ffmpeg was killed but not waited for, so the file was still open when it was deleted; now it
+is waited for (up to 10 s). "The Cat in the Hat" was offered 5 minutes after it arrived, before Jellyfin had read its
+streams, and failed with "no audio stream": that is now ItemNotReadyException, never a failure; new-item processing
+tries again every 2 minutes (up to 10 times), the scheduled task skips it for that run. Tests: an endless named-pipe
+source read by real ffmpeg stops within seconds of "watching" and leaves a deletable file; same after a cancel.
