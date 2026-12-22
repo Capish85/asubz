@@ -724,3 +724,10 @@ mean probability ≥ 0.7. Fair recall 93.54 → 94.45%, precision 94.34 → 94.4
 94.9→95.8, True Detective 88.4→89.3, Slow Horses 71.1→74.8); on four clips the merge beats both models.
 
 It needs Whisper, so it belongs in the GPU engine: run Parakeet (ONNX) next to Whisper there and merge per speech region.
+
+## Run 41 — timing rules under random input; translation length (2026-12-22)
+
+Server: idle (no task running, no new items), no errors. New test: 3,000 random word sequences (quick runs, long pauses,
+very short and very long words) through the cue builder with the 0.2 s lead-in: cues never overlap, never end before
+they start, and the first never starts after its word. Opus-MT cuts input at 510 tokens, but each request is one
+sentence of one cue (at most ~84 characters), so nothing is lost.
