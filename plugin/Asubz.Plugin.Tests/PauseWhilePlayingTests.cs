@@ -168,4 +168,37 @@ public class RequeueTests
         Assert.False(ap.Requeue(id, DateTime.UtcNow.AddMinutes(2)));   // already waiting: not twice
         Assert.Equal(1, ap.QueuedCount);
     }
+
+    [Fact]
+    public async Task While_the_engine_is_down_an_item_is_queued_again_until_the_limit()
+    {
+        PluginWiringTests.EnsurePlugin(new Asubz.Plugin.Configuration.PluginConfiguration());
+        var gen = new SubtitleGenerator(new Moq.Mock<MediaBrowser.Controller.Library.IMediaSourceManager>().Object,
+            new Moq.Mock<MediaBrowser.Controller.MediaEncoding.IMediaEncoder>().Object, new Moq.Mock<IHttpClientFactory>().Object, NullLogger<SubtitleGenerator>.Instance);
+        var lib = new Moq.Mock<MediaBrowser.Controller.Library.ILibraryManager>();
+        var ap = new AutoProcessor(lib.Object, gen, null!, null!, NullLogger<AutoProcessor>.Instance);
+        var id = Guid.NewGuid();
+        ap.EngineDown(id, "/m/Film.mkv", "the engine is unreachable");
+        Assert.Equal(1, ap.QueuedCount);   // kept, not "left for the scheduled task"
+        // the queue isn't running in this test: take it back out the way the worker would, then report it down again
+        for (var i = 2; i < AutoProcessor.EngineAttempts; i++)
+        {
+            Unqueue(ap, id);
+            ap.EngineDown(id, "/m/Film.mkv", "the engine is unreachable");
+            Assert.Equal(1, ap.QueuedCount);
+        }
+        Unqueue(ap, id);
+        ap.EngineDown(id, "/m/Film.mkv", "the engine is unreachable");   // the 36th: given up
+        Assert.Equal(0, ap.QueuedCount);
+        ap.EngineDown(id, "/m/Film.mkv", "the engine is unreachable");   // counting starts over afterwards
+        Assert.Equal(1, ap.QueuedCount);
+        await Task.CompletedTask;
+    }
+
+    private static void Unqueue(AutoProcessor ap, Guid id)
+    {
+        var f = typeof(AutoProcessor).GetField("_queued", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var lockObj = typeof(AutoProcessor).GetField("_burstLock", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(ap)!;
+        lock (lockObj) ((HashSet<Guid>)f.GetValue(ap)!).Remove(id);
+    }
 }

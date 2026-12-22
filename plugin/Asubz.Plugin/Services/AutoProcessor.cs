@@ -36,6 +36,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
 
     private readonly HashSet<Guid> _queued = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int> _notReady = new();   // tries per version
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int> _engineDown = new();   // tries per queued item
 
     /// <summary>Items waiting in the queue (each only once).</summary>
     public int QueuedCount { get { lock (_burstLock) return _queued.Count; } }
@@ -91,7 +92,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
             if (_queued.Contains(id)) return false;
             if (!AcceptBurst(nowUtc))
             {
-                if (!_burstLogged) _log.LogInformation("Asubz: many items are being added at once; they are left for the scheduled task 'Generate subtitles (Asubz)'");
+                if (!_burstLogged) _log.LogInformation("Asubz: many items are being added at once; they are left for the task 'Generate subtitles (Asubz)' (runs when started or on a schedule you give it)");
                 _burstLogged = true;
                 return false;
             }
@@ -138,6 +139,30 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     public static TimeSpan NotReadyDelay { get; set; } = TimeSpan.FromMinutes(2);
     public const int NotReadyAttempts = 10;
 
+    /// <summary>While the engine is down (a separate engine not running, models not downloadable) a new item is tried
+    /// again this often, up to this many times. It used to be "left for the scheduled task", but that task has no schedule
+    /// unless the user adds one, so the item was never done (run 62: "Killing Castro", engine switched on but not running).</summary>
+    public static TimeSpan EngineRetryDelay { get; set; } = TimeSpan.FromMinutes(10);
+    public const int EngineAttempts = 36;   // 6 hours
+
+    public void EngineDown(Guid id, string path, string why)
+    {
+        var tries = _engineDown.AddOrUpdate(id, 1, (_, n) => n + 1);
+        if (tries < EngineAttempts)
+        {
+            Requeue(id, DateTime.UtcNow + EngineRetryDelay);
+            if (tries == 1) _log.LogWarning("Asubz: {Path}: {Why}; trying again every {Min:F0} minutes for {Hours:F0} hours", path, why,
+                EngineRetryDelay.TotalMinutes, EngineRetryDelay.TotalHours * EngineAttempts);
+            else _log.LogDebug("Asubz: {Path}: {Why} (try {N})", path, why, tries);
+        }
+        else
+        {
+            _engineDown.TryRemove(id, out _);
+            _log.LogWarning("Asubz: {Path}: {Why}, still after {Hours:F0} hours; run \"Generate subtitles (Asubz)\" once it works", path, why,
+                EngineRetryDelay.TotalHours * EngineAttempts);
+        }
+    }
+
     private async Task RunAsync(CancellationToken ct)
     {
         await foreach (var (id, added) in _queue.Reader.ReadAllAsync(ct).ConfigureAwait(false))
@@ -149,8 +174,10 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                 finally { lock (_burstLock) _queued.Remove(id); }   // from now on, later events may queue it again
                 var newItem = _library.GetItemById(id);
                 if (newItem is null) continue;
+                var engineDown = false;
                 foreach (var item in ItemRefresher.WithVersions(newItem, _library).ToList())
                 {
+                    if (engineDown) break;
                     if (!SubtitleGenerator.IsCandidate(item)) continue;
                     var first = new FileInfo(item.Path);
                     var size = first.Exists ? first.Length : -1;
@@ -169,8 +196,8 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                     var engine = _generator.CreateEngine(cfg);
                     if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
                     {
-                        _log.LogWarning("Asubz: engine unreachable, {Path} left for the scheduled task", item.Path);
-                        continue;
+                        EngineDown(newItem.Id, item.Path, "the engine is unreachable");
+                        break;
                     }
                     while (true)
                     {
@@ -179,6 +206,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                             if (await _generator.ProcessAsync(item, engine, null, ct, _gate.ShouldYield).ConfigureAwait(false))
                                 _refresher.Refresh(item);
                             _notReady.TryRemove(item.Id, out _);
+                            _engineDown.TryRemove(newItem.Id, out _);
                             break;
                         }
                         catch (YieldException)
@@ -198,11 +226,16 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                             else
                             {
                                 _notReady.TryRemove(item.Id, out _);
-                                _log.LogWarning("Asubz: {Path}: {Reason}; left for the scheduled task", item.Path, e.Message);
+                                _log.LogWarning("Asubz: {Path}: {Reason}; run \"Generate subtitles (Asubz)\" to try again", item.Path, e.Message);
                             }
                             break;
                         }
-                        catch (EngineUnavailableException) { throw; }   // no point trying the other versions now
+                        catch (EngineUnavailableException e)
+                        {
+                            EngineDown(newItem.Id, item.Path, e.Message);   // no point trying the other versions now
+                            engineDown = true;
+                            break;
+                        }
                         catch (Exception e) when (e is not OperationCanceledException)
                         {
                             // one version failing (a damaged 4K file, say) must not leave the film's other versions without subtitles

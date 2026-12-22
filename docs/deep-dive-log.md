@@ -957,3 +957,13 @@ Server: unchanged (0.5.18.0; separate engine ticked with none running; asked the
 Released runs 58–60: a not-ready new video goes to the end of the queue, the subtitle reader keeps number-only
 dialogue and survives a damaged timing line, and commentary/signs/title-only forced tracks are never translated from.
 Server: still 0.5.18.0 with the separate engine ticked and none running (nothing made since 16:28; asked the user).
+
+## Run 62 — a new video was dropped while the engine was down (2026-12-23)
+
+Server: nothing logged since "Killing Castro" (18:41) was "left for the scheduled task, engine unreachable", and the
+Asubz task never ran overnight: it ships with no triggers ("manual until the user opts in") and the server has none.
+So a new video arriving while the engine is down (here: the separate engine ticked, none running) was never done unless
+the user started the task by hand. Now AutoProcessor.EngineDown puts it back in the queue every 10 minutes for 6 hours
+(EngineAttempts 36), for an unreachable engine and for EngineUnavailableException from processing alike; one warning
+at the start and one if it gives up. The settings text and the burst message now say the task runs only when started
+or given a schedule.

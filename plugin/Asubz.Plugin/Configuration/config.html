@@ -231,7 +231,8 @@
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label><input is="emby-checkbox" type="checkbox" id="AutoProcessNewItems" /><span>Generate automatically for newly added items</span></label>
                             <div class="fieldDescription">One at a time, once the file has stopped changing. When a whole library is added at once,
-                                the rest is left for the scheduled task.</div>
+                                the rest is left for the "Generate subtitles (Asubz)" task, which runs only when started or given a schedule
+                                (Dashboard → Scheduled Tasks). While the engine is down, a new item is tried again every 10 minutes for 6 hours.</div>
                         </div>
                     </fieldset>
                     <fieldset class="az-section">
