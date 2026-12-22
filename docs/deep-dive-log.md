@@ -940,3 +940,14 @@ have. An hour field of 11 digits made int.Parse throw OverflowException outside 
 would have counted the video as failed; the timing pattern now takes at most 3 digits of hours (the line is then
 not a timing line). The speaker-label rule (uppercase words and a colon at the start of a line) was read and left.
 Server: unchanged (0.5.18.0; separate engine ticked with none running, nothing made since 16:28; asked the user).
+
+## Run 60 — never translate from a commentary or title-only forced track (2026-12-22)
+
+EnglishText.Pick skipped tracks flagged forced, but many releases say "forced", "Signs & Songs" or "Commentary" only in
+the track title or file name. A commentary track runs the whole film and passes every Unusable check, so the Swedish
+and Spanish would have been translations of the commentary; a title-only forced track that is the default was picked
+first, rejected as too short, and the video was transcribed although a full English track was there. Now such tracks
+(whole words forced/signs/songs/commentary/karaoke/lyrics in the title, or in an external file's name after the
+video's own name, so "Signs (2002).en.srt" still counts) are never chosen. Sample of 200 .mkv on the file server:
+Love.is.Blind.Sweden.S03E05 has a subrip "English (forced)" without the flag; A.Working.Man has one as PGS.
+Server: unchanged (0.5.18.0; separate engine ticked with none running; asked the user).

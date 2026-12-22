@@ -85,6 +85,35 @@ public class EnglishTextTests
     }
 
     [Fact]
+    public void Forced_signs_and_commentary_tracks_named_only_in_the_title_are_not_used()
+    {
+        var video = new MediaStream { Index = 0, Type = MediaStreamType.Video };
+        var streams = new List<MediaStream>
+        {
+            video,
+            Sub(1, "eng", "subrip", "English (Forced)", isDefault: true),
+            Sub(2, "eng", "ass", "Signs & Songs"),
+            Sub(3, "eng", "subrip", "Director's Commentary"),
+            Sub(4, "eng", "subrip", "English"),
+        };
+        Assert.Equal(4, EnglishText.Pick(streams, "/m/Film.mkv", null)!.FileIndex);
+        streams.RemoveAt(4);
+        Assert.Null(EnglishText.Pick(streams, "/m/Film.mkv", null));
+        Assert.Equal(1, EnglishText.Pick(new List<MediaStream> { video, Sub(1, "eng", "subrip", "Forcedly Funny") }, "/m/Film.mkv", null)?.FileIndex);   // whole words only
+    }
+
+    [Fact]
+    public void A_film_named_Signs_keeps_its_subtitle_file_but_a_forced_file_is_skipped()
+    {
+        var streams = new List<MediaStream>
+        {
+            Sub(0, "", "subrip", external: true, path: "/m/Signs (2002)/Signs (2002).en.forced.srt"),
+            Sub(1, "", "subrip", external: true, path: "/m/Signs (2002)/Signs (2002).en.srt"),
+        };
+        Assert.Equal("/m/Signs (2002)/Signs (2002).en.srt", EnglishText.Pick(streams, "/m/Signs (2002)/Signs (2002).mkv", null)!.ExternalPath);
+    }
+
+    [Fact]
     public void An_external_english_file_counts_but_not_our_own()
     {
         var streams = new List<MediaStream>

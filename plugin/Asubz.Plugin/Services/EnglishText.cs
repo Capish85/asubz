@@ -23,7 +23,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         if (streams is null) return null;
         var numbering = streams.Select(s => (s.Index, s.IsExternal)).ToList();
         return streams
-            .Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced)
+            .Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced && !NotDialogue(s, mediaPath))
             .Where(s => s.IsExternal
                 ? s.Path is not null && TextExtensions.Contains(Path.GetExtension(s.Path)) && generated?.IsOurs(s.Path) != true
                   && !s.Path.Contains(".asubz.", StringComparison.OrdinalIgnoreCase)
@@ -39,6 +39,23 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             .OrderBy(x => x.Text.HearingImpaired).ThenByDescending(x => x.Stream.IsDefault).ThenBy(x => x.Stream.IsExternal)
             .Select(x => x.Text).FirstOrDefault();
     }
+
+    /// <summary>Tracks that aren't the dialogue though not flagged forced: many releases only say so in the title or the
+    /// file name ("English (Forced)", "Signs & Songs", "Commentary"). A commentary track runs the whole film and passes
+    /// every check, so the translations would have been of the commentary (run 60).</summary>
+    public static bool NotDialogue(MediaStream s, string mediaPath)
+    {
+        if (NotDialogueName().IsMatch(s.Title ?? "")) return true;
+        if (!s.IsExternal || s.Path is null) return false;
+        // only the part after the video's own name: "Signs (2002).en.srt" is the film Signs, "Film.en.forced.srt" is forced
+        var name = Path.GetFileNameWithoutExtension(s.Path);
+        var video = Path.GetFileNameWithoutExtension(mediaPath);
+        if (name.StartsWith(video, StringComparison.OrdinalIgnoreCase)) name = name[video.Length..];
+        return NotDialogueName().IsMatch(name);
+    }
+
+    [GeneratedRegex(@"(^|[^a-z])(forced|signs?|songs?|commentary|karaoke|lyrics)([^a-z]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex NotDialogueName();
 
     [GeneratedRegex(@"\{[^}]*\}")] private static partial Regex AssTag();
     [GeneratedRegex(@"<[^>]+>")] private static partial Regex HtmlTag();
