@@ -25,6 +25,9 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             var r = PluginFolders.Tidy(dir, Version, Local.NativeLoader.Rid());
             if (r.Runtimes + r.Folders > 0)
                 Logging.AsubzLog.Instance?.Info($"Tidied the plugins folder: {r.Runtimes} unused platform runtime(s), {r.Folders} old version folder(s), {r.Bytes / 1048576} MB freed");
+            if (r.Newer is { } newer)
+                Logging.AsubzLog.Instance?.Warn($"Asubz {newer} is installed, but Jellyfin loaded this older {Version}. " +
+                    "Restart the Jellyfin service (not just the server from the dashboard) to load the newer one.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

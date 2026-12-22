@@ -731,3 +731,13 @@ Server: idle (no task running, no new items), no errors. New test: 3,000 random 
 very short and very long words) through the cue builder with the 0.2 s lead-in: cues never overlap, never end before
 they start, and the first never starts after its word. Opus-MT cuts input at 510 tokens, but each request is one
 sentence of one cue (at most ~84 characters), so nothing is lost.
+
+## Run 42 — warn when Jellyfin loads an older Asubz than the one installed (2026-12-22)
+
+Jellyfin's PluginManager (master): at start-up it sorts each plugin's folders by version; if the newest loads it deletes
+the older ones itself (failures are marked Deleted), and if the newest fails (Malfunctioned, NotSupported, too new an
+ABI) it falls back to the next older one. A newest folder is only deleted when its meta.json says Deleted (e.g. a
+dashboard uninstall that couldn't remove it): the likeliest way 0.5.14.0 vanished on 2026-12-21, unconfirmed.
+Last night the server ran 0.5.2.0 for an hour with nothing in asubz.log. Now the start-up tidy-up also looks for a newer
+Asubz folder with its DLL that isn't marked Deleted and logs a warning naming both versions, the newer one's status,
+and the fix (restart the Jellyfin service). Newer folders are never touched.

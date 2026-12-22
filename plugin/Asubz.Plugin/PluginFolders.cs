@@ -13,13 +13,15 @@ public static partial class PluginFolders
     [GeneratedRegex(@"^Asubz_(\d+(?:\.\d+){1,3})$")]
     private static partial Regex VersionFolder();
 
-    public sealed record Result(int Runtimes, int Folders, long Bytes);
+    /// <param name="Newer">A newer Asubz installed next to this one that Jellyfin didn't load ("0.5.16.0 (Malfunctioned)"), or
+    /// null. Run 42: after an in-place update the server ran an old version for an hour with nothing in the log.</param>
+    public sealed record Result(int Runtimes, int Folders, long Bytes, string? Newer = null);
 
     /// <param name="ownDir">The running version's folder; nothing happens unless it is a Jellyfin install (Asubz_&lt;version&gt;).</param>
     /// <param name="rid">This machine's runtime id; its runtime must be present, or nothing is removed.</param>
     public static Result Tidy(string ownDir, Version own, string rid)
     {
-        int runtimes = 0, folders = 0; long bytes = 0;
+        int runtimes = 0, folders = 0; long bytes = 0; string? newer = null; Version? newest = null;
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(ownDir));
         if (!VersionFolder().IsMatch(name)) return new(0, 0, 0);   // a build output or test folder: leave it alone
 
@@ -33,10 +35,18 @@ public static partial class PluginFolders
             foreach (var d in Directory.EnumerateDirectories(parent, "Asubz_*"))
             {
                 var m = VersionFolder().Match(Path.GetFileName(d));
-                if (!m.Success || !Version.TryParse(m.Groups[1].Value, out var v) || v >= own) continue;
+                if (!m.Success || !Version.TryParse(m.Groups[1].Value, out var v) || v == own) continue;
+                if (v > own)
+                {
+                    if (newest is not null && v <= newest || !File.Exists(Path.Combine(d, "Asubz.Plugin.dll"))) continue;
+                    var status = Status(d);
+                    if (status is "Deleted") continue;   // Jellyfin removes it at the next start
+                    newest = v; newer = status is null ? $"{v}" : $"{v} ({status})";
+                    continue;
+                }
                 if (IsAbandoned(d) && TryDelete(d, ref bytes, first: "Asubz.Plugin.dll")) folders++;
             }
-        return new(runtimes, folders, bytes);
+        return new(runtimes, folders, bytes, newer);
     }
 
     /// <summary>Any older Asubz: Jellyfin loads one version of a plugin, so while this one runs an older folder is unused,
@@ -59,6 +69,16 @@ public static partial class PluginFolders
     /// <param name="first">Deleted before anything else; when it can't be (still loaded), nothing is touched. A partial delete
     /// once removed an old version's meta.json but not its locked DLL, and Jellyfin then loaded that folder as a plugin
     /// without a manifest: the server ran 0.5.2.0 again after a restart (run 37).</param>
+    private static string? Status(string dir)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "meta.json")));
+            return doc.RootElement.TryGetProperty("status", out var s) ? s.GetString() : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
     private static bool TryDelete(string dir, ref long bytes, string? first = null)
     {
         long size = 0;

@@ -71,4 +71,20 @@ public class PluginFoldersTests
         Assert.Equal(1, PluginFolders.Tidy(own, new Version(0, 5, 13, 0), "win-x64").Folders);   // the next start, unlocked
         Assert.False(Directory.Exists(old));
     }
+
+    [Fact]
+    public void A_newer_Asubz_that_Jellyfin_did_not_load_is_reported_and_left_alone()
+    {
+        var plugins = Directory.CreateTempSubdirectory("asubz-plugins-newer").FullName;
+        var own = Path.Combine(plugins, "Asubz_0.5.15.0"); File_(Path.Combine(own, "Asubz.Plugin.dll"));
+        var skipped = Path.Combine(plugins, "Asubz_0.5.16.0"); File_(Path.Combine(skipped, "Asubz.Plugin.dll")); Meta(skipped, "Asubz", "Malfunctioned");
+        var removed = Path.Combine(plugins, "Asubz_0.5.17.0"); File_(Path.Combine(removed, "Asubz.Plugin.dll")); Meta(removed, "Asubz", "Deleted");
+        var empty = Path.Combine(plugins, "Asubz_0.5.18.0"); File_(Path.Combine(empty, "meta.json"));   // no DLL: not a version
+
+        var r = PluginFolders.Tidy(own, new Version(0, 5, 15, 0), "win-x64");
+
+        Assert.Equal("0.5.16.0 (Malfunctioned)", r.Newer);
+        Assert.True(Directory.Exists(skipped) && Directory.Exists(removed) && Directory.Exists(empty));   // never deletes newer ones
+        Assert.Null(PluginFolders.Tidy(skipped, new Version(0, 5, 16, 0), "win-x64").Newer);              // the newest itself: nothing to report
+    }
 }
