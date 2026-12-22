@@ -750,3 +750,10 @@ items are queued once, wait for the file to settle and stop growing, and then ea
 were skipped without a word; the scheduled task and "Generate now" already caught errors per version. Now each version
 is caught on its own (an unavailable engine still stops the item). No unit test: the loop waits the real 2.5-minute
 settle time; covered by the build and the existing suite.
+
+## Run 44 — scheduled task reviewed, nothing to fix (2026-12-22)
+
+Server unchanged (0.5.14.0, idle). The task builds its list once (newest additions first), catches errors per item
+and stops the run on an engine outage. A video deleted during a long run fails the candidate check (file must exist)
+and is skipped without counting as a failure; a video skipped as not English, silent or incomplete is recorded
+permanently, retried only when the file changes (so a finished download gets its turn), not re-transcribed every run.
