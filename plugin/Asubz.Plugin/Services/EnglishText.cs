@@ -1,0 +1,130 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+using Asubz.Plugin.Local;
+using MediaBrowser.Model.Entities;
+
+namespace Asubz.Plugin.Services;
+
+/// <summary>An English text subtitle the video already has (a track in the file or a file beside it), used as the source
+/// for the translations instead of a transcript of the audio: written by people, so the Swedish and Spanish start from
+/// the right words (run 53).</summary>
+/// <param name="FileIndex">The track's number inside the media file (for ffmpeg), or null for a file beside it.</param>
+public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, string Label, bool HearingImpaired)
+{
+    private static readonly HashSet<string> TextCodecs = new(StringComparer.OrdinalIgnoreCase)
+        { "subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "vtt", "text" };
+
+    private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase) { ".srt", ".ass", ".ssa", ".vtt" };
+
+    /// <summary>The best English text subtitle: not forced, not one of ours; one without sound descriptions (SDH) first,
+    /// then the default track, then one inside the file. Null when there is none (image subtitles such as PGS can't be read).</summary>
+    public static EnglishText? Pick(IReadOnlyList<MediaStream>? streams, string mediaPath, GeneratedStore? generated)
+    {
+        if (streams is null) return null;
+        var numbering = streams.Select(s => (s.Index, s.IsExternal)).ToList();
+        return streams
+            .Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced)
+            .Where(s => s.IsExternal
+                ? s.Path is not null && TextExtensions.Contains(Path.GetExtension(s.Path)) && generated?.IsOurs(s.Path) != true
+                  && !s.Path.Contains(".asubz.", StringComparison.OrdinalIgnoreCase)
+                : s.Codec is not null && TextCodecs.Contains(s.Codec))
+            .Where(s => (SubtitleNaming.Normalize(s.Language) ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null)) == "en")
+            .Select(s =>
+            {
+                var hi = s.IsHearingImpaired || (s.Title ?? "").Contains("SDH", StringComparison.OrdinalIgnoreCase)
+                         || (s.IsExternal && Regex.IsMatch(Path.GetFileName(s.Path!), @"\.(sdh|hi|cc)\.", RegexOptions.IgnoreCase));
+                var label = s.IsExternal ? Path.GetFileName(s.Path!) : $"track {StreamPicker.FileIndex(s.Index, numbering)}" + (string.IsNullOrWhiteSpace(s.Title) ? "" : $" \"{s.Title}\"");
+                return (Stream: s, Text: new EnglishText(s.IsExternal ? null : StreamPicker.FileIndex(s.Index, numbering), s.IsExternal ? s.Path : null, label, hi));
+            })
+            .OrderBy(x => x.Text.HearingImpaired).ThenByDescending(x => x.Stream.IsDefault).ThenBy(x => x.Stream.IsExternal)
+            .Select(x => x.Text).FirstOrDefault();
+    }
+
+    [GeneratedRegex(@"\{[^}]*\}")] private static partial Regex AssTag();
+    [GeneratedRegex(@"<[^>]+>")] private static partial Regex HtmlTag();
+    [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)")] private static partial Regex SoundDescription();
+    [GeneratedRegex(@"^(-\s*)?[A-Z][A-Z0-9 .'\-]{0,24}:\s*")] private static partial Regex SpeakerLabel();
+    [GeneratedRegex(@"\s{2,}")] private static partial Regex Spaces();
+
+    /// <summary>A subtitle line as spoken words: formatting tags, sound descriptions ("[door closes]", "(laughs)") and
+    /// speaker labels ("JOHN:") go; a dialogue dash stays. Empty when nothing is said.</summary>
+    public static string Clean(string text)
+    {
+        var lines = new List<string>();
+        foreach (var raw in AssTag().Replace(text.Replace("\\N", "\n").Replace("\\n", "\n"), "").Split('\n'))
+        {
+            var l = SoundDescription().Replace(HtmlTag().Replace(raw, ""), "");
+            l = SpeakerLabel().Replace(l.Trim(), m => m.Groups[1].Value);
+            l = Spaces().Replace(l, " ").Trim();
+            if (l.Trim('-', ' ', '.', '…', '♪', '#').Length == 0) continue;
+            lines.Add(l);
+        }
+        return string.Join('\n', lines);
+    }
+
+    /// <summary>Why these subtitles can't stand in for the dialogue, or null when they can.</summary>
+    public static string? Unusable(IReadOnlyList<Cue> cues, long? runTimeTicks)
+    {
+        if (cues.Count < 30) return $"only {cues.Count} lines";
+        if (runTimeTicks is > 0)
+        {
+            var minutes = TimeSpan.FromTicks(runTimeTicks.Value).TotalMinutes;
+            if (cues.Count < 2 * minutes) return $"only {cues.Count} lines for {minutes:F0} minutes (forced or partial)";
+            if (cues[^1].End < 0.5 * minutes * 60) return $"they end at {TimeSpan.FromSeconds(cues[^1].End):h\\:mm\\:ss}";
+        }
+        if (LanguageCheck.TextLooksForeign(Srt.Write(cues))) return "they don't read as English";
+        return null;
+    }
+
+    /// <summary>Reads the subtitle (ffmpeg for a track inside the file or a non-SRT file), cleaned for translation.</summary>
+    public sealed class Reader(string ffmpeg, string tempFolder)
+    {
+        public static TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(10);
+
+        public async Task<(List<Cue>? Cues, string Why)> ReadAsync(string mediaPath, EnglishText e, long? runTimeTicks, CancellationToken ct)
+        {
+            string text;
+            try { text = await TextAsync(mediaPath, e, ct).ConfigureAwait(false); }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException
+                                          or System.ComponentModel.Win32Exception)
+            {
+                return (null, $"could not read them: {x.Message.Split('\n')[0]}");
+            }
+            var cues = Srt.Read(text).Select(c => new Cue(c.Start, c.End, Clean(c.Text))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
+            var why = Unusable(cues, runTimeTicks);
+            return why is null ? (cues, "") : (null, why);
+        }
+
+        private async Task<string> TextAsync(string mediaPath, EnglishText e, CancellationToken ct)
+        {
+            if (e.ExternalPath is { } file && Path.GetExtension(file).Equals(".srt", StringComparison.OrdinalIgnoreCase))
+                return await File.ReadAllTextAsync(file, ct).ConfigureAwait(false);
+            var tmp = Path.Combine(tempFolder, $"asubz-{Guid.NewGuid():N}.srt");
+            try
+            {
+                var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+                foreach (var a in new[] { "-v", "error", "-y", "-i", e.ExternalPath ?? mediaPath, "-map", e.ExternalPath is null ? $"0:{e.FileIndex}" : "0:s:0",
+                             "-vn", "-an", "-dn", "-c:s", "srt", "-f", "srt", tmp })
+                    psi.ArgumentList.Add(a);
+                using var p = Process.Start(psi) ?? throw new InvalidOperationException("could not start ffmpeg");
+                AudioExtractor.LowerPriority(p);
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                limit.CancelAfter(Timeout);
+                var err = p.StandardError.ReadToEndAsync(limit.Token);
+                try { await p.WaitForExitAsync(limit.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException)
+                {
+                    try { p.Kill(true); } catch { /* already gone */ }
+                    if (ct.IsCancellationRequested) throw;
+                    throw new TimeoutException($"ffmpeg took over {Timeout.TotalMinutes:F0} min");
+                }
+                if (p.ExitCode != 0) throw new InvalidOperationException($"ffmpeg failed ({p.ExitCode}): {await err.ConfigureAwait(false)}");
+                return File.Exists(tmp) ? await File.ReadAllTextAsync(tmp, ct).ConfigureAwait(false) : "";
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+}

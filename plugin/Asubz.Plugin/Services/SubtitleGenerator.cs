@@ -249,7 +249,7 @@ public sealed class SubtitleGenerator : IDisposable
                     foreach (var p in OurPaths(item.Path, lang, cfg, MetadataFolder(item)))
                         if (Generated.RemoveStale(p)) _log.LogInformation("Asubz: removed {Path}, made for an earlier version of the video", p);
                 var srts = engine is null
-                    ? await BuiltInAsync(item, audio, cfg, missing, f => tmp = f, progress, ct).ConfigureAwait(false)
+                    ? await BuiltInAsync(item, audio, cfg, missing, EnglishText.Pick(streams, item.Path, Generated), f => tmp = f, progress, ct).ConfigureAwait(false)
                     : await RemoteAsync(item, audio, engine, cfg, missing, f => tmp = f, progress, ct).ConfigureAwait(false);
 
                 foreach (var lang in missing)
@@ -338,15 +338,29 @@ public sealed class SubtitleGenerator : IDisposable
     public static long SpeechMemoryNeeded(long samples) => 1300L * 1024 * 1024 + samples * 6;   // measured: ~1.2 GB peak for a 10-min clip
 
     private async Task<Dictionary<string, string>> BuiltInAsync(BaseItem item, AudioCandidate audio, PluginConfiguration cfg,
-        List<string> missing, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
+        List<string> missing, EnglishText? english, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
     {
+        // the video's own English subtitles, when only translations are missing: written by people, so a better source
+        // than a transcript, and no speech model needed
+        List<Cue>? fromText = null;
+        if (english is not null && cfg.TranslateFromSubtitles && !missing.Contains("en") && missing.Count > 0)
+        {
+            var (got, why) = await new EnglishText.Reader(_encoder.EncoderPath, TempFolder).ReadAsync(item.Path, english, item.RunTimeTicks, ct).ConfigureAwait(false);
+            if (got is not null)
+            {
+                fromText = got;
+                _log.LogInformation("Asubz: {Path}: translating from the video's English subtitles ({Which}, {Cues} cues)", item.Path, english.Label, got.Count);
+            }
+            else _log.LogInformation("Asubz: {Path}: not using the English subtitles ({Which}): {Why}; transcribing", item.Path, english.Label, why);
+        }
+
         // check the platform before downloading 650 MB that could never be used
         if (Local.NativeLoader.NativePath() is null)
             throw new EngineUnavailableException($"the built-in speech engine has no ONNX Runtime for this platform ({Local.NativeLoader.Rid()}); use the separate GPU engine");
 
         // English is always transcribed; Swedish/Spanish are translated from it
         var targets = missing.Where(l => l != "en").ToList();
-        var sets = new List<ModelStore.ModelSet> { ModelStore.Parakeet };
+        var sets = fromText is null ? new List<ModelStore.ModelSet> { ModelStore.Parakeet } : new List<ModelStore.ModelSet>();
         sets.AddRange(targets.Select(ModelStore.Translation));
         var dirs = new Dictionary<ModelStore.ModelSet, string>();
         try
@@ -366,8 +380,39 @@ public sealed class SubtitleGenerator : IDisposable
         {
             throw new EngineUnavailableException($"could not download a model: {e.Message}", e);
         }
-        var modelDir = dirs[ModelStore.Parakeet];
+        using var lease = Loaded.Use();   // models stay loaded until the batch has been idle for a while
+        var threads = Threads(cfg);
+        var asrShare = targets.Count == 0 ? 85.0 : 60.0;   // progress: 10..95, transcription then translation
+        List<Cue> cues;
+        if (fromText is not null) { cues = fromText; asrShare = 0; progress?.Report(10); }
+        else cues = await TranscribeAsync(item, audio, dirs[ModelStore.Parakeet], threads, asrShare, setTmp, progress, ct).ConfigureAwait(false);
+        var srts = new Dictionary<string, string>();
+        if (missing.Contains("en")) srts["en"] = Srt.Write(cues);
 
+        for (var t = 0; t < targets.Count; t++)
+        {
+            var lang = targets[t];
+            var from = 10 + asrShare + (85 - asrShare) * t / targets.Count;
+            var span = (85 - asrShare) / targets.Count;
+            var started = DateTime.UtcNow;
+            var mtDir = dirs[ModelStore.Translation(lang)];
+            var translated = await LowPriority.Run(() =>
+            {
+                var mt = Loaded.Get("mt-" + lang, $"{mtDir}|{threads}", () => Load($"{lang} translation model", mtDir, ModelStore.Translation(lang), () => new OpusMt(mtDir, threads)));
+                return CueTranslator.Translate(cues, texts =>
+                    OpusMtTranslator.TranslateAll(mt, texts, TranslateBatch, ct, new SyncProgress(p => progress?.Report(from + span * p))));
+            }).ConfigureAwait(false);
+            _log.LogInformation("Asubz: {Path}: translated to {Lang} in {Sec:F0} s", item.Path, lang, (DateTime.UtcNow - started).TotalSeconds);
+            srts[lang] = Srt.Write(translated);
+        }
+        return srts;
+    }
+
+    /// <summary>English cues from the audio (built-in engine). Throws <see cref="SkipItemException"/> when there is no
+    /// speech or it isn't English.</summary>
+    private async Task<List<Cue>> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, int threads, double asrShare,
+        Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
+    {
         if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, audio.Channels > 2 ? 2 : 1) is { } full) throw new EngineUnavailableException(full);
         var wav = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.wav");
         setTmp(wav);
@@ -379,8 +424,6 @@ public sealed class SubtitleGenerator : IDisposable
         if (Incomplete(pcm.Length / 16000.0, item.RunTimeTicks) is { } cut) throw new SkipItemException(cut);
         progress?.Report(10);
 
-        var threads = Threads(cfg);
-        using var lease = Loaded.Use();   // models stay loaded until the batch has been idle for a while
         var asrKey = $"{modelDir}|{threads}";
         // a small server (2 GB Raspberry Pi, a tight container limit) could have Jellyfin itself killed for lack of memory;
         // with the model already loaded, only the audio is new
@@ -393,7 +436,6 @@ public sealed class SubtitleGenerator : IDisposable
         }
 
         var started = DateTime.UtcNow;
-        var asrShare = targets.Count == 0 ? 85.0 : 60.0;   // progress: 10..95, transcription then translation
         // below normal priority (Local.LowPriority): playback and transcoding come first
         var (cues, confidence, foreign, tokens) = await LowPriority.Run(() =>
         {
@@ -412,26 +454,7 @@ public sealed class SubtitleGenerator : IDisposable
 
         if (cues.Count == 0) throw new SkipItemException("no speech found");
         if (LanguageCheck.NotEnglish(foreign, confidence, tokens) is { } why) throw new SkipItemException(why);
-        var srts = new Dictionary<string, string>();
-        if (missing.Contains("en")) srts["en"] = Srt.Write(cues);
-
-        for (var t = 0; t < targets.Count; t++)
-        {
-            var lang = targets[t];
-            var from = 10 + asrShare + (85 - asrShare) * t / targets.Count;
-            var span = (85 - asrShare) / targets.Count;
-            started = DateTime.UtcNow;
-            var mtDir = dirs[ModelStore.Translation(lang)];
-            var translated = await LowPriority.Run(() =>
-            {
-                var mt = Loaded.Get("mt-" + lang, $"{mtDir}|{threads}", () => Load($"{lang} translation model", mtDir, ModelStore.Translation(lang), () => new OpusMt(mtDir, threads)));
-                return CueTranslator.Translate(cues, texts =>
-                    OpusMtTranslator.TranslateAll(mt, texts, TranslateBatch, ct, new SyncProgress(p => progress?.Report(from + span * p))));
-            }).ConfigureAwait(false);
-            _log.LogInformation("Asubz: {Path}: translated to {Lang} in {Sec:F0} s", item.Path, lang, (DateTime.UtcNow - started).TotalSeconds);
-            srts[lang] = Srt.Write(translated);
-        }
-        return srts;
+        return cues;
     }
 
     /// <summary>Why a video looks only partly downloaded, or null. ffmpeg reads such a file to where it ends ("File ended

@@ -37,8 +37,16 @@ public static class CueBuilder
 
     public static string Wrap(string text)
     {
-        if (text.Length <= MaxCharsLine) return text;
         var w = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // two speakers ("- Where? - Here."): each turn on its own line when both fit, also when the whole would fit one
+        // (run 53: "- Vaknar bara när deras... -\nDeras vampyrkollegor väcker dem.")
+        if (w.Length > 2 && w[0] == "-" && w.Count(x => x == "-") == 2)
+        {
+            var t = Array.IndexOf(w, "-", 1);
+            string a1 = string.Join(' ', w[..t]), b1 = string.Join(' ', w[t..]);
+            if (a1.Length <= MaxCharsLine && b1.Length <= MaxCharsLine) return a1 + "\n" + b1;
+        }
+        if (text.Length <= MaxCharsLine) return text;
         string? best = null; var bestDiff = int.MaxValue;
         for (var i = 1; i < w.Length; i++)
         {
@@ -114,6 +122,42 @@ public static class Srt
         var s = ms / 1000; ms %= 1000;
         return string.Create(CultureInfo.InvariantCulture, $"{h:00}:{m:00}:{s:00},{ms:000}");
     }
+
+    private static readonly System.Text.RegularExpressions.Regex Timing = new(
+        @"(\d+):(\d{1,2}):(\d{1,2})[,.](\d{1,3})\s*-->\s*(\d+):(\d{1,2}):(\d{1,2})[,.](\d{1,3})", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Cues of an SRT file: tolerates a BOM, CRLF, missing or wrong numbers, "." before the milliseconds and blank
+    /// lines inside a block (a block runs to the next timing line). Sorted by start.</summary>
+    public static List<Cue> Read(string srt)
+    {
+        var res = new List<Cue>();
+        var lines = srt.TrimStart('\uFEFF').Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        Cue? cur = null; var text = new List<string>();
+        void Flush()
+        {
+            if (cur is null) return;
+            while (text.Count > 0 && (text[^1].Trim().Length == 0 || IsNumber(text[^1]))) text.RemoveAt(text.Count - 1);   // next block's number
+            cur.Text = string.Join('\n', text.Select(t => t.Trim()).Where(t => t.Length > 0));
+            res.Add(cur); text.Clear();
+        }
+        foreach (var l in lines)
+        {
+            var m = Timing.Match(l);
+            if (m.Success)
+            {
+                Flush();
+                double T(int g) => int.Parse(m.Groups[g].Value, CultureInfo.InvariantCulture) * 3600 + int.Parse(m.Groups[g + 1].Value, CultureInfo.InvariantCulture) * 60
+                    + int.Parse(m.Groups[g + 2].Value, CultureInfo.InvariantCulture) + int.Parse(m.Groups[g + 3].Value.PadRight(3, '0'), CultureInfo.InvariantCulture) / 1000.0;
+                cur = new Cue(T(1), T(5), "");
+            }
+            else if (cur is not null) text.Add(l);
+        }
+        Flush();
+        res.Sort((x, y) => x.Start.CompareTo(y.Start));
+        return res;
+    }
+
+    private static bool IsNumber(string l) => l.Trim().Length > 0 && l.Trim().All(char.IsDigit);
 
     /// <summary>SRT text. Cues without text are dropped (an empty text line would end the block early).</summary>
     public static string Write(IEnumerable<Cue> cues)

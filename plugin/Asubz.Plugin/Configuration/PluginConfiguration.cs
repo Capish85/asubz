@@ -24,6 +24,10 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Add ".asubz" to generated file names so they are recognisable (and never confused with human subs).</summary>
     public bool TagGeneratedFiles { get; set; } = true;
 
+    /// <summary>When a video has English subtitles (in the file or beside it) and only translations are missing, the
+    /// built-in engine translates those instead of transcribing the audio.</summary>
+    public bool TranslateFromSubtitles { get; set; } = true;
+
     /// <summary>Generate subtitles for newly added movies/episodes automatically (in the background, one at a time).</summary>
     public bool AutoProcessNewItems { get; set; } = true;
 

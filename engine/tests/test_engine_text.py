@@ -154,3 +154,9 @@ def test_a_hole_where_the_vad_hears_speech_is_transcribed_again(engine, monkeypa
     assert [w[2] for w in out] == ["they", "are", "how", "best", "disrupting"]
     assert calls == [3.5]
     assert P.fill_holes(words, mix, np.zeros_like(probs), 0.0, 6.0, 0.4, rec) == words   # no speech: no second pass
+
+
+def test_two_speakers_get_a_line_each():
+    from asubz_engine.cues import _wrap
+    assert _wrap("- Vaknar bara när deras... - Deras vampyrkollegor väcker dem.") == "- Vaknar bara när deras...\n- Deras vampyrkollegor väcker dem."
+    assert _wrap("- Var? - Här.") == "- Var?\n- Här."

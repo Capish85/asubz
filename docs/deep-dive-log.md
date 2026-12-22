@@ -853,3 +853,18 @@ after, keeping only words inside the hole (`TranscribeOptions.HoleMin/HoleVad`).
 off 93.54 / 94.34; 1.0 s 93.69 / 94.29; 0.8 s 93.71 / 94.29 (shipped); 0.6 s with VAD 0.4 93.73 / 94.08 (adds "La la",
 "Mm", "to to"). No clip worse; Futurama, Landman, Rick and Morty, Superstore, Slow Horses better. About 1 s more per
 15-22 s clip. Same in the GPU engine's Parakeet path (VAD probabilities from faster-whisper's Silero model).
+
+## Run 53 — translating from the video's own English subtitles (2026-12-22)
+
+Server: the user's task run is going well (29 files in 35 min, no warnings). It showed that a video with English text
+subtitles in the file (What We Do in the Shadows S06: subrip "eng" and "eng SDH") still had its audio transcribed and
+the transcript translated to Spanish. New (built-in engine, setting "Translate from existing English subtitles", on):
+when English is present and only translations are missing, the best English text subtitle (in the file or beside it;
+not forced, not ours, not image-based; without SDH first, then the default track, then one in the file) is read
+(ffmpeg for a track in the file or an .ass/.vtt), cleaned (tags, "[door slams]"/"(laughs)", "JOHN:" labels) and
+translated; no speech model is loaded. Not used, and the audio transcribed as before, when the subtitles can't be
+read, have under 30 lines or under 2 a minute (forced/partial), end before half the video, or don't read as English.
+Measured on S06E01 and S06E03, against the human Swedish beside them: chrF 76.2 → 78.5 and 76.6 → 79.4; human words
+shown at their time 70.7 → 73.0% and 66.5 → 71.2%. Also fixed: a two-speaker line ("- Where? - Here.") is wrapped with
+each turn on its own line (the dash of the second turn used to end up at the end of the first line), in the plugin and
+the engine.

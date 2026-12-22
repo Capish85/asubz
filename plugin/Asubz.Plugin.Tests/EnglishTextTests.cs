@@ -1,0 +1,88 @@
+using Asubz.Plugin.Local;
+using Asubz.Plugin.Services;
+using MediaBrowser.Model.Entities;
+using Xunit;
+
+/// <summary>Run 53: translating from the video's own English subtitles.</summary>
+public class EnglishTextTests
+{
+    [Fact]
+    public void Srt_read_tolerates_bom_crlf_dots_and_odd_numbering()
+    {
+        var srt = "﻿1\r\n00:00:01,500 --> 00:00:03,000\r\nHello there.\r\nSecond line\r\n\r\n7\r\n00:00:04.2 --> 00:00:05.250\r\n\r\nAfter a blank line\r\n\r\n";
+        var c = Srt.Read(srt);
+        Assert.Equal(2, c.Count);
+        Assert.Equal((1.5, 3.0, "Hello there.\nSecond line"), (c[0].Start, c[0].End, c[0].Text));
+        Assert.Equal((4.2, 5.25, "After a blank line"), (c[1].Start, c[1].End, c[1].Text));
+        Assert.Equal(c.Select(x => x.Text), Srt.Read(Srt.Write(c)).Select(x => x.Text));
+    }
+
+    [Theory]
+    [InlineData("<i>I know.</i>", "I know.")]
+    [InlineData("{\\an8}Somewhere in Ohio", "Somewhere in Ohio")]
+    [InlineData("[door slams]", "")]
+    [InlineData("(LAUGHS) That's funny.", "That's funny.")]
+    [InlineData("JOHN: Where are you?", "Where are you?")]
+    [InlineData("- MAN 1: Go!\n- Now?", "- Go!\n- Now?")]
+    [InlineData("♪ ♪", "")]
+    [InlineData("<font color=\"#ffff00\">Dr. Who</font> said: no.", "Dr. Who said: no.")]
+    public void Clean_keeps_only_what_is_said(string raw, string clean) => Assert.Equal(clean, EnglishText.Clean(raw));
+
+    private static List<Cue> Lines(int n, double every = 6) =>
+        Enumerable.Range(0, n).Select(i => new Cue(i * every, i * every + 2, i % 2 == 0 ? "We need to talk about this, it is important." : "I know, but not here and not now.")).ToList();
+
+    [Fact]
+    public void Sparse_partial_or_foreign_subtitles_are_not_used()
+    {
+        var hour = TimeSpan.FromMinutes(45).Ticks;
+        Assert.Null(EnglishText.Unusable(Lines(450), hour));
+        Assert.Contains("only 20 lines", EnglishText.Unusable(Lines(20), hour));
+        Assert.Contains("forced or partial", EnglishText.Unusable(Lines(60, 45), hour));
+        Assert.Contains("end at", EnglishText.Unusable(Lines(200, 3), hour));
+        var gib = Enumerable.Range(0, 300).Select(i => new Cue(i * 9, i * 9 + 2, "Nani Sore Wa Kono Hokage Ga Iru Desu Ne Sasuke Kun")).ToList();
+        Assert.Contains("English", EnglishText.Unusable(gib, hour));
+    }
+
+    private static MediaStream Sub(int index, string lang, string codec, string? title = null, bool forced = false, bool external = false, string? path = null, bool isDefault = false) =>
+        new() { Index = index, Type = MediaStreamType.Subtitle, Language = lang, Codec = codec, Title = title, IsForced = forced, IsExternal = external, Path = path, IsDefault = isDefault };
+
+    [Fact]
+    public void Picks_a_full_english_text_track_without_sdh()
+    {
+        var video = new MediaStream { Index = 0, Type = MediaStreamType.Video };
+        var streams = new List<MediaStream>
+        {
+            video,
+            Sub(1, "eng", "PGSSUB"),
+            Sub(2, "eng", "subrip", forced: true),
+            Sub(3, "eng", "subrip", "SDH"),
+            Sub(4, "eng", "subrip"),
+            Sub(5, "swe", "subrip"),
+        };
+        var e = EnglishText.Pick(streams, "/tv/x.mkv", null)!;
+        Assert.Equal(4, e.FileIndex);
+        Assert.False(e.HearingImpaired);
+        streams.RemoveAt(4);
+        Assert.True(EnglishText.Pick(streams, "/tv/x.mkv", null)!.HearingImpaired);   // SDH is better than nothing
+        Assert.Null(EnglishText.Pick(new List<MediaStream> { video, Sub(1, "eng", "PGSSUB"), Sub(2, "eng", "subrip", forced: true) }, "/tv/x.mkv", null));
+    }
+
+    [Fact]
+    public void An_external_english_file_counts_but_not_our_own()
+    {
+        var streams = new List<MediaStream>
+        {
+            Sub(0, "", "subrip", external: true, path: "/tv/x.en.asubz.srt"),
+            Sub(1, "", "subrip", external: true, path: "/tv/x.en.srt"),
+        };
+        var e = EnglishText.Pick(streams, "/tv/x.mkv", null)!;
+        Assert.Equal("/tv/x.en.srt", e.ExternalPath);
+        Assert.Null(e.FileIndex);
+    }
+
+    [Theory]
+    [InlineData("- Vaknar bara när deras... - Deras vampyrkollegor väcker dem.", "- Vaknar bara när deras...\n- Deras vampyrkollegor väcker dem.")]
+    [InlineData("- Var? - Här.", "- Var?\n- Här.")]
+    [InlineData("Vi glömde väcka Jerry. - Okej.", "Vi glömde väcka Jerry. - Okej.")]   // no leading dash: one speaker
+    public void Two_speakers_get_a_line_each(string text, string wrapped) => Assert.Equal(wrapped, CueBuilder.Wrap(text));
+}
