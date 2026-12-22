@@ -951,3 +951,9 @@ first, rejected as too short, and the video was transcribed although a full Engl
 video's own name, so "Signs (2002).en.srt" still counts) are never chosen. Sample of 200 .mkv on the file server:
 Love.is.Blind.Sweden.S03E05 has a subrip "English (forced)" without the flag; A.Working.Man has one as PGS.
 Server: unchanged (0.5.18.0; separate engine ticked with none running; asked the user).
+
+## Run 61 — release 0.5.20.0 (2026-12-22)
+
+Released runs 58–60: a not-ready new video goes to the end of the queue, the subtitle reader keeps number-only
+dialogue and survives a damaged timing line, and commentary/signs/title-only forced tracks are never translated from.
+Server: still 0.5.18.0 with the separate engine ticked and none running (nothing made since 16:28; asked the user).
