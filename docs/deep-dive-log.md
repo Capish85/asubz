@@ -757,3 +757,16 @@ Server unchanged (0.5.14.0, idle). The task builds its list once (newest additio
 and stops the run on an engine outage. A video deleted during a long run fails the candidate check (file must exist)
 and is skipped without counting as a failure; a video skipped as not English, silent or incomplete is recorded
 permanently, retried only when the file changes (so a finished download gets its turn), not re-transcribed every run.
+
+## Run 45 — audio choice reviewed; 108 nonsense subtitles left from 0.5.4 on untagged Japanese audio (2026-12-22)
+
+StreamPicker: tagged tracks are handled well (English preferred over a default dub, commentary last). Untagged anime from
+fansub groups carries no language word in its name; group tags can't be used as a rule ([yibis], [K-F], [Vegapunk] …
+and "[bitsearch.to]" on Fallout, an English show), so these still rely on the language check after transcription.
+Sample audio tags: yibis/HorribleSubs(One Piece)/Nakama-Fansubs jpn (skipped before transcription), K-F und,
+Hatsuyuki/Vanillapunk/Vegapunk none.
+
+On the share: 35 Naruto Shippuden episodes and "[Naruto-Kun.Hu] Naruto - 120" have untagged Japanese audio and Asubz
+subtitles made by the server's 0.5.4.0 on 2026-12-21 (13:46–21:23, after the first cleanup): 108 files of phonetic
+Japanese ("Masamano Saibo Isha Guna Di Kenba Oto not…"). Current versions skip such videos, but never re-check a video
+that already has subtitles. Naruto (186) and One Piece (72) Asubz files all belong to English-tagged audio.
