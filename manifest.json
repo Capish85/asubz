@@ -3,6 +3,14 @@
     "guid": "6f1c2a4e-3b7d-4c55-9a0e-5d8b1e2f7a10",
     "versions": [
       {
+        "version": "0.5.17.0",
+        "changelog": "Removes old Asubz subtitles that are gibberish (Japanese speech written as English, from versions before the language check) with their translations, at the start of each scheduled run",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/Capish85/asubz/releases/download/v0.5.17.0/asubz_0.5.17.0.zip",
+        "checksum": "0477d9a2c3a49bb378222010c9c437c1",
+        "timestamp": "2026-12-22T10:22:12Z"
+      },
+      {
         "version": "0.5.16.0",
         "changelog": "Warns in the log when Jellyfin loads an older Asubz than the one installed; a film with several versions no longer loses the others when one fails",
         "targetAbi": "12.0.0.0",
