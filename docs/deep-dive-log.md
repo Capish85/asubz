@@ -793,3 +793,7 @@ elsewhere, none too short to judge. The highest real English, "A Couple of Lies"
 "I'm", "I've", "I'll"; these now count like "I" (ignored): real English at most 0.077, gibberish 0.152 and up, the
 same 60 flagged. The threshold stays 0.13, nearer the gibberish: a miss leaves a file as it is, while a false alarm
 would remove good subtitles and mark the video as not English.
+
+Live (server on 0.5.14.0, 2026-12-22): "Avengers - Doomsday" arrived in CAM-TS at 09:48 (Jellyfin re-scanned that
+library once, for the new file), Asubz made en/sv/es by itself in about 4 minutes (107 s transcription, ~30 s per
+translation) and wrote at 09:55:18; no library-wide re-scan followed. The run 36 fix works on the real server.
