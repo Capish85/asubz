@@ -920,3 +920,13 @@ the user turned on pause while playing) have UseRemoteEngine=true with http://12
 the load finishes would clear the box, not tick it, so most likely a slip; the setting is the user's to change back.
 The settings page only showed it as a banner on the overview tab; plain Save now pops up "Saved, but the engine does
 not answer" with what to do. Released 0.5.19.0 with runs 52–57.
+
+## Run 58 — a not-ready new video no longer holds up the queue (2026-12-22)
+
+Checked, no change: the allowed-hours window (past midnight, start = end); the vanished-player rule against Jellyfin's
+SessionManager (LastPlaybackCheckIn is UTC and set on every report; Jellyfin itself stops a session silent for >5 min,
+checked every 5 min, so 10 min matches); the 2026-12-21 "Stream map '' matches no streams" failures (fixed in run 21).
+Found: new-item processing is one item at a time, and run 54's retry of a video Jellyfin hasn't read yet waited in
+place, 2 min × up to 10, holding up every new video behind it for up to 20 minutes. Now it goes back to the end of the
+queue (AutoProcessor.Requeue, not before 2 minutes, once only if a library event queued it meanwhile) and the others
+go first. Server: unchanged (0.5.18.0, separate engine ticked with none running; asked the user).

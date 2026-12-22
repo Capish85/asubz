@@ -35,6 +35,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     }
 
     private readonly HashSet<Guid> _queued = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int> _notReady = new();   // tries per version
 
     /// <summary>Items waiting in the queue (each only once).</summary>
     public int QueuedCount { get { lock (_burstLock) return _queued.Count; } }
@@ -119,6 +120,18 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     /// old from its first byte, so the size must also hold still between two looks.</summary>
     public static bool IsStable(long sizeBefore, FileInfo now, DateTime nowUtc) => IsSettled(now, nowUtc) && now.Length == sizeBefore;
 
+    /// <summary>Puts an item back at the end of the queue, to be looked at no sooner than <paramref name="notBeforeUtc"/>
+    /// (the settle wait is counted from its "added" time). False when it is queued already (a library event got there first).</summary>
+    public bool Requeue(Guid id, DateTime notBeforeUtc)
+    {
+        lock (_burstLock)
+        {
+            if (!_queued.Add(id)) return false;
+        }
+        _queue.Writer.TryWrite((id, notBeforeUtc - Settle));
+        return true;
+    }
+
     public static readonly TimeSpan SizeCheckInterval = TimeSpan.FromSeconds(30);
 
     /// <summary>A video Jellyfin hasn't read yet (no streams listed) is tried again this often, up to this many times.</summary>
@@ -155,16 +168,17 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                     if (_generator.Missing(item, cfg).Count == 0) continue;
                     var engine = _generator.CreateEngine(cfg);
                     if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
-                        {
+                    {
                         _log.LogWarning("Asubz: engine unreachable, {Path} left for the scheduled task", item.Path);
                         continue;
                     }
-                    for (var attempt = 1; ; attempt++)
+                    while (true)
                     {
                         try
                         {
                             if (await _generator.ProcessAsync(item, engine, null, ct, _gate.ShouldYield).ConfigureAwait(false))
                                 _refresher.Refresh(item);
+                            _notReady.TryRemove(item.Id, out _);
                             break;
                         }
                         catch (YieldException)
@@ -172,15 +186,20 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                             _log.LogInformation("Asubz: {Path}: stopped, someone started watching; it is redone when nobody is", item.Path);
                             await _gate.WaitAsync(ct).ConfigureAwait(false);
                         }
-                        catch (ItemNotReadyException e) when (attempt < NotReadyAttempts)
-                        {
-                            _log.LogInformation("Asubz: {Path}: {Reason}; trying again in {Min:F0} minutes", item.Path, e.Message, NotReadyDelay.TotalMinutes);
-                            await Task.Delay(NotReadyDelay, ct).ConfigureAwait(false);
-                            await _gate.WaitAsync(ct).ConfigureAwait(false);
-                        }
                         catch (ItemNotReadyException e)
                         {
-                            _log.LogWarning("Asubz: {Path}: {Reason}; left for the scheduled task", item.Path, e.Message);
+                            // back to the end of the queue: the new items behind it go first instead of waiting on it
+                            var tries = _notReady.AddOrUpdate(item.Id, 1, (_, n) => n + 1);
+                            if (tries < NotReadyAttempts)
+                            {
+                                Requeue(newItem.Id, DateTime.UtcNow + NotReadyDelay);   // false: a library event queued it already
+                                _log.LogInformation("Asubz: {Path}: {Reason}; trying again in {Min:F0} minutes", item.Path, e.Message, NotReadyDelay.TotalMinutes);
+                            }
+                            else
+                            {
+                                _notReady.TryRemove(item.Id, out _);
+                                _log.LogWarning("Asubz: {Path}: {Reason}; left for the scheduled task", item.Path, e.Message);
+                            }
                             break;
                         }
                         catch (EngineUnavailableException) { throw; }   // no point trying the other versions now

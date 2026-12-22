@@ -151,3 +151,21 @@ public class SubtitleReadYieldTests
         finally { EnglishText.Reader.YieldCheck = old; stop.Cancel(); }
     }
 }
+
+/// <summary>Run 58: a video Jellyfin hasn't read yet goes back to the end of the queue instead of holding it up.</summary>
+[Collection("Plugin.Instance")]
+public class RequeueTests
+{
+    [Fact]
+    public void A_requeued_item_is_queued_once()
+    {
+        PluginWiringTests.EnsurePlugin(new Asubz.Plugin.Configuration.PluginConfiguration());
+        var gen = new SubtitleGenerator(new Moq.Mock<MediaBrowser.Controller.Library.IMediaSourceManager>().Object,
+            new Moq.Mock<MediaBrowser.Controller.MediaEncoding.IMediaEncoder>().Object, new Moq.Mock<IHttpClientFactory>().Object, NullLogger<SubtitleGenerator>.Instance);
+        var ap = new AutoProcessor(new Moq.Mock<MediaBrowser.Controller.Library.ILibraryManager>().Object, gen, null!, null!, NullLogger<AutoProcessor>.Instance);
+        var id = Guid.NewGuid();
+        Assert.True(ap.Requeue(id, DateTime.UtcNow.AddMinutes(2)));
+        Assert.False(ap.Requeue(id, DateTime.UtcNow.AddMinutes(2)));   // already waiting: not twice
+        Assert.Equal(1, ap.QueuedCount);
+    }
+}
