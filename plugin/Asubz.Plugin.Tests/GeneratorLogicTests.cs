@@ -294,6 +294,23 @@ public class BuiltInOnlySkipTests
         Assert.Equal("Asubz: could not make subtitles for Film (2024): ffmpeg failed", f.GetProperty("text").GetString());
     }
 
+    [Fact]
+    public void A_stop_is_told_once_per_reason_and_messages_fit_discord_without_pinging()
+    {
+        var s = System.Text.Json.JsonSerializer.SerializeToElement(Notifier.Body("stopped", "", "", System.Array.Empty<string>(), "not enough disk space"));
+        Assert.Equal("Asubz stopped: not enough disk space; the remaining videos are tried again later", s.GetProperty("content").GetString());
+        Assert.Equal(0, s.GetProperty("allowed_mentions").GetProperty("parse").GetArrayLength());
+        var longOne = System.Text.Json.JsonSerializer.SerializeToElement(Notifier.Body("failed", "@everyone", "p", new[] { "en" }, new string('x', 5000)));
+        Assert.True(longOne.GetProperty("content").GetString()!.Length <= 2000);
+
+        var n = new Notifier(new Moq.Mock<System.Net.Http.IHttpClientFactory>().Object, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var t0 = new DateTime(2026, 12, 23, 20, 0, 0, DateTimeKind.Utc);
+        Assert.True(n.StoppedDue("engine down", t0));
+        Assert.False(n.StoppedDue("engine down", t0.AddHours(1)));    // every new video meets the same outage
+        Assert.True(n.StoppedDue("disk full", t0.AddHours(1)));       // another reason is news
+        Assert.True(n.StoppedDue("engine down", t0.AddHours(6)));
+    }
+
     private static (List<Cue> Cues, List<SubtitleSync.Sample> Samples) SyncCase()
     {
         // speech in irregular bursts over six 60 s samples; cues exactly over the speech

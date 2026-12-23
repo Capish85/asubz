@@ -301,6 +301,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                         catch (EngineUnavailableException e)
                         {
                             EngineDown(newItem.Id, item.Path, e.Message);   // no point trying the other versions now
+                            _generator.Notify.SendStopped(Plugin.Instance?.Configuration.NotifyUrl, e.Message);
                             engineDown = true;
                             break;
                         }

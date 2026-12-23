@@ -112,6 +112,7 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             {
                 _log.LogError(e, "Asubz: {Reason}; stopping this run (remaining items are retried next run)", e.Message);
                 outage = e;
+                _generator.Notify.SendStopped(cfg.NotifyUrl, e.Message);
                 break;
             }
             catch (Exception e)

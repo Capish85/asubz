@@ -22,12 +22,50 @@ public sealed class Notifier
         _ => item.ProductionYear is { } y ? $"{item.Name} ({y})" : item.Name ?? Path.GetFileName(item.Path),
     };
 
+    /// <summary>Discord refuses a "content" over 2000 characters.</summary>
+    public const int MaxText = 1900;
+
     public static object Body(string evt, string label, string path, IReadOnlyCollection<string> languages, string? error)
     {
-        var text = evt == "written"
-            ? $"Asubz: subtitles ready for {label} ({string.Join(", ", languages)})"
-            : $"Asubz: could not make subtitles for {label}: {error}";
-        return new { content = text, text, @event = evt, item = label, path, languages, error };
+        var text = evt switch
+        {
+            "written" => $"Asubz: subtitles ready for {label} ({string.Join(", ", languages)})",
+            "stopped" => $"Asubz stopped: {error}; the remaining videos are tried again later",
+            _ => $"Asubz: could not make subtitles for {label}: {error}",
+        };
+        if (text.Length > MaxText) text = text[..MaxText] + "…";
+        // allowed_mentions: a file named "@everyone" must not ping a Discord server (other services ignore the field)
+        return new { content = text, text, @event = evt, item = label, path, languages, error, allowed_mentions = new { parse = Array.Empty<string>() } };
+    }
+
+    private readonly Dictionary<string, DateTime> _stopped = new();
+
+    /// <summary>The same reason is told again only after this long (automatic work meets an outage with every new video).</summary>
+    public static readonly TimeSpan StoppedRepeat = TimeSpan.FromHours(6);
+
+    /// <summary>True when a "stopped" message for <paramref name="reason"/> is due at <paramref name="nowUtc"/> (and
+    /// records it as sent).</summary>
+    public bool StoppedDue(string reason, DateTime nowUtc)
+    {
+        lock (_stopped)
+        {
+            if (_stopped.TryGetValue(reason, out var last) && nowUtc - last < StoppedRepeat) return false;
+            _stopped[reason] = nowUtc;
+            return true;
+        }
+    }
+
+    /// <summary>Tells the webhook that work stopped for a reason that is no single video's fault (engine or model
+    /// unavailable, disk full), at most once per reason per <see cref="StoppedRepeat"/>.</summary>
+    public void SendStopped(string? url, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(url) || EngineClient.UrlProblem(url) is not null || !StoppedDue(reason, DateTime.UtcNow)) return;
+        var body = Body("stopped", "", "", Array.Empty<string>(), reason);
+        _ = Task.Run(async () =>
+        {
+            try { using var _ = await PostAsync(url, body).ConfigureAwait(false); }
+            catch (Exception e) { _log.LogDebug(e, "Asubz: the notification to the webhook failed"); }
+        });
     }
 
     public void Send(string? url, string evt, BaseItem item, IReadOnlyCollection<string> languages, string? error = null)

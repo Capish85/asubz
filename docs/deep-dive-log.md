@@ -1382,3 +1382,12 @@ audio makes more likely. Fix: `CohereAsr.CapLength`, at most 0.5 s + 0.2 s per l
   4K files) playing the first queued the other copy of the same episode instead of the next one, and after a
   double-episode file (S02E01-E02) a stray E02 was "next". `AutoProcessor.Next` now takes the first episode after the
   current one's last episode number (IndexNumberEnd), with tests.
+
+## Run 100 — webhook: work stopping is told; Discord-safe messages (2026-12-23)
+
+The webhook (run 88) heard about single videos failing but not about what stops all work (engine or model
+unavailable, disk full), the failure someone with a webhook most wants to hear. New event "stopped", sent by the
+scheduled run and by automatic work when they stop for such a reason, at most once per reason per 6 hours
+(automatic work meets the same outage with every new video). Messages now carry `allowed_mentions: {parse: []}`, so a
+file named "@everyone" can't ping a Discord server, and are cut to fit Discord's 2000-character limit. Tests added.
+Also reviewed the subtitle search provider (run 91): nothing to change.
