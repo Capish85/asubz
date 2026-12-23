@@ -31,6 +31,9 @@ public sealed record TranscribeOptions
     /// (VAD 0.05 + confidence 0.5: 8 of ~12,400 words dropped, recall 93.70 → 93.69%, precision 94.78 → 94.81%; VAD 0.2
     /// alone: recall 90.07%), since the recogniser only hears what the VAD already took for speech.</summary>
     public double SilentVad { get; init; } = 0;
+
+    /// <summary>See <see cref="ParakeetTdt.BlankPenalty"/>.</summary>
+    public float BlankPenalty { get; init; } = 0;
     public double SilentProb { get; init; } = 1.0;
 }
 
@@ -49,7 +52,7 @@ public sealed class LocalTranscriber : IDisposable
     {
         _o = options ?? new TranscribeOptions();
         _vad = new SileroVad(Assets.Read("silero_vad_v6.onnx"));
-        _asr = new ParakeetTdt(parakeetDir, Assets.Read("nemo128.onnx"), threads);
+        _asr = new ParakeetTdt(parakeetDir, Assets.Read("nemo128.onnx"), threads) { BlankPenalty = _o.BlankPenalty };
     }
 
     /// <summary>Speech regions in seconds: VAD spans merged across gaps under <paramref name="gap"/> while a region stays

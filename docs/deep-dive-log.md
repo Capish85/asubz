@@ -1261,3 +1261,28 @@ files would have been deleted for good. Now only files the task would make again
 Also measured (accuracy, user report "wrong words, missing lines"): Parakeet run again on the mix, dynaudnorm or
 other front mixes and merged by confidence: at most 93.70 → 93.97% recall, precision down; not worth twice the time.
 Whisper large-v3 merged with today's Parakeet: 94.53% (+0.83), precision unchanged.
+
+## Run 94 — accuracy deep dive: research, length reward, Cohere Transcribe 2 Nano (2026-12-23)
+
+User report: "wrong words, missing lines"; slower on the CPU is fine. A research pass (four tracks: models, dialogue
+separation, decoding, combination/correction; report kept outside the repo) ranked a stronger third model first,
+found whole-episode music removal harmful on TV (65-episode test: WER 10.27 → 12.35% with htdemucs) and text-only LLM
+correction neutral to harmful, and put the realistic ceiling against condensed official subtitles near 95.5-96.5%.
+
+Measured on the nine clips (fair score; today's Parakeet: recall 93.70%, precision 94.78%):
+
+| setting | recall | precision |
+|---|---|---|
+| greedy blank penalty 0.5 / 1 / 2 / 3 (length reward) | 93.97 / 94.02 / 94.19 / 94.13 | 94.46 / 93.89 / 92.61 / 91.09 |
+| **Cohere Transcribe 2 Nano (450M), verbatim** | **95.09** | 94.05 |
+| Cohere Nano, clean mode | 94.20 | 94.22 |
+| Cohere Nano merged with Parakeet (best of 72 rules) | 95.13 | 94.07 |
+
+The blank penalty buys found words with more wrong ones: not shipped (option BlankPenalty, default 0). Cohere Nano
+beats Parakeet on every clip (Slow Horses 71.5 → 82.7, Rick and Morty 94.5 → 95.8, Family Guy 96.8 → 97.8), and a
+merge with Parakeet adds nothing. Its extra words are mostly real speech the official subtitles leave out (song
+lyrics, background announcements and shouting, bleeped swearing), so the lower precision is mostly not errors; song
+lyrics written as dialogue need handling. CPU: 33-63 s per 12-minute clip at 6 threads in PyTorch fp32 (about 2.5
+minutes per episode), 912 MB weights. Script: engine/bench/cohere_bench.py (transformers 5.27, CPU torch).
+The built-in engine runs ONNX from C#: using it there needs an ONNX export (encoder, decoder with cache, the timing
+heads) checked against these numbers.

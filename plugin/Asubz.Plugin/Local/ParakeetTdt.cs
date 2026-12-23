@@ -12,6 +12,10 @@ public sealed class ParakeetTdt : IDisposable
     private readonly InferenceSession _pre, _enc, _dec;
     private readonly string[] _vocab;
     private readonly int _blank;
+
+    /// <summary>Subtracted from the blank token's logit in greedy decoding: a length reward against dropped words (NeMo's
+    /// beam_beta does this for beam search). 0: plain greedy.</summary>
+    public float BlankPenalty { get; set; }
     private readonly int _stateLayers, _stateSize;
 
     public ParakeetTdt(string modelDir, byte[] preprocessor, int threads)
@@ -104,7 +108,9 @@ public sealed class ParakeetTdt : IDisposable
                 NamedOnnxValue.CreateFromTensor("input_states_2", s2),
             });
             var outs = res.First(x => x.Name == "outputs").AsTensor<float>().ToArray();
+            if (BlankPenalty != 0) outs[_blank] -= BlankPenalty;   // a word over "nothing here" when it is close
             var token = ArgMax(outs, 0, _vocab.Length);
+            if (BlankPenalty != 0) outs[_blank] += BlankPenalty;   // confidences from the model's own scores
             var step = ArgMax(outs, _vocab.Length, outs.Length) - _vocab.Length;
 
             if (token != _blank)
