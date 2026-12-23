@@ -1139,3 +1139,12 @@ SPEAKER]"). EnglishText.Clean removed descriptions line by line, so these kept b
 the sv/es files. Tags and descriptions are now removed over the whole cue before it is split into lines. Replayed on
 all 1,020,946 cues: cues with a bracket left after cleaning 878 → 76 (the rest: brackets never closed). The engine
 doesn't read English subtitles, so nothing changes there.
+
+## Run 82 — old subtitles (2026-12-23)
+
+The library's 1,170 Asubz sv/es files hold only 6 cues with brackets, so run 81's bug left little behind (most were
+made from transcription). Two of those cues are runaway translations: an EU regulation for "As-salamu alaykum" (High
+Value Target S01E02) and "50 pence (except for use in food manufacturing)" (MobLand S02E07). Both files were made on
+21 Dec before 0.5.8.0 (09:22) added Tame, which today gives the English back for such a line. 625 Asubz files for
+351 videos date from before 0.5.8.0 and lack every translation and timing fix since. Asked the user whether to add a
+way to remake them (about a day of CPU on the server); nothing changed in code.
