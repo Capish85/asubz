@@ -1082,3 +1082,13 @@ Found: the clause retry for condensed translations (run 49) split at every comma
 …" was re-translated as "I owe him 10" + "000 dollars" and could come back as "10, 000". It now splits only at a
 comma followed by a space, in the plugin and in engine/asubz_engine/translate.py alike. No other defect found in those
 files. The old 0.5.14.0 folder on the server is marked Deleted; Jellyfin removes it at the next service start.
+
+## Run 76 — deep dive, second half (2026-12-23)
+
+Read: AutoProcessor (queue, settle and size checks, requeues, Generate now; one video at a time is kept by
+SubtitleGenerator's gate), ProcessAsync, AudioExtractor and StreamPicker, EnglishText.Pick, the settings page script.
+Checked with ffmpeg here: the surround filters on 2.1, quad, 3.0 and 4.0 audio (no centre channel) run without
+error, and the missing centre reads as silence, which Wav.ReadDialogue16k already answers with the front-pair mix.
+Everything the page shows from disk goes through esc(). Fixed: in "Generate now" search, an older, slower search
+answer could replace the results of what was typed since; answers are now matched to the latest search. No release
+(the user's standing instruction).
