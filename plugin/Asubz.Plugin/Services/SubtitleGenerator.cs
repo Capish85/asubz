@@ -235,7 +235,7 @@ public sealed class SubtitleGenerator : IDisposable
         Func<bool>? yieldWhen = null)
     {
         var cfg = Plugin.Instance?.Configuration ?? throw new InvalidOperationException("Asubz is not initialised");
-        if (!IsCandidate(item) || Failures.ShouldSkip(item.Path)) return false;
+        if (!IsCandidate(item) || Failures.ShouldSkip(item.Path, engine is not null)) return false;
 
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         _current = item.Path;

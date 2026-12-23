@@ -48,12 +48,23 @@ public sealed class FailureStore
 
     private static (long Size, long MTime) Stamp(string mediaPath) => PathCompare.Stamp(mediaPath);
 
+    /// <summary>Reasons that only hold for the built-in engine (English only, and Parakeet turning other languages into
+    /// English-sounding nonsense): the separate GPU engine transcribes those videos.</summary>
+    public static bool BuiltInOnly(string error) =>
+        error.Contains("the built-in engine only transcribes English", StringComparison.Ordinal)
+        || error.Contains("doesn't sound like English", StringComparison.Ordinal)
+        || error.Contains("read like another language spelled as English", StringComparison.Ordinal);
+
     /// <summary>True when the item failed MaxAttempts times and the file hasn't changed since.</summary>
-    public bool ShouldSkip(string mediaPath)
+    /// <param name="remoteEngine">The separate engine is in use: skips that only hold for the built-in engine don't apply.
+    /// They are kept, so switching back skips them again (run 70: 135 videos were skipped as not English while the
+    /// settings pointed at the GPU engine).</param>
+    public bool ShouldSkip(string mediaPath, bool remoteEngine = false)
     {
         lock (_lock)
         {
             if (!_entries.TryGetValue(mediaPath, out var e)) return false;
+            if (remoteEngine && BuiltInOnly(e.LastError)) return false;
             var (size, mtime) = Stamp(mediaPath);
             if (size < 0) return e.Attempts >= MaxAttempts;   // unreachable right now (NAS offline): keep the record
             if (e.Size != size || e.MTimeTicks != mtime) { _entries.Remove(mediaPath); Save(); return false; }

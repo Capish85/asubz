@@ -146,3 +146,26 @@ public class IncompleteFileTests
         Assert.Null(SubtitleGenerator.Incomplete(54, 0));
     }
 }
+
+/// <summary>Run 70: videos skipped only because the built-in engine can't do them are offered to the GPU engine.</summary>
+public class BuiltInOnlySkipTests
+{
+    [Fact]
+    public void A_not_english_skip_does_not_apply_to_the_separate_engine()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-skip").FullName;
+        var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "x");
+        var other = Path.Combine(dir, "Other.mkv"); File.WriteAllText(other, "y");
+        var store = new FailureStore(Path.Combine(dir, "data"));
+        store.RecordPermanent(media, "audio is in 'dan'; the built-in engine only transcribes English (the GPU engine handles other languages)");
+        store.RecordPermanent(other, "no speech found");
+
+        Assert.True(store.ShouldSkip(media));
+        Assert.False(store.ShouldSkip(media, remoteEngine: true));
+        Assert.True(store.ShouldSkip(media));   // kept: back on the built-in engine it is skipped again
+        Assert.True(store.ShouldSkip(other, remoteEngine: true));   // reasons that hold for any engine still skip
+
+        store.RecordFailure(media, "engine said: CUDA out of memory");   // the GPU engine tried and failed for real
+        Assert.True(store.ShouldSkip(media, remoteEngine: true));
+    }
+}

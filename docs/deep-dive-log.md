@@ -1025,3 +1025,14 @@ separate engine ticked with none running; asked the user).
 Released runs 66–68: a new video that already has every language is logged, a Swedish/Spanish track forced only by
 its title no longer counts as having the language, and Generate now checks the separate engine before saying
 "Started". Server: still 0.5.18.0 with the separate engine ticked and none running (asked the user).
+
+## Run 70 — skips that only hold for the built-in engine (2026-12-23)
+
+Review of FailureStore. No expiry for failures, but on the server all 135 skipped videos are skipped for lasting
+reasons (none from stalls or the share), so that is left. Found: 75 are skipped because "the built-in engine only
+transcribes English" (dan 27, nor 22, swe 13, jpn 8, fra 2, rus 2, one untagged) and 60 because an earlier English
+subtitle "read like another language" (Parakeet on Japanese/Swedish audio). Those reasons don't hold for the GPU
+engine, which the server's settings point at, yet ShouldSkip ignored the engine, so those 135 videos would never be
+offered to it. Now ShouldSkip(path, remoteEngine) passes over BuiltInOnly reasons when the separate engine is in use
+(task candidates and ProcessAsync); the record is kept, so on the built-in engine they stay skipped, and a real failure
+on the GPU engine replaces the reason. Server unchanged (0.5.18.0; separate engine ticked with none running).
