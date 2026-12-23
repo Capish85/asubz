@@ -40,8 +40,9 @@ public sealed class AsubzController : ControllerBase
 
     /// <summary>Generate one item's subtitles now (in the background); 400 with the reason when it can't.</summary>
     [HttpPost("Generate/{itemId}")]
-    public ActionResult GenerateNow([FromRoute] Guid itemId) =>
-        _auto.GenerateNow(itemId) is { } why ? BadRequest(new { problem = why }) : Accepted();
+    public async Task<ActionResult> GenerateNow([FromRoute] Guid itemId) =>
+        await _auto.GenerateNowAsync(itemId, HttpContext?.RequestAborted ?? CancellationToken.None).ConfigureAwait(false) is { } why
+            ? BadRequest(new { problem = why }) : Accepted();
 
     public sealed record FailureDto(string Path, int Attempts, bool Skipped, string LastError, DateTime LastAttemptUtc);
 

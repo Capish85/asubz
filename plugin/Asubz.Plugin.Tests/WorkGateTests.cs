@@ -95,4 +95,24 @@ public class WorkGateTests
         lib.Setup(l => l.GetItemById(done.Id)).Returns(done);
         Assert.Contains("already has subtitles", ap.GenerateNow(done.Id));
     }
+
+    [Fact]
+    public async Task Generate_now_refuses_when_the_separate_engine_does_not_answer()
+    {
+        // run 68: it used to say "Started" and drop the item in the background
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration { GenerateEnglish = true, GenerateSwedish = false, GenerateSpanish = false,
+            UseRemoteEngine = true, EngineUrl = "http://127.0.0.1:9" });   // nothing listens on port 9
+        var lib = new Mock<ILibraryManager>();
+        var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient());
+        var gen = new SubtitleGenerator(new Mock<IMediaSourceManager>().Object, new Mock<IMediaEncoder>().Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
+        var ap = new AutoProcessor(lib.Object, gen, null!, null!, NullLogger<AutoProcessor>.Instance);
+        var film = new Movie { Id = Guid.NewGuid(), Path = Path.Combine(Directory.CreateTempSubdirectory("asubz-now2").FullName, "Film.mkv") };
+        File.WriteAllText(film.Path, "x");
+        lib.Setup(l => l.GetItemById(film.Id)).Returns(film);
+
+        var why = await ap.GenerateNowAsync(film.Id, CancellationToken.None);
+        Assert.NotNull(why);
+        Assert.Contains("does not answer", why);
+        Assert.Equal("item not found", await ap.GenerateNowAsync(Guid.NewGuid(), CancellationToken.None));   // cheap checks first
+    }
 }

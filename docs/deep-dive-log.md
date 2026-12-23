@@ -1010,3 +1010,12 @@ flagged only in its title counted as having Swedish, so the video never got Swed
 EnglishText.NotDialogue (title, or an external name after the video's) applies here too. Sample of 400 .mkv on the
 file server: none affected today (all their Swedish/Spanish tracks are real or flagged). Server unchanged (0.5.18.0;
 separate engine ticked with none running; asked the user).
+
+## Run 68 — "Generate now" said "Started" with the engine down (2026-12-23)
+
+The settings page's Generate now called AutoProcessor.GenerateNow, which checked only the item and answered 202; the
+engine health check ran afterwards in the background and, with a separate engine that doesn't answer (the server's
+state since 22 Dec 16:35), dropped the item with a log warning while the page said "Started: the subtitles appear in
+a few minutes". Now the endpoint awaits GenerateNowAsync: the item checks first, then the engine, and the page shows
+"Not started: the separate engine at … does not answer (start it, or untick …)". Server unchanged (0.5.18.0;
+separate engine ticked with none running; asked the user).

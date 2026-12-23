@@ -1,3 +1,5 @@
+using Asubz.Plugin.Configuration;
+using MediaBrowser.Controller.Entities;
 using System.Threading.Channels;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Hosting;
@@ -259,15 +261,33 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     /// <summary>"Generate now" from the settings page: one item (every version of it) right away, without the settle
     /// time, the playback/hours gate or the failure limit. Runs in the background behind any item in progress (one at a
     /// time). Returns why it can't, or null when it has started.</summary>
-    public string? GenerateNow(Guid id)
+    public string? GenerateNow(Guid id) => Check(id, out var items, out var cfg) ?? Start(items, cfg);
+
+    /// <summary>As <see cref="GenerateNow"/>, but first asks a separate engine whether it answers: the button used to say
+    /// "Started" and the item was then dropped in the background with only a log line (run 68).</summary>
+    public async Task<string?> GenerateNowAsync(Guid id, CancellationToken ct)
     {
-        var cfg = Plugin.Instance?.Configuration;
-        if (cfg is null) return "Asubz is not initialised";
+        if (Check(id, out var items, out var cfg) is { } why) return why;
+        if (_generator.CreateEngine(cfg) is { } engine && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
+            return $"the separate engine at {cfg.EngineUrl} does not answer (start it, or untick \"Use a separate Asubz engine\" to use the built-in one)";
+        return Start(items, cfg);
+    }
+
+    private string? Check(Guid id, out List<BaseItem> items, out PluginConfiguration cfg)
+    {
+        items = new List<BaseItem>(); cfg = null!;
+        if (Plugin.Instance?.Configuration is not { } c) return "Asubz is not initialised";
+        cfg = c;
         var root = _library.GetItemById(id);
         if (root is null) return "item not found";
-        var items = ItemRefresher.WithVersions(root, _library).DistinctBy(i => i.Id).Where(SubtitleGenerator.IsCandidate).ToList();
+        items = ItemRefresher.WithVersions(root, _library).DistinctBy(i => i.Id).Where(SubtitleGenerator.IsCandidate).ToList();
         if (items.Count == 0) return "not a video file Asubz can process (only movies and episodes; no disc folders, .strm or multi-part films)";
-        if (items.All(i => _generator.Missing(i, cfg).Count == 0)) return "it already has subtitles in all chosen languages";
+        if (items.All(i => _generator.Missing(i, c).Count == 0)) return "it already has subtitles in all chosen languages";
+        return null;
+    }
+
+    private string? Start(List<BaseItem> items, PluginConfiguration cfg)
+    {
         foreach (var i in items) _generator.Failures.Clear(i.Path);   // asked for explicitly: try again even after 3 failures
         var ct = _cts?.Token ?? CancellationToken.None;
         _ = Task.Run(async () =>
