@@ -59,4 +59,15 @@ public class DeepDive3Tests
         var res = CueTranslator.Translate(cues, t => OpusMtTranslator.Guarded(t, s => s.Select(_ => "Vi borde gå.").ToArray()));
         Assert.Equal(new[] { "Hmm.", "Vi borde gå." }, res.Select(c => c.Text));
     }
+
+    [Fact]
+    public void A_number_with_a_thousands_comma_is_not_cut_into_clauses()
+    {
+        // run 75: the clause retry split "10,000" into "10" and "000 dollars"
+        var sent = new List<string>();
+        var segs = new[] { "I owe him 10,000 dollars, and he wants all of it back tonight." };
+        var outp = new[] { "Jag." };
+        OpusMtTranslator.RetryDropped(segs, outp, t => { sent.AddRange(t); return t.ToArray(); });
+        Assert.Equal(new[] { "I owe him 10,000 dollars", "and he wants all of it back tonight." }, sent);
+    }
 }

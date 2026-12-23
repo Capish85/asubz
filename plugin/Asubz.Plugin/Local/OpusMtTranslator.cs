@@ -22,6 +22,9 @@ public static partial class OpusMtTranslator
     [GeneratedRegex(@"^(h+m+|m+|m+-?h+m+|u+h+-?h+u+h+|u+h+|u+m+|a+h*|a+r+g+h*|h+a+|(ha)+|(ha-)+ha|l+a+|o+w+|e+r+m*|h+e+h+|t+s+k+|p+f+t*|g+r+r*|y+a+h+)$", RegexOptions.IgnoreCase)]
     private static partial Regex Interjection();
 
+    [GeneratedRegex(@",\s+")]
+    private static partial Regex ClauseBreak();
+
     [GeneratedRegex(@"\s+-\s+")]
     private static partial Regex TurnBreak();
 
@@ -188,9 +191,10 @@ public static partial class OpusMtTranslator
         for (var k = 0; k < segs.Count; k++)
         {
             var n = Words(segs[k]).Count;
-            if (n < 8 || Words(outp[k] ?? "").Count >= 0.45 * n || !segs[k].Contains(',')) continue;
+            if (n < 8 || Words(outp[k] ?? "").Count >= 0.45 * n || !ClauseBreak().IsMatch(segs[k])) continue;
             var parts = new List<string>();
-            foreach (var piece in segs[k].Split(',').Select(x => x.Trim()).Where(x => x.Length > 0))
+            // a clause break is a comma before a space: "10,000" and "1,5" stay whole (run 75)
+            foreach (var piece in ClauseBreak().Split(segs[k]).Select(x => x.Trim().TrimEnd(',')).Where(x => x.Length > 0))
                 if (parts.Count > 0 && (Words(piece).Count < 3 || Words(parts[^1]).Count < 3)) parts[^1] += ", " + piece;
                 else parts.Add(piece);
             if (parts.Count < 2) continue;

@@ -186,9 +186,9 @@ def retry_dropped(segs: list[str], out: list[str], translate) -> None:
     redo = []; clauses: list[str] = []
     for k, seg in enumerate(segs):
         n = len(_words(seg))
-        if n < 8 or len(_words(out[k] or "")) >= 0.45 * n or "," not in seg: continue
+        if n < 8 or len(_words(out[k] or "")) >= 0.45 * n or not re.search(r",\s", seg): continue
         parts: list[str] = []
-        for piece in (x.strip() for x in seg.split(",")):
+        for piece in (x.strip().rstrip(",") for x in re.split(r",\s+", seg)):   # "10,000" stays whole (run 75)
             if not piece: continue
             if parts and (len(_words(piece)) < 3 or len(_words(parts[-1])) < 3): parts[-1] += ", " + piece
             else: parts.append(piece)

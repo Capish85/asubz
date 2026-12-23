@@ -1072,3 +1072,13 @@ scheduled task's candidate list calls Missing() inside a LINQ Where, one such fi
 began. Now it counts as the user's (Edited), and the task leaves out, with a warning, any video whose subtitles can't
 be checked. The overview's "skipped" count now matches the engine-aware rule of run 70. Read, no change: the
 controller's endpoints, ItemRefresher.WithVersions, StreamPicker's commentary/audio-description handling.
+
+## Run 75 — deep dive, file by file (2026-12-23)
+
+The user asked for no releases until told, and a deep dive over everything. Read this pass: StoreFile/PathCompare,
+AsubzLog, PluginFolders/Plugin, ModelStore (download, resume, hash, disk check), ModelCache, LocalTranscriber
+(regions, hole filling, chunk partition), Wav/Flac readers, CueBuilder timing, CueTranslator, OpusMtTranslator, OpusMt.
+Found: the clause retry for condensed translations (run 49) split at every comma, so "I owe him 10,000 dollars, and
+…" was re-translated as "I owe him 10" + "000 dollars" and could come back as "10, 000". It now splits only at a
+comma followed by a space, in the plugin and in engine/asubz_engine/translate.py alike. No other defect found in those
+files. The old 0.5.14.0 folder on the server is marked Deleted; Jellyfin removes it at the next service start.

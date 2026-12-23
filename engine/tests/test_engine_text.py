@@ -216,3 +216,12 @@ def test_the_dialogue_stem_is_computed_once_for_two_passes(engine, monkeypatch, 
         try: T.transcribe_robust(wav, "sv", task=task, stems=stems)
         except Stop: pass
     assert len(runs) == 1 and "vocals" in stems
+
+
+def test_clause_retry_keeps_a_thousands_comma(engine):
+    _, L = engine
+    sent: list[str] = []
+    out = ["Jag."]
+    L.retry_dropped(["I owe him 10,000 dollars, and he wants all of it back tonight."], out,
+                    lambda t: (sent.extend(t), list(t))[1])
+    assert sent == ["I owe him 10,000 dollars", "and he wants all of it back tonight."]   # run 75: "10" | "000 dollars"
