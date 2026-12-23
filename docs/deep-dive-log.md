@@ -1334,3 +1334,15 @@ the share of letters that are not Latin script (≥10% over 200+ letters). Japan
 is still caught by confidence (0.64-0.70; English 0.933-0.980).
 
 Also: AutoProcessor's nullable warning (WantsNextEpisode now tells the compiler cfg isn't null when it returns true).
+
+## Run 96 — review of the Cohere paths: model switch and damaged rebuilt weights (2026-12-23)
+
+Two bugs in run 95's code, both fixed with tests:
+- Switching the speech model measured free memory with the old model still loaded, so on a small server the switch
+  to Cohere (2.6 GB needed) could be refused although Parakeet's ~1.3 GB was about to be released.
+  `ModelCache.DropOther` now releases a replaced model before the measurement.
+- A rebuilt weight file damaged at the right size failed every load, while the downloaded files checked out as intact
+  ("its files are intact" every run). On a failed load the rebuilt files are now checked against their recipe's
+  SHA-256 too, and damaged ones removed to be rebuilt from the download (`CohereModel.RemoveDamagedBuilt`).
+Checked and fine: the model cache disposes the old model on a key change; cancellation stops between chunks
+(at most ~35 s of work); an all-silent video gives no words rather than an error.

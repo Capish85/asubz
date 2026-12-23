@@ -38,6 +38,21 @@ public class PerformanceTests
     }
 
     [Fact]
+    public void A_replaced_model_is_released_before_the_new_one_is_measured()
+    {
+        using var cache = new ModelCache(TimeSpan.FromMinutes(5));
+        using var _ = cache.Use();
+        var parakeet = cache.Get("asr", "parakeet|6", () => new Model());
+        var mt = cache.Get("mt-sv", "sv|6", () => new Model());
+        cache.DropOther("asr", "parakeet|6");   // same model: kept
+        Assert.False(parakeet.Disposed);
+        cache.DropOther("asr", "cohere|6");     // switched in the settings: released at once, in use or not
+        Assert.True(parakeet.Disposed);
+        Assert.False(mt.Disposed);
+        Assert.False(cache.Has("asr", "parakeet|6"));
+    }
+
+    [Fact]
     public async Task Models_are_released_after_the_idle_time()
     {
         using var cache = new ModelCache(TimeSpan.FromMilliseconds(100));

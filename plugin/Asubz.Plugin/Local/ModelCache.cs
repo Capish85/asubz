@@ -24,6 +24,16 @@ public sealed class ModelCache : IDisposable
 
     public bool Has(string kind, string key) { lock (_lock) return _items.TryGetValue(kind, out var e) && e.Key == key; }
 
+    /// <summary>Releases the model of <paramref name="kind"/> unless it has <paramref name="key"/>: before measuring free
+    /// memory for a different model, so the one it replaces isn't counted against it.</summary>
+    public void DropOther(string kind, string key)
+    {
+        IDisposable? old = null;
+        lock (_lock)
+            if (_items.TryGetValue(kind, out var e) && e.Key != key) { old = e.Value; _items.Remove(kind); }
+        old?.Dispose();
+    }
+
     /// <summary>Marks a batch step as using the cache: nothing is released until every user is done (+ <see cref="Idle"/>).</summary>
     public IDisposable Use()
     {

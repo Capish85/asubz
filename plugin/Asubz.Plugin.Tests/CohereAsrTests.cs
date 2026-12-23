@@ -91,4 +91,19 @@ public class CohereAsrTests
         Assert.All(words, w => Assert.True(w.End >= w.Start && w.Start >= 0));
         Assert.True(words.Zip(words.Skip(1)).All(p => p.First.Start <= p.Second.Start));
     }
+
+    [Fact]
+    public void A_damaged_rebuilt_weight_file_is_removed_and_a_missing_one_ignored()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-cohere-").FullName;
+        try
+        {
+            File.WriteAllBytes(Path.Combine(dir, "encoder.weights"), new byte[] { 1, 2, 3 });
+            Assert.Equal(new[] { "encoder.weights" }, CohereModel.RemoveDamagedBuilt(dir));
+            Assert.False(File.Exists(Path.Combine(dir, "encoder.weights")));
+            Assert.Empty(CohereModel.RemoveDamagedBuilt(dir));
+            Assert.False(CohereModel.IsBuilt(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

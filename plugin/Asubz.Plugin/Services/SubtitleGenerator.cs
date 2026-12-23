@@ -501,6 +501,7 @@ public sealed class SubtitleGenerator : IDisposable
         // with the model already loaded, only the audio is new
         if (!Loaded.Has("asr", asrKey))
         {
+            Loaded.DropOther("asr", asrKey);   // a model switched in the settings: the old one's memory is about to be free
             GC.Collect();
             var cohere = speech == CohereModel.Files;
             if (FreeMemoryBytes() is { } free && free < SpeechMemoryNeeded(pcm.Length, cohere))
@@ -553,8 +554,9 @@ public sealed class SubtitleGenerator : IDisposable
         catch (Exception e) when (e is Microsoft.ML.OnnxRuntime.OnnxRuntimeException or InvalidDataException or FormatException)
         {
             var damaged = ModelStore.RemoveDamaged(dir, set);
+            if (set == CohereModel.Files) damaged.AddRange(CohereModel.RemoveDamagedBuilt(dir));
             throw new EngineUnavailableException(damaged.Count > 0
-                ? $"the {what} could not be loaded: {string.Join(", ", damaged)} damaged and removed; downloaded again on the next run"
+                ? $"the {what} could not be loaded: {string.Join(", ", damaged)} damaged and removed; replaced on the next run"
                 : $"the {what} could not be loaded ({e.Message}); its files are intact", e);
         }
         _log.LogInformation("Asubz: loaded the {What} in {Sec:F1} s (kept until 2 minutes without work)", what, sw.Elapsed.TotalSeconds);

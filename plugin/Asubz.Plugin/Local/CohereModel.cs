@@ -44,6 +44,28 @@ public static class CohereModel
     /// <summary>True when every weight file has been rebuilt (by size; the hash is checked when building).</summary>
     public static bool IsBuilt(string dir) => Recipe().Parts.All(p => new FileInfo(Path.Combine(dir, p.File)) is { Exists: true } fi && fi.Length == p.Size);
 
+    /// <summary>Checks the rebuilt weight files against their recipe's SHA-256 and deletes the ones that don't match (they
+    /// are rebuilt from the download on the next run; a damaged one of the right size would otherwise fail every load
+    /// while the downloaded files check out as intact). Returns their names.</summary>
+    public static List<string> RemoveDamagedBuilt(string dir)
+    {
+        var bad = new List<string>();
+        foreach (var p in Recipe().Parts)
+        {
+            var path = Path.Combine(dir, p.File);
+            try
+            {
+                if (!File.Exists(path)) continue;
+                string hash;
+                using (var s = File.OpenRead(path)) hash = Convert.ToHexString(SHA256.HashData(s)).ToLowerInvariant();
+                if (hash == p.Sha256) continue;
+                File.Delete(path); bad.Add(p.File);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return bad;
+    }
+
     /// <summary>Makes <paramref name="dir"/> (holding the downloaded <see cref="Files"/>) ready for <see cref="CohereAsr"/>:
     /// writes the graphs and asubz_cohere.json, and rebuilds each weight file that is missing or of the wrong size.</summary>
     public static void Prepare(string dir, Action<string>? log = null, CancellationToken ct = default)
