@@ -41,6 +41,10 @@ public static class CohereModel
         return (root, parts);
     }
 
+    /// <summary>Bytes of weight files still to be rebuilt in <paramref name="dir"/>.</summary>
+    public static long MissingBuiltBytes(string dir) =>
+        Recipe().Parts.Where(p => !(new FileInfo(Path.Combine(dir, p.File)) is { Exists: true } fi && fi.Length == p.Size)).Sum(p => p.Size);
+
     /// <summary>True when every weight file has been rebuilt (by size; the hash is checked when building).</summary>
     public static bool IsBuilt(string dir) => Recipe().Parts.All(p => new FileInfo(Path.Combine(dir, p.File)) is { Exists: true } fi && fi.Length == p.Size);
 
@@ -117,41 +121,49 @@ public static class CohereModel
         var dataStart = 8 + headerLen;
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var tmp = dest + ".tmp";
-        using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+        try { Write(); }
+        catch
         {
-            foreach (var (tensor, transform, offset, shape) in p.Weights)
-            {
-                ct.ThrowIfCancellationRequested();
-                if (!tensors.TryGetValue(tensor, out var t) || t.Dtype != "BF16")
-                    throw new InvalidDataException($"model.safetensors has no bf16 tensor {tensor}");
-                if (dst.Position != offset) throw new InvalidDataException($"recipe offsets out of order at {tensor}");
-                var raw = new byte[t.To - t.From];
-                src.Position = dataStart + t.From;
-                src.ReadExactly(raw);
-                var count = raw.Length / 2;
-                if (count != shape.Aggregate(1L, (a, b) => a * b)) throw new InvalidDataException($"{tensor} has {count} values, the graph wants {string.Join('x', shape)}");
-                var f = new float[count];
-                for (var i = 0; i < count; i++) f[i] = BitConverter.Int32BitsToSingle(BitConverter.ToUInt16(raw, 2 * i) << 16);
-                if (transform == "transpose")
-                {
-                    int rows = shape[0], cols = shape[1];          // the graph's shape; the official tensor is cols x rows
-                    var g = new float[count];
-                    for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) g[r * cols + c] = f[c * rows + r];
-                    f = g;
-                }
-                else if (transform is not ("none" or "squeeze")) throw new InvalidDataException($"unknown transform {transform}");
-                var bytes = new byte[count * 4];
-                Buffer.BlockCopy(f, 0, bytes, 0, bytes.Length);
-                sha.AppendData(bytes);
-                dst.Write(bytes);
-            }
-        }
-        var hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
-        if (hash != p.Sha256 || new FileInfo(tmp).Length != p.Size)
-        {
-            File.Delete(tmp);
-            throw new InvalidDataException($"rebuilt {p.File} does not match its recipe (SHA-256 {hash}); model.safetensors may be damaged");
+            // disk full, cancelled, damaged download: a 1.5 GB leftover would starve the next run's disk check
+            try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            throw;
         }
         File.Move(tmp, dest, overwrite: true);
+
+        void Write()
+        {
+            using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+            {
+                foreach (var (tensor, transform, offset, shape) in p.Weights)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!tensors.TryGetValue(tensor, out var t) || t.Dtype != "BF16")
+                        throw new InvalidDataException($"model.safetensors has no bf16 tensor {tensor}");
+                    if (dst.Position != offset) throw new InvalidDataException($"recipe offsets out of order at {tensor}");
+                    var raw = new byte[t.To - t.From];
+                    src.Position = dataStart + t.From;
+                    src.ReadExactly(raw);
+                    var count = raw.Length / 2;
+                    if (count != shape.Aggregate(1L, (a, b) => a * b)) throw new InvalidDataException($"{tensor} has {count} values, the graph wants {string.Join('x', shape)}");
+                    var f = new float[count];
+                    for (var i = 0; i < count; i++) f[i] = BitConverter.Int32BitsToSingle(BitConverter.ToUInt16(raw, 2 * i) << 16);
+                    if (transform == "transpose")
+                    {
+                        int rows = shape[0], cols = shape[1];          // the graph's shape; the official tensor is cols x rows
+                        var g = new float[count];
+                        for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) g[r * cols + c] = f[c * rows + r];
+                        f = g;
+                    }
+                    else if (transform is not ("none" or "squeeze")) throw new InvalidDataException($"unknown transform {transform}");
+                    var bytes = new byte[count * 4];
+                    Buffer.BlockCopy(f, 0, bytes, 0, bytes.Length);
+                    sha.AppendData(bytes);
+                    dst.Write(bytes);
+                }
+            }
+            var hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+            if (hash != p.Sha256 || new FileInfo(tmp).Length != p.Size)
+                throw new InvalidDataException($"rebuilt {p.File} does not match its recipe (SHA-256 {hash}); model.safetensors may be damaged");
+        }
     }
 }

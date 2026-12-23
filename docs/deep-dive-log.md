@@ -1346,3 +1346,16 @@ Two bugs in run 95's code, both fixed with tests:
   SHA-256 too, and damaged ones removed to be rebuilt from the download (`CohereModel.RemoveDamagedBuilt`).
 Checked and fine: the model cache disposes the old model on a key change; cancellation stops between chunks
 (at most ~35 s of work); an all-silent video gives no words rather than an error.
+
+## Run 97 — Cohere disk handling (2026-12-23)
+
+Three fixes in run 95's code, with tests:
+- The disk was checked for the 1.8 GB of rebuilt weights only after the 910 MB download: a server with ~1.5 GB free
+  downloaded for nothing and then failed every run. `SubtitleGenerator.CohereDiskShortfall` now checks download plus
+  rebuild (what is still missing of each) before anything is fetched, with a message that suggests Parakeet.
+- A build that failed part-way (disk full, cancelled, damaged download) left its temporary file, up to 1.5 GB, which
+  then starved the next run's disk check. It is now deleted on any failure.
+- The settings page counted only the download (910 MB, "ready" once downloaded); it now includes the rebuilt weights
+  (modelMB, missingMB, modelReady).
+The restructured build was re-run on the real files (decoder weights rebuilt, SHA-256 matched, model loaded and
+transcribed).

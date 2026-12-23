@@ -140,12 +140,15 @@ public sealed class AsubzController : ControllerBase
             // the speech model plus a translation model for each wanted translation
             var sets = SubtitleGenerator.WantedLanguages(cfg).Where(l => l != "en").Select(Local.ModelStore.Translation)
                 .Prepend(SubtitleGenerator.SpeechSet(cfg)).ToList();
+            var cohere = SubtitleGenerator.UsesCohere(cfg);
+            var builtMissing = cohere ? Local.CohereModel.MissingBuiltBytes(_generator.Models.DirOf(Local.CohereModel.Files)) : 0;
             return Ok(new
             {
                 ok = platformOk, builtIn = true, platform = Local.NativeLoader.Rid(), platformOk,
-                modelReady = sets.All(_generator.Models.IsReady),
-                modelMB = sets.Sum(x => x.TotalBytes) / 1048576,
-                missingMB = sets.Where(x => !_generator.Models.IsReady(x)).Sum(x => x.TotalBytes) / 1048576,
+                // Cohere Transcribe 2: the weights rebuilt from its download count too (1.8 GB more on disk)
+                modelReady = sets.All(_generator.Models.IsReady) && builtMissing == 0,
+                modelMB = (sets.Sum(x => x.TotalBytes) + (cohere ? Local.CohereModel.BuiltBytes : 0)) / 1048576,
+                missingMB = (sets.Where(x => !_generator.Models.IsReady(x)).Sum(x => x.TotalBytes) + builtMissing) / 1048576,
                 threads = SubtitleGenerator.Threads(cfg),
             });
         }

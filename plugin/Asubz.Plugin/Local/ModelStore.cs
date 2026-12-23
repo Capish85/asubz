@@ -125,6 +125,10 @@ public sealed class ModelStore
 
     public Task<string> EnsureParakeetAsync(IProgress<double>? progress, CancellationToken ct) => EnsureAsync(_parakeet, progress, ct);
 
+    /// <summary>Bytes of <paramref name="set"/> not yet downloaded (a partial download counts as missing).</summary>
+    public long MissingBytes(ModelSet set) =>
+        set.Files.Where(f => !(new FileInfo(Path.Combine(DirOf(set), f.Name)) is { Exists: true } fi && fi.Length == f.Size)).Sum(f => f.Size);
+
     /// <summary>Downloads whatever is missing of <paramref name="set"/> and returns its folder.</summary>
     public async Task<string> EnsureAsync(ModelSet set, IProgress<double>? progress, CancellationToken ct)
     {

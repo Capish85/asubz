@@ -377,6 +377,16 @@ public sealed class SubtitleGenerator : IDisposable
     public static long SpeechMemoryNeeded(long samples, bool cohere = false) =>
         (cohere ? 2600L : 1300L) * 1024 * 1024 + samples * 6;   // measured: ~1.2 GB peak for a 10-min clip, ~2.2 GB with Cohere
 
+    /// <summary>Why the disk can't take Cohere Transcribe 2's download plus the weights rebuilt from it, or null.</summary>
+    public static string? CohereDiskShortfall(ModelStore models, Func<string, long?> freeBytes)
+    {
+        var dir = models.DirOf(CohereModel.Files);
+        var need = models.MissingBytes(CohereModel.Files) + CohereModel.MissingBuiltBytes(dir);
+        if (need == 0 || freeBytes(dir) is not long free || free >= need + ModelStore.DiskMargin) return null;
+        return $"not enough disk space for the speech model (Cohere Transcribe 2 Nano): needs {need / 1048576 + 1} MB plus " +
+            $"{ModelStore.DiskMargin / 1048576} MB headroom, only {free / 1048576} MB free in {dir}; free some space or choose Parakeet";
+    }
+
     /// <summary>The files of the speech model the settings choose (<see cref="PluginConfiguration.SpeechModel"/>).</summary>
     public static ModelStore.ModelSet SpeechSet(PluginConfiguration cfg) => UsesCohere(cfg) ? CohereModel.Files : ModelStore.Parakeet;
 
@@ -423,6 +433,8 @@ public sealed class SubtitleGenerator : IDisposable
         var sets = fromText is null ? new List<ModelStore.ModelSet> { speech } : new List<ModelStore.ModelSet>();
         sets.AddRange(targets.Select(ModelStore.Translation));
         var dirs = new Dictionary<ModelStore.ModelSet, string>();
+        if (fromText is null && speech == CohereModel.Files && CohereDiskShortfall(Models, FreeBytes) is { } shortfall)
+            throw new EngineUnavailableException(shortfall);   // before downloading 910 MB that could not be used
         try
         {
             long total = sets.Sum(x => x.TotalBytes), before = 0;
@@ -438,8 +450,6 @@ public sealed class SubtitleGenerator : IDisposable
             if (fromText is null && speech == CohereModel.Files)
             {
                 var dir = dirs[speech];
-                if (FreeBytes(dir) is long free && free < CohereModel.BuiltBytes + ModelStore.DiskMargin && !CohereModel.IsBuilt(dir))
-                    throw new IOException($"not enough disk space to prepare the speech model: needs {CohereModel.BuiltBytes / 1048576} MB, only {free / 1048576} MB free in {dir}");
                 try { await LowPriority.Run(() => { CohereModel.Prepare(dir, m => _log.LogInformation("Asubz: speech model: {What}", m), ct); return 0; }).ConfigureAwait(false); }
                 catch (InvalidDataException)
                 {

@@ -106,4 +106,40 @@ public class CohereAsrTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void The_disk_is_checked_for_the_download_and_the_rebuilt_weights_before_anything_is_fetched()
+    {
+        var root = Directory.CreateTempSubdirectory("asubz-models-").FullName;
+        try
+        {
+            var store = new ModelStore(root, new HttpClient(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+            var need = CohereModel.Files.TotalBytes + CohereModel.BuiltBytes;
+            // room for the 910 MB download but not the 1.8 GB built from it: refused up front
+            var why = Services.SubtitleGenerator.CohereDiskShortfall(store, _ => CohereModel.Files.TotalBytes + ModelStore.DiskMargin + 1);
+            Assert.Contains("not enough disk space", why);
+            Assert.Contains($"{need / 1048576 + 1} MB", why);
+            Assert.Null(Services.SubtitleGenerator.CohereDiskShortfall(store, _ => need + ModelStore.DiskMargin));
+            Assert.Null(Services.SubtitleGenerator.CohereDiskShortfall(store, _ => null));   // can't tell: let the download's own check decide
+            Assert.Equal(CohereModel.BuiltBytes, CohereModel.MissingBuiltBytes(store.DirOf(CohereModel.Files)));
+            Assert.Equal(CohereModel.Files.TotalBytes, store.MissingBytes(CohereModel.Files));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void A_failed_build_leaves_no_temporary_file()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-cohere-").FullName;
+        try
+        {
+            // a "model.safetensors" with an empty header: the build fails at the first weight
+            var header = System.Text.Encoding.UTF8.GetBytes("{}");
+            File.WriteAllBytes(Path.Combine(dir, "model.safetensors"), BitConverter.GetBytes((long)header.Length).Concat(header).ToArray());
+            Assert.Throws<InvalidDataException>(() => CohereModel.Prepare(dir));
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+            Assert.False(CohereModel.IsBuilt(dir));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }
