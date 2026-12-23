@@ -1019,3 +1019,9 @@ state since 22 Dec 16:35), dropped the item with a log warning while the page sa
 a few minutes". Now the endpoint awaits GenerateNowAsync: the item checks first, then the engine, and the page shows
 "Not started: the separate engine at … does not answer (start it, or untick …)". Server unchanged (0.5.18.0;
 separate engine ticked with none running; asked the user).
+
+## Run 69 — release 0.5.22.0 (2026-12-23)
+
+Released runs 66–68: a new video that already has every language is logged, a Swedish/Spanish track forced only by
+its title no longer counts as having the language, and Generate now checks the separate engine before saying
+"Started". Server: still 0.5.18.0 with the separate engine ticked and none running (asked the user).
