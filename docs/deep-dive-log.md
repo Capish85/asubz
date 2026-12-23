@@ -993,3 +993,12 @@ with none running; asked the user).
 Released runs 62–64: a new video is kept and retried while the engine is down, subtitle file names are read by their
 language tag, and the GPU engine removes uploads left by a stop or crash. Server: still 0.5.18.0 with the separate
 engine ticked and none running (asked the user).
+
+## Run 66 — two new films seemingly ignored (2026-12-23)
+
+Server: only one new video ("Killing Castro") logged by Asubz in a day, while the file server got "Ray Gunn (2026)"
+(18:30) and "A Deadly Affair - The Pamela Smart Story (2026)" (18:31) too. Not a stuck queue: both ship with English,
+Swedish and Spanish subtitle tracks (ffprobe: 41 and 35 subtitle tracks), so Missing() was empty and AutoProcessor
+skipped them without a word. ("Process new item" lines in Jellyfin's log are its library scan visiting every film,
+not additions.) Now that skip is logged at INF. Server otherwise unchanged (0.5.18.0; separate engine ticked with none
+running; asked the user).

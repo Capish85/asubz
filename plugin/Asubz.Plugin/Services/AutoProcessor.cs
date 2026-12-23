@@ -192,7 +192,13 @@ public sealed class AutoProcessor : IHostedService, IDisposable
 
                     await _gate.WaitAsync(ct).ConfigureAwait(false);   // nobody watching, inside the allowed hours
                     var cfg = Plugin.Instance!.Configuration;
-                    if (_generator.Missing(item, cfg).Count == 0) continue;
+                    if (_generator.Missing(item, cfg).Count == 0)
+                    {
+                        // said out loud: a new video passed over in silence looks like a stuck queue (run 66: Ray Gunn and
+                        // A Deadly Affair came with English, Swedish and Spanish built in)
+                        _log.LogInformation("Asubz: {Path}: new, already has subtitles in all chosen languages", item.Path);
+                        continue;
+                    }
                     var engine = _generator.CreateEngine(cfg);
                     if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
                     {
