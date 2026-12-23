@@ -987,3 +987,9 @@ upload-named files (32 hex characters) older than an hour, so a second engine sh
 Checked, no change: the pipeline's own files are in a TemporaryDirectory; the plugin treats "no such job" (404 after an
 engine restart) as EngineUnavailable, not as the video's failure. Server: unchanged (0.5.18.0; separate engine ticked
 with none running; asked the user).
+
+## Run 65 — release 0.5.21.0 (2026-12-23)
+
+Released runs 62–64: a new video is kept and retried while the engine is down, subtitle file names are read by their
+language tag, and the GPU engine removes uploads left by a stop or crash. Server: still 0.5.18.0 with the separate
+engine ticked and none running (asked the user).
