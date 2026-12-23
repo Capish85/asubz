@@ -18,6 +18,7 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         Tee<WorkGate>(serviceCollection);
         Tee<Tasks.GenerateSubtitlesTask>(serviceCollection);
         Tee<Tasks.CheckSubtitlesTask>(serviceCollection);
+        Tee<Providers.AsubzSubtitleProvider>(serviceCollection);
 
         serviceCollection.AddSingleton<SubtitleGenerator>();
         serviceCollection.AddSingleton<ItemRefresher>();

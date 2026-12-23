@@ -315,4 +315,19 @@ public class BuiltInOnlySkipTests
         var noise = SubtitleSync.Starts(3600, 6, 60).Select(s => new SubtitleSync.Sample(s, Enumerable.Repeat(0.02f, 1800).ToArray())).ToList();
         Assert.False(SubtitleSync.Worth(SubtitleSync.Estimate(cues, noise), 3600));
     }
+
+    [Fact]
+    public void The_search_dialog_offers_a_missing_language_but_never_to_the_automatic_task()
+    {
+        var id = Guid.NewGuid();
+        var r = Asubz.Plugin.Providers.AsubzSubtitleProvider.Offer(false, "sv", id, new[] { "sv", "es" }, "swe", false);
+        var one = Assert.Single(r);
+        Assert.Equal(id.ToString("N"), one.Id);
+        Assert.Equal("srt", one.Format);
+        Assert.Contains("Swedish", one.Name);
+        Assert.Empty(Asubz.Plugin.Providers.AsubzSubtitleProvider.Offer(true, "sv", id, new[] { "sv" }, "swe", false));   // automated
+        Assert.Empty(Asubz.Plugin.Providers.AsubzSubtitleProvider.Offer(false, "en", id, new[] { "sv" }, "eng", false));  // not missing
+        Assert.Empty(Asubz.Plugin.Providers.AsubzSubtitleProvider.Offer(false, "fr", id, new[] { "sv" }, "fre", false));  // not made
+        Assert.Empty(Asubz.Plugin.Providers.AsubzSubtitleProvider.Offer(false, null, id, new[] { "sv" }, null, false));
+    }
 }

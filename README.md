@@ -56,7 +56,9 @@ metadata folder for the item when the media folder is read-only); Jellyfin shows
 - Background work stays out of the way: before each item it waits while someone is watching a video (on by default), and
   optionally only starts items within set hours (e.g. 01-07).
 - **Generate now** on the plugin page: search a movie or episode and make its subtitles right away, without waiting
-  for the schedule, playback or the allowed hours (also retries an item that failed 3 times).
+  for the schedule, playback or the allowed hours (also retries an item that failed 3 times). The same from a video's own
+  page: **⋯ → Edit subtitles → Search**, then "Make … subtitles with Asubz" (Jellyfin logs this as a subtitle that
+  could not be handed over at once, which is how the work is queued without touching any Jellyfin file).
 
 ## Optional: GPU engine (Swedish, Spanish, best accuracy)
 On a machine with an NVIDIA GPU (12 GB tested: RTX 3060), Python 3.13 and ffmpeg:

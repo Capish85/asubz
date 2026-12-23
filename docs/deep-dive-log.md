@@ -1228,3 +1228,16 @@ yield. The server's log has no "someone started watching" stops in its last thre
 lost takes tens of seconds (South Park: extraction and transcription together 38 s). Resuming a killed ffmpeg would
 mean stitching a WAV whose header was never finished, with a seek whose start must line up with a first_pts=0 resample:
 a risk to every subtitle's timing for seconds saved. Not built; revisit if yields show up in the log.
+
+## Run 91 — ideas 8: "make subtitles" from a video's own page (2026-12-23)
+
+WhisperSubs (GeiserX/whisper-subs) adds a "Generate Subtitles" entry to the item page by writing a script tag into
+Jellyfin's index.html (or through the File Transformation plugin), and queues the work with a 202. Changing Jellyfin's
+web files is fragile (undone by every Jellyfin update, needs a writable web root), so Asubz uses Jellyfin's own
+ISubtitleProvider instead: in a video's Edit subtitles → Search, for a language Asubz is set to make and the video is
+missing, one result "Make Swedish subtitles with Asubz". Choosing it runs Generate now and then throws
+SubtitleQueuedException: Jellyfin's DownloadRemoteSubtitles (read in its source) catches and logs that, writes no file,
+and the page reports the download queued. Asubz writes, tags and records the file itself as always. Automated searches
+(the "Download missing subtitles" task) get nothing, so enabling Asubz as a subtitle downloader queues nothing by
+itself. The cost: one error line in Jellyfin's log per click, with a message saying it is not an error. Untested on the
+server (needs the release).
