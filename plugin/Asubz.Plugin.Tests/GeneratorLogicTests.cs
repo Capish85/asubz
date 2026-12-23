@@ -269,6 +269,21 @@ public class BuiltInOnlySkipTests
     }
 
     [Fact]
+    public void Another_copy_of_the_same_episode_or_a_double_episode_is_not_next()
+    {
+        Guid e5hd = Guid.NewGuid(), e5uhd = Guid.NewGuid(), e6 = Guid.NewGuid(), e1e2 = Guid.NewGuid(), e2 = Guid.NewGuid(), e3 = Guid.NewGuid();
+        var eps = new List<(Guid, int?, int?, int?)>
+        {
+            (e5hd, 1, 5, null), (e5uhd, 1, 5, null), (e6, 1, 6, null),   // 1080p and 4K copies of S01E05
+            (e1e2, 2, 1, 2), (e2, 2, 2, null), (e3, 2, 3, null),         // S02E01-E02 in one file, and a stray E02
+        };
+        Assert.Equal(e6, AutoProcessor.Next(eps, e5hd));
+        Assert.Equal(e6, AutoProcessor.Next(eps, e5uhd));
+        Assert.Equal(e3, AutoProcessor.Next(eps, e1e2));
+        Assert.Equal(e1e2, AutoProcessor.Next(eps, e6));   // into the next season, whatever the first file holds
+    }
+
+    [Fact]
     public void The_webhook_message_reads_as_text_and_carries_the_details()
     {
         var b = System.Text.Json.JsonSerializer.SerializeToElement(Notifier.Body("written", "Scrubs S02E07 · My First Step", @"E:\TV\x.mkv", new[] { "sv", "es" }, null));

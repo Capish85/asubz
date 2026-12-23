@@ -1372,3 +1372,13 @@ Cohere's own Python processor gives the same (8.31-22.39 s on that chunk; 8.31-9
 its timestamp head keeps predicting the last word through the music to the chunk's end, which hearing all of the
 audio makes more likely. Fix: `CohereAsr.CapLength`, at most 0.5 s + 0.2 s per letter (a digit counts three), within
 1-3 s. 7 of 12,795 words shortened on the nine clips; the timing measure is unchanged otherwise.
+
+## Run 99 — sweep: subtitle writer, timing check, next episode (2026-12-23)
+
+- SRT writer with Cohere's text: its words add only $, *, % and : beyond Parakeet's punctuation (nine clips); nothing
+  that breaks a cue or reads as a tag.
+- SubtitleSync (run 89) reviewed: cancellation, slow seeks, temp files and short videos are handled. No change.
+- Bug: the next episode was simply the next item in season/episode order. With two copies of an episode (1080p and
+  4K files) playing the first queued the other copy of the same episode instead of the next one, and after a
+  double-episode file (S02E01-E02) a stray E02 was "next". `AutoProcessor.Next` now takes the first episode after the
+  current one's last episode number (IndexNumberEnd), with tests.

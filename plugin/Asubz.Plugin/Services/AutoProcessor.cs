@@ -125,18 +125,25 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                 Recursive = true,
             })
             .OfType<MediaBrowser.Controller.Entities.TV.Episode>()
-            .Select(x => (x.Id, Season: x.ParentIndexNumber, Number: x.IndexNumber, Item: (BaseItem)x)).ToList();
-        var id = Next(all.Select(x => (x.Id, x.Season, x.Number)).ToList(), ep.Id);
+            .Select(x => (x.Id, Season: x.ParentIndexNumber, Number: x.IndexNumber, End: x.IndexNumberEnd, Item: (BaseItem)x)).ToList();
+        var id = Next(all.Select(x => (x.Id, x.Season, x.Number, x.End)).ToList(), ep.Id);
         return id is { } g ? all.First(x => x.Id == g).Item : null;
     }
 
     /// <summary>The id that follows <paramref name="current"/> in season/episode order, or null (last, or a special).</summary>
-    public static Guid? Next(IReadOnlyList<(Guid Id, int? Season, int? Number)> episodes, Guid current)
+    public static Guid? Next(IReadOnlyList<(Guid Id, int? Season, int? Number)> episodes, Guid current) =>
+        Next(episodes.Select(x => (x.Id, x.Season, x.Number, (int?)null)).ToList(), current);
+
+    /// <summary>The first episode after <paramref name="current"/>'s last episode number (<c>End</c>, for a file holding
+    /// several): another copy of the same episode (1080p and 4K files) or one inside a double-episode file is not "next".</summary>
+    public static Guid? Next(IReadOnlyList<(Guid Id, int? Season, int? Number, int? End)> episodes, Guid current)
     {
         var order = episodes.Where(x => x.Season is > 0 && x.Number is not null)
             .OrderBy(x => x.Season).ThenBy(x => x.Number).ToList();
         var i = order.FindIndex(x => x.Id == current);
-        return i >= 0 && i + 1 < order.Count ? order[i + 1].Id : null;
+        if (i < 0) return null;
+        var (season, last) = (order[i].Season!.Value, Math.Max(order[i].Number!.Value, order[i].End ?? 0));
+        return order.Skip(i + 1).Where(x => x.Season > season || x.Number > last).Select(x => (Guid?)x.Id).FirstOrDefault();
     }
 
     /// <summary>Queues an item once (a scan fires several events per item), subject to the burst limit.</summary>
