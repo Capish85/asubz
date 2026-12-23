@@ -977,3 +977,13 @@ English and "...fr.srt" too. Now it walks back from the end over flags (hi, sdh,
 an unknown short code there (fr, pt-BR) means another language. All 6,384 external subtitle files on the file server
 read the same under the old and new rule (no regressions, no current case). Server: unchanged (0.5.18.0; separate
 engine ticked with none running; asked the user).
+
+## Run 64 — the GPU engine left uploads behind after a restart (2026-12-23)
+
+Review of engine/asubz_engine/server.py. Each job's upload (a film's audio) is removed when the job ends, but the job
+list lives in memory: an engine stopped or crashed with jobs waiting left their uploads in ASUBZ_WORKDIR/asubz-jobs
+for good, and nothing else ever removed them. Now sweep_leftovers() runs when the server module loads and removes
+upload-named files (32 hex characters) older than an hour, so a second engine sharing the folder keeps its jobs.
+Checked, no change: the pipeline's own files are in a TemporaryDirectory; the plugin treats "no such job" (404 after an
+engine restart) as EngineUnavailable, not as the video's failure. Server: unchanged (0.5.18.0; separate engine ticked
+with none running; asked the user).

@@ -56,6 +56,21 @@ def _worker():
             _unlink(j["path"])
 threading.Thread(target=_worker, daemon=True).start()
 
+def sweep_leftovers(folder: Path = WORK, older_than_s: float = 3600) -> int:
+    """Uploads left by an engine that was stopped or crashed with jobs waiting: the job list lives in memory, so nothing
+    else ever removes them, and each is a whole film's audio (run 64). Only files older than an hour, in case a second
+    engine shares the folder."""
+    n, cutoff = 0, time.time() - older_than_s
+    for f in folder.glob("*"):
+        try:
+            if f.is_file() and len(f.stem) == 32 and all(c in "0123456789abcdef" for c in f.stem) and f.stat().st_mtime < cutoff:
+                f.unlink(); n += 1
+        except OSError:
+            pass
+    if n: print(f"asubz: removed {n} leftover upload(s) from {folder}")
+    return n
+sweep_leftovers()
+
 def _prune():
     cutoff = time.time() - 24 * 3600
     for k in [k for k, v in jobs.items() if v["created"] < cutoff and v["status"] in ("done", "failed", "cancelled")]:

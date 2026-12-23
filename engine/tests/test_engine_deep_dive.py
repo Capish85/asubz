@@ -91,3 +91,15 @@ def _imports_ok() -> bool:
         return True
     except Exception:
         return False
+
+
+def test_leftover_uploads_are_removed_when_the_engine_starts(monkeypatch, tmp_path):
+    """Run 64: an engine stopped with jobs waiting left their uploads (a film's audio each) in the work folder forever."""
+    work = tmp_path / "asubz-jobs"; work.mkdir()
+    old = work / ("a" * 32 + ".flac"); old.write_bytes(b"x")
+    fresh = work / ("b" * 32 + ".flac"); fresh.write_bytes(b"x")   # could be another engine's job in progress
+    mine = work / "notes.txt"; mine.write_bytes(b"x")                # not an upload: left alone
+    t = os.path.getmtime(old) - 2 * 3600
+    os.utime(old, (t, t)); os.utime(mine, (t, t))
+    _server(monkeypatch, tmp_path, None)
+    assert not old.exists() and fresh.exists() and mine.exists()
