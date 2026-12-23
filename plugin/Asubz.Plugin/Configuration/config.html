@@ -286,6 +286,19 @@
                         </div>
                     </fieldset>
                     <fieldset class="az-section">
+                        <legend><i class="material-icons">fact_check</i>Check made subtitles</legend>
+                        <div class="az-hint">Looks over the subtitles Asubz made for ones a newer version would make better (damaged files,
+                            or files from before 0.5.8.0, which added the guards against invented translations). Checking changes nothing.
+                            Remaking removes only those files, never one someone edited, and makes them again with the task
+                            "Generate subtitles (Asubz)" (in the allowed hours, pausing while someone watches).</div>
+                        <div class="az-actions">
+                            <button is="emby-button" type="button" id="AsubzCheck" class="raised"><span>Check</span></button>
+                            <button is="emby-button" type="button" id="AsubzRemake" class="raised az-hide"><span>Make them again</span></button>
+                            <span id="AsubzCheckResult" class="az-result"></span>
+                        </div>
+                        <div class="az-list" id="AsubzCheckList"></div>
+                    </fieldset>
+                    <fieldset class="az-section">
                         <legend><i class="material-icons">receipt_long</i>Log</legend>
                         <div class="az-hint">Asubz writes what it does to asubz.log in Jellyfin's log folder (as well as to the server log):
                             each video started, the time each step took, files written, waits and errors.</div>
@@ -448,6 +461,29 @@
         q('#AsubzForget').addEventListener('click', function () {
             ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('Asubz/Deleted'), dataType: 'json' }).then(function (n) {
                 q('#AsubzForgetResult').textContent = n + ' will be generated again on the next run.';
+            });
+        });
+
+        q('#AsubzCheck').addEventListener('click', function () {
+            var out = q('#AsubzCheckResult'), list = q('#AsubzCheckList'); out.textContent = 'Checking…'; list.innerHTML = '';
+            q('#AsubzRemake').classList.add('az-hide');
+            ApiClient.getJSON(ApiClient.getUrl('Asubz/Check')).then(function (r) {
+                if (!r.remake) { out.textContent = 'All ' + r.files + ' subtitles Asubz made are fine.'; return; }
+                out.textContent = r.remake + ' of ' + r.files + ' subtitles (' + r.videos + ' videos) would be made again.';
+                list.innerHTML = Object.keys(r.reasons).map(function (k) {
+                    return '<div class="az-row"><div class="az-row-main">' + esc(r.reasons[k]) + ' · ' + esc(k) + '</div></div>';
+                }).join('') + r.examples.map(function (e) {
+                    return '<div class="az-row"><div class="az-row-main">' + esc(fileName(e.Subtitle)) + '<div class="az-row-sub">' + esc(e.Reason) + '</div></div></div>';
+                }).join('');
+                q('#AsubzRemake').classList.remove('az-hide');
+            }, function () { out.textContent = 'Could not check.'; });
+        });
+        q('#AsubzRemake').addEventListener('click', function () {
+            Dashboard.confirm('Remove these subtitles and make them again? It runs in the background and can take a long time.', 'Make again', function (ok) {
+                if (!ok) return;
+                ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Check/Remake') }).then(function () {
+                    q('#AsubzCheckResult').textContent = 'Started: see the log for progress.'; q('#AsubzRemake').classList.add('az-hide');
+                }, function () { q('#AsubzCheckResult').textContent = 'Could not start.'; });
             });
         });
 

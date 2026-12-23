@@ -1,0 +1,53 @@
+using Asubz.Plugin.Services;
+using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Tasks;
+using Microsoft.Extensions.Logging;
+
+namespace Asubz.Plugin.Tasks;
+
+/// <summary>Removes the Asubz subtitles <see cref="SubtitleCheck"/> flags (only Asubz's own, unchanged files) and starts
+/// "Generate subtitles (Asubz)" to make them again, which waits for the allowed hours and for nobody watching.</summary>
+public sealed class CheckSubtitlesTask : IScheduledTask
+{
+    private readonly SubtitleGenerator _generator;
+    private readonly ITaskManager _tasks;
+    private readonly ILibraryManager _library;
+    private readonly ItemRefresher _refresher;
+    private readonly ILogger<CheckSubtitlesTask> _log;
+
+    public CheckSubtitlesTask(SubtitleGenerator generator, ITaskManager tasks, ILibraryManager library, ItemRefresher refresher, ILogger<CheckSubtitlesTask> log)
+    {
+        _generator = generator; _tasks = tasks; _library = library; _refresher = refresher; _log = log;
+    }
+
+    public string Name => "Check and remake subtitles (Asubz)";
+    public string Key => "AsubzCheckSubtitles";
+    public string Description => "Looks over the subtitles Asubz made and makes again the ones a newer version would improve (damaged, or made before 0.5.8.0). Files someone edited are never touched.";
+    public string Category => "Asubz";
+
+    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() => Array.Empty<TaskTriggerInfo>();
+
+    public Task ExecuteAsync(IProgress<double> progress, CancellationToken ct)
+    {
+        var found = SubtitleCheck.Review(_generator.Generated, ct);
+        var removed = 0;
+        var videos = new HashSet<string>(PathCompare.Comparer);
+        for (var i = 0; i < found.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var f = found[i];
+            if (_generator.Generated.RemoveForRemake(f.Subtitle))
+            {
+                removed++; videos.Add(f.Media);
+                _log.LogInformation("Asubz: {Path}: removed to be made again, {Reason}", f.Subtitle, f.Reason);
+            }
+            progress.Report(100.0 * (i + 1) / Math.Max(1, found.Count));
+        }
+        // the video's listing drops the removed files now, not only once the new ones are written
+        foreach (var v in videos)
+            if (_library.FindByPath(v, false) is { } item) _refresher.Refresh(item);
+        _log.LogInformation("Asubz: checked the subtitles Asubz made: {Removed} removed to be made again, for {Videos} video(s)", removed, videos.Count);
+        if (removed > 0) _tasks.QueueScheduledTask<GenerateSubtitlesTask>();
+        return Task.CompletedTask;
+    }
+}

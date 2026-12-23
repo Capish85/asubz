@@ -168,4 +168,51 @@ public class BuiltInOnlySkipTests
         store.RecordFailure(media, "engine said: CUDA out of memory");   // the GPU engine tried and failed for real
         Assert.True(store.ShouldSkip(media, remoteEngine: true));
     }
+
+    private static List<Asubz.Plugin.Local.Word> Ws(string text) => text.Split(' ').Select((w, i) => new Asubz.Plugin.Local.Word(i * 0.1, i * 0.1 + 0.08, w)).ToList();
+
+    [Theory]
+    [InlineData("No, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no, no,", "No, no, no, no,")]
+    [InlineData("Go! Go! Go!", "Go! Go! Go!")]
+    [InlineData("I said no, no, no, no.", "I said no, no, no, no.")]
+    [InlineData("come on come on come on come on come on come on now", "come on come on come on come on now")]
+    public void A_decoder_loop_is_cut_but_real_repetition_kept(string text, string expected)
+    {
+        // run 83: Parakeet wrote "No," about 30 times in 2.4 s (Scrubs S02E07)
+        Assert.Equal(expected, string.Join(' ', Asubz.Plugin.Local.LocalTranscriber.Derepeat(Ws(text)).Select(w => w.Text)));
+    }
+
+    [Fact]
+    public void The_check_flags_old_and_damaged_files_only()
+    {
+        var now = new GeneratedStore.Entry { WrittenUtc = DateTime.UtcNow };
+        var old = new GeneratedStore.Entry { WrittenUtc = SubtitleCheck.GuardsSinceUtc.AddHours(-7) };
+        const string ok = "1\n00:00:01,000 --> 00:00:02,000\nHej.\n\n2\n00:00:03,000 --> 00:00:04,000\nNej, nej, nej, nej, nej, nej.\n";
+        Assert.Null(SubtitleCheck.Problem(now, ok));   // a real repetition today's version writes too: not flagged
+        Assert.Contains("0.5.8.0", SubtitleCheck.Problem(old, ok));
+        Assert.Contains("overlap", SubtitleCheck.Problem(now, "1\n00:00:01,000 --> 00:00:03,000\nA.\n\n2\n00:00:02,000 --> 00:00:04,000\nB.\n"));
+        Assert.Contains("no subtitle lines", SubtitleCheck.Problem(now, ""));
+    }
+
+    [Fact]
+    public void Remaking_removes_only_our_unchanged_file_and_lets_it_be_made_again()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-check").FullName;
+        try
+        {
+            var media = Path.Combine(dir, "v.mkv"); File.WriteAllText(media, "x");
+            var store = new GeneratedStore(Path.Combine(dir, "data"));
+            string a = Path.Combine(dir, "v.sv.asubz.srt"), b = Path.Combine(dir, "v.es.asubz.srt");
+            File.WriteAllText(a, "sv"); store.Record(a, media, "sv", "sv");
+            File.WriteAllText(b, "es"); store.Record(b, media, "es", "es");
+            File.WriteAllText(b, "es, edited by hand");
+            Assert.True(store.RemoveForRemake(a));
+            Assert.False(File.Exists(a));
+            Assert.Equal(GeneratedStore.State.Unknown, store.Check(a));   // not "Deleted": it is made again
+            Assert.False(store.RemoveForRemake(b));
+            Assert.True(File.Exists(b));
+            Assert.NotNull(store.Snapshot()[b].Version);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

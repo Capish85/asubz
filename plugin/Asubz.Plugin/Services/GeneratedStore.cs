@@ -88,6 +88,9 @@ public sealed class GeneratedStore
         public long MediaMTimeTicks { get; set; }
         public string Sha256 { get; set; } = "";
         public DateTime WrittenUtc { get; set; }
+        /// <summary>The Asubz version that wrote it (null: before 0.5.24, which started recording it), so a later fix can
+        /// tell which files it would change.</summary>
+        public string? Version { get; set; }
     }
 
     public enum State
@@ -129,6 +132,7 @@ public sealed class GeneratedStore
             _entries[subtitlePath] = new Entry
             {
                 Media = mediaPath, Lang = lang, MediaSize = size, MediaMTimeTicks = mtime, Sha256 = Hash(text), WrittenUtc = DateTime.UtcNow,
+                Version = typeof(GeneratedStore).Assembly.GetName().Version?.ToString(),
             };
             Save();
         }
@@ -156,6 +160,17 @@ public sealed class GeneratedStore
     {
         if (Check(subtitlePath) != State.Stale) return false;
         try { if (File.Exists(subtitlePath)) Delete(subtitlePath); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        Forget(subtitlePath);
+        return true;
+    }
+
+    /// <summary>Deletes our subtitle (only when it is ours, unchanged and made for the current video) and forgets it, so
+    /// it is made again: a file we delete ourselves must not count as one the user deleted.</summary>
+    public bool RemoveForRemake(string subtitlePath)
+    {
+        if (Check(subtitlePath) != State.Current) return false;
+        try { Delete(subtitlePath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         Forget(subtitlePath);
         return true;

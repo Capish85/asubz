@@ -165,10 +165,37 @@ public sealed class LocalTranscriber : IDisposable
             progress?.Report((i + 1) / (double)reg.Count);
         }
         words.Sort((x, y) => x.Start.CompareTo(y.Start));
+        words = Derepeat(words);
         LastConfidence = probCount > 0 ? probSum / probCount : null;
         LastTokenCount = probCount;
         LastForeignScore = LanguageCheck.Score(words);
         return words;
+    }
+
+    /// <summary>Drops decoder loops: the same 1-4 word phrase repeated more than <paramref name="maxRep"/> times in a row
+    /// (port of _derepeat in engine/asubz_engine/transcribe.py, keep in step). Run 83: Scrubs S02E07 had "No," about 30
+    /// times in 2.4 s where the show's own subtitles have no line, and the translations copied it.</summary>
+    public static List<Word> Derepeat(List<Word> words, int maxRep = 4)
+    {
+        static string K(Word w) => w.Text.Trim().ToLowerInvariant();
+        var outp = words;
+        for (var n = 1; n <= 4; n++)
+        {
+            var res = new List<Word>(outp.Count);
+            foreach (var w in outp)
+            {
+                res.Add(w);
+                var k = res.Count;
+                if (k < n * (maxRep + 1)) continue;
+                var loop = true;
+                for (var j = 1; j <= maxRep && loop; j++)
+                    for (var q = 0; q < n && loop; q++)
+                        if (K(res[k - n + q]) != K(res[k - n * (j + 1) + q])) loop = false;
+                if (loop) res.RemoveRange(k - n, n);
+            }
+            outp = res;
+        }
+        return outp;
     }
 
     /// <summary>A chunk is a credit-line hallucination only when the junk phrase is (nearly) all it says: a chunk can

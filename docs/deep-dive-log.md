@@ -1148,3 +1148,19 @@ Value Target S01E02) and "50 pence (except for use in food manufacturing)" (MobL
 21 Dec before 0.5.8.0 (09:22) added Tame, which today gives the English back for such a line. 625 Asubz files for
 351 videos date from before 0.5.8.0 and lack every translation and timing fix since. Asked the user whether to add a
 way to remake them (about a day of CPU on the server); nothing changed in code.
+
+## Run 83 — checking and remaking Asubz's own subtitles (2026-12-23)
+
+The user suggested a re-check of the files Asubz made. Measured first on the library's 1,198 Asubz files: content
+signs (a word repeated 6+ times, over 40 characters a second) flagged 236 and 91 files, but most are real repetition
+("Nej, nej, nej…", "Ha ha ha") or fast speech that today's version writes the same way, so remaking would change
+nothing; not used. SubtitleCheck flags only what a remake improves: damaged files (no lines, a line ending before it
+starts, out of order, overlapping; none found) and files written before 0.5.8.0 (625 for 351 videos, no guards against
+invented translations). The settings page's Maintenance tab gets "Check made subtitles": Check (read only: counts by
+reason and examples) and "Make them again", which starts the new task "Check and remake subtitles (Asubz)". It
+removes only Asubz's own unchanged files, forgets them (so they don't count as deleted by the user), refreshes the
+videos and queues "Generate subtitles (Asubz)", which keeps to the allowed hours and pauses for playback. Each
+record now stores the version that wrote it, so a later fix can flag exactly the files it changes.
+Found while measuring: Scrubs S02E07 has "No," about 30 times in 2.4 s where the show's subtitles have no line, from
+Parakeet itself (the English was transcribed) and copied by the translations. The built-in transcriber now drops a
+1-4 word phrase repeated more than 4 times in a row, as the engine's _derepeat does for Whisper.

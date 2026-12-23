@@ -14,8 +14,34 @@ public sealed class AsubzController : ControllerBase
     private readonly SubtitleGenerator _generator;
     private readonly AutoProcessor _auto;
     private readonly WorkGate _work;
+    private readonly MediaBrowser.Model.Tasks.ITaskManager? _tasks;
 
-    public AsubzController(SubtitleGenerator generator, AutoProcessor auto, WorkGate work) { _generator = generator; _auto = auto; _work = work; }
+    public AsubzController(SubtitleGenerator generator, AutoProcessor auto, WorkGate work, MediaBrowser.Model.Tasks.ITaskManager? tasks = null)
+    { _generator = generator; _auto = auto; _work = work; _tasks = tasks; }
+
+    /// <summary>What "Check and remake subtitles" would make again: counts by reason and the first files. Changes nothing.</summary>
+    [HttpGet("Check")]
+    public ActionResult<object> Check()
+    {
+        var found = SubtitleCheck.Review(_generator.Generated, HttpContext?.RequestAborted ?? CancellationToken.None);
+        return Ok(new
+        {
+            files = _generator.Generated.Snapshot().Count,
+            remake = found.Count,
+            videos = found.Select(f => f.Media).Distinct(PathCompare.Comparer).Count(),
+            reasons = found.GroupBy(f => f.Reason.Split(" (")[0]).ToDictionary(g => g.Key, g => g.Count()),
+            examples = found.Take(20).Select(f => new { f.Subtitle, f.Reason }),
+        });
+    }
+
+    /// <summary>Starts "Check and remake subtitles (Asubz)".</summary>
+    [HttpPost("Check/Remake")]
+    public ActionResult Remake()
+    {
+        if (_tasks is null) return Problem("Jellyfin's task manager is not available");
+        _tasks.QueueScheduledTask<Tasks.CheckSubtitlesTask>();
+        return Accepted();
+    }
 
     /// <summary>For the overview: what is happening now and what has been made.</summary>
     [HttpGet("Status")]
