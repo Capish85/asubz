@@ -29,7 +29,10 @@ public sealed class CheckSubtitlesTask : IScheduledTask
 
     public Task ExecuteAsync(IProgress<double> progress, CancellationToken ct)
     {
-        var found = SubtitleCheck.Review(_generator.Generated, ct);
+        var all = SubtitleCheck.Review(_generator.Generated, ct);
+        var found = Plugin.Instance?.Configuration is { } cfg ? SubtitleCheck.Remakeable(all, cfg, _library, _generator) : new List<SubtitleCheck.Finding>();
+        if (found.Count < all.Count)
+            _log.LogInformation("Asubz: {Kept} subtitle(s) that could be better are kept: they would not be made again (language switched off, library unticked or video skipped)", all.Count - found.Count);
         var removed = 0;
         var videos = new HashSet<string>(PathCompare.Comparer);
         for (var i = 0; i < found.Count; i++)

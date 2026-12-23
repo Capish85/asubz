@@ -1251,3 +1251,13 @@ server (needs the release).
 - Checked and fine: a video Jellyfin hasn't read yet (ItemNotReadyException) is thrown before the failure-counting
   block, so it neither counts as a failure nor sends a "failed" message; the timing check needs 3 samples, so videos
   under 4 minutes are left as they are; the search provider gives nothing to Jellyfin's automatic subtitle task.
+
+## Run 93 — "Make them again" could delete subtitles that were never remade (2026-12-23)
+
+Check and remake (run 83) deleted a flagged file and left the rest to the Generate task, but that task skips a
+language switched off, a library unticked, and a video on the skip list (3 failures, not English) or gone: those
+files would have been deleted for good. Now only files the task would make again are removed
+(SubtitleCheck.WouldBeRemade/Remakeable); the rest are kept and counted ("kept") on the page and in the log.
+Also measured (accuracy, user report "wrong words, missing lines"): Parakeet run again on the mix, dynaudnorm or
+other front mixes and merged by confidence: at most 93.70 → 93.97% recall, precision down; not worth twice the time.
+Whisper large-v3 merged with today's Parakeet: 94.53% (+0.83), precision unchanged.

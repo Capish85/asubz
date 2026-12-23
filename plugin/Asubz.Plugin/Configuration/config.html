@@ -511,8 +511,9 @@
             var out = q('#AsubzCheckResult'), list = q('#AsubzCheckList'); out.textContent = 'Checking…'; list.innerHTML = '';
             q('#AsubzRemake').classList.add('az-hide');
             ApiClient.getJSON(ApiClient.getUrl('Asubz/Check')).then(function (r) {
-                if (!r.remake) { out.textContent = 'All ' + r.files + ' subtitles Asubz made are fine.'; return; }
-                out.textContent = r.remake + ' of ' + r.files + ' subtitles (' + r.videos + ' videos) would be made again.';
+                var kept = r.kept ? ' ' + r.kept + ' more could be better but are kept, as they would not be made again (language switched off, library unticked or video skipped).' : '';
+                if (!r.remake) { out.textContent = (r.kept ? 'None of the ' + r.files + ' subtitles Asubz made would be made again.' : 'All ' + r.files + ' subtitles Asubz made are fine.') + kept; return; }
+                out.textContent = r.remake + ' of ' + r.files + ' subtitles (' + r.videos + ' videos) would be made again.' + kept;
                 list.innerHTML = Object.keys(r.reasons).map(function (k) {
                     return '<div class="az-row"><div class="az-row-main">' + esc(r.reasons[k]) + ' · ' + esc(k) + '</div></div>';
                 }).join('') + r.examples.map(function (e) {

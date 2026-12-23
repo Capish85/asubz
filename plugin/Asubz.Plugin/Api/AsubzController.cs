@@ -16,18 +16,23 @@ public sealed class AsubzController : ControllerBase
     private readonly WorkGate _work;
     private readonly MediaBrowser.Model.Tasks.ITaskManager? _tasks;
 
-    public AsubzController(SubtitleGenerator generator, AutoProcessor auto, WorkGate work, MediaBrowser.Model.Tasks.ITaskManager? tasks = null)
-    { _generator = generator; _auto = auto; _work = work; _tasks = tasks; }
+    private readonly MediaBrowser.Controller.Library.ILibraryManager? _library;
+
+    public AsubzController(SubtitleGenerator generator, AutoProcessor auto, WorkGate work, MediaBrowser.Model.Tasks.ITaskManager? tasks = null,
+        MediaBrowser.Controller.Library.ILibraryManager? library = null)
+    { _generator = generator; _auto = auto; _work = work; _tasks = tasks; _library = library; }
 
     /// <summary>What "Check and remake subtitles" would make again: counts by reason and the first files. Changes nothing.</summary>
     [HttpGet("Check")]
     public ActionResult<object> Check()
     {
-        var found = SubtitleCheck.Review(_generator.Generated, HttpContext?.RequestAborted ?? CancellationToken.None);
+        var all = SubtitleCheck.Review(_generator.Generated, HttpContext?.RequestAborted ?? CancellationToken.None);
+        var found = _library is not null && Plugin.Instance?.Configuration is { } cfg ? SubtitleCheck.Remakeable(all, cfg, _library, _generator) : all;
         return Ok(new
         {
             files = _generator.Generated.Snapshot().Count,
             remake = found.Count,
+            kept = all.Count - found.Count,   // could be better, but would not be made again: left alone
             videos = found.Select(f => f.Media).Distinct(PathCompare.Comparer).Count(),
             reasons = found.GroupBy(f => f.Reason.Split(" (")[0]).ToDictionary(g => g.Key, g => g.Count()),
             examples = found.Take(20).Select(f => new { f.Subtitle, f.Reason }),

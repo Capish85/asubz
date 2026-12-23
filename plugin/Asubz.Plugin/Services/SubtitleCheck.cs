@@ -30,6 +30,27 @@ public static class SubtitleCheck
         return null;
     }
 
+    /// <summary>Whether the Generate task would make a removed file again: a file it would skip (a language switched off,
+    /// a library unticked, a video on the skip list or gone) must not be removed, or it would be lost for good.</summary>
+    public static bool WouldBeRemade(string lang, Configuration.PluginConfiguration cfg, bool candidate, bool included, bool skipped) =>
+        candidate && included && !skipped && SubtitleGenerator.WantedLanguages(cfg).Contains(lang);
+
+    /// <summary>The findings whose files the Generate task would make again (see <see cref="WouldBeRemade"/>).</summary>
+    public static List<Finding> Remakeable(IEnumerable<Finding> found, Configuration.PluginConfiguration cfg,
+        MediaBrowser.Controller.Library.ILibraryManager library, SubtitleGenerator generator)
+    {
+        var res = new List<Finding>();
+        foreach (var f in found)
+        {
+            var item = library.FindByPath(f.Media, false);
+            var candidate = item is not null && SubtitleGenerator.IsCandidate(item);
+            if (WouldBeRemade(f.Lang, cfg, candidate, candidate && Libraries.Included(item!, library, cfg.ExcludedLibraries),
+                    generator.Failures.ShouldSkip(f.Media, cfg.UseRemoteEngine)))
+                res.Add(f);
+        }
+        return res;
+    }
+
     /// <summary>Every Asubz file that would be made again, with the reason. Files edited or deleted by someone, or made
     /// for an earlier version of the video, are left out (those have their own handling).</summary>
     public static List<Finding> Review(GeneratedStore store, CancellationToken ct = default)

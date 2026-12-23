@@ -337,4 +337,13 @@ public class BuiltInOnlySkipTests
     [InlineData(true, false, false)]
     public void The_next_episode_is_only_queued_with_automatic_work_on(bool auto, bool next, bool expected) =>
         Assert.Equal(expected, AutoProcessor.WantsNextEpisode(new PluginConfiguration { AutoProcessNewItems = auto, QueueNextEpisode = next }));
+
+    [Theory]
+    [InlineData("sv", true, true, false, true)]
+    [InlineData("es", true, true, false, false)]   // Spanish switched off: removing it would lose it for good
+    [InlineData("sv", true, false, false, false)]  // library unticked
+    [InlineData("sv", true, true, true, false)]    // video on the skip list
+    [InlineData("sv", false, true, false, false)]  // video gone
+    public void A_subtitle_is_only_removed_for_remaking_when_it_would_be_made_again(string lang, bool candidate, bool included, bool skipped, bool expected) =>
+        Assert.Equal(expected, SubtitleCheck.WouldBeRemade(lang, new PluginConfiguration { GenerateSpanish = false }, candidate, included, skipped));
 }
