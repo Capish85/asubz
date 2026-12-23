@@ -131,4 +131,15 @@ public class EnglishTextTests
     [InlineData("- Var? - Här.", "- Var?\n- Här.")]
     [InlineData("Vi glömde väcka Jerry. - Okej.", "Vi glömde väcka Jerry. - Okej.")]   // no leading dash: one speaker
     public void Two_speakers_get_a_line_each(string text, string wrapped) => Assert.Equal(wrapped, CueBuilder.Wrap(text));
+
+    [Theory]
+    [InlineData("(car door shuts,\nengine starts)", "")]
+    [InlineData("Gene: Hit it, Hugh! [ <i>Instrumental\ncover of \"Caribbean Queen\" plays]</i>", "Gene: Hit it, Hugh!")]
+    [InlineData("[laughter\nand indistinct chatter] - Where were you?", "- Where were you?")]
+    [InlineData("I'm here.\n(SIGHS) Finally.", "I'm here.\nFinally.")]
+    public void A_sound_description_over_two_lines_is_removed(string cue, string expected)
+    {
+        // run 81: line by line, these were translated into the Swedish and Spanish files
+        Assert.Equal(expected, EnglishText.Clean(cue));
+    }
 }

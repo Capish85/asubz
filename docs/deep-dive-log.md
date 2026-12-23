@@ -1130,3 +1130,12 @@ translation could not fit two lines at all (85-110 characters on a 3-6 s cue): W
 2 s, as two cues one after the other, cut where both halves fit two lines, best after a punctuation mark and near
 the middle, the time shared by length (each part at least MinDur). Replayed on those files: 73 → 0 over-long cues.
 Runs before ReadingTime, so a part that reads too fast still gets the longer end and the earlier start.
+
+## Run 81 — sound descriptions over two lines (2026-12-23)
+
+The library's 1,389 English .srt files: all UTF-8 (no Windows-1252 to mis-read). But 225 of them hold 792 sound or
+music descriptions spread over two lines ("(car door shuts," / "engine starts)", "[HAWAIIAN MUSIC PLAYING" / "OVER
+SPEAKER]"). EnglishText.Clean removed descriptions line by line, so these kept both halves and were translated into
+the sv/es files. Tags and descriptions are now removed over the whole cue before it is split into lines. Replayed on
+all 1,020,946 cues: cues with a bracket left after cleaning 878 → 76 (the rest: brackets never closed). The engine
+doesn't read English subtitles, so nothing changes there.

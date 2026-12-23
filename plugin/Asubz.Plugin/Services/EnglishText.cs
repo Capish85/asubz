@@ -68,9 +68,13 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     public static string Clean(string text)
     {
         var lines = new List<string>();
-        foreach (var raw in AssTag().Replace(text.Replace("\\N", "\n").Replace("\\n", "\n"), "").Split('\n'))
+        // tags and sound descriptions over the whole cue first: run 81 found 792 descriptions over two lines in 225 of
+        // the library's 1,389 English files ("(car door shuts," / "engine starts)"), which line by line were translated
+        var whole = AssTag().Replace(text.Replace("\\N", "\n").Replace("\\n", "\n"), "");
+        whole = SoundDescription().Replace(HtmlTag().Replace(whole, ""), "");
+        foreach (var raw in whole.Split('\n'))
         {
-            var l = SoundDescription().Replace(HtmlTag().Replace(raw, ""), "");
+            var l = raw;
             l = SpeakerLabel().Replace(l.Trim(), m => m.Groups[1].Value);
             l = Spaces().Replace(l, " ").Trim();
             if (l.Trim('-', ' ', '.', '…', '♪', '#').Length == 0) continue;
