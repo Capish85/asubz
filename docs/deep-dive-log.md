@@ -967,3 +967,13 @@ the user started the task by hand. Now AutoProcessor.EngineDown puts it back in 
 (EngineAttempts 36), for an unreachable engine and for EngineUnavailableException from processing alike; one warning
 at the start and one if it gives up. The settings text and the burst message now say the task runs only when started
 or given a schedule.
+
+## Run 63 — orphan cleanup and subtitle-file languages (2026-12-23)
+
+Checked, no change: CleanOrphans while the share is unreachable (IsGone needs the video's folder or its parent to
+exist and be non-empty, so an unreachable share deletes nothing). Hardened: SubtitleNaming.FromFileName took the first
+language word of a subtitle name that doesn't start with the video's, so "English.Teacher.S01E01.swe.srt" read as
+English and "...fr.srt" too. Now it walks back from the end over flags (hi, sdh, cc, forced, default, full) to the tag;
+an unknown short code there (fr, pt-BR) means another language. All 6,384 external subtitle files on the file server
+read the same under the old and new rule (no regressions, no current case). Server: unchanged (0.5.18.0; separate
+engine ticked with none running; asked the user).

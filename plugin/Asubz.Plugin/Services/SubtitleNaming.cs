@@ -1,6 +1,6 @@
 namespace Asubz.Plugin.Services;
 
-public static class SubtitleNaming
+public static partial class SubtitleNaming
 {
     /// <summary>Jellyfin 3-letter (ISO 639-2) codes seen on subtitle streams → our 2-letter codes.</summary>
     private static readonly Dictionary<string, string> Map = new(StringComparer.OrdinalIgnoreCase)
@@ -23,13 +23,28 @@ public static class SubtitleNaming
     /// know tags such as es-MX: it leaves the language empty (the tag goes in the title), and for "es-MX.hi.srt"
     /// (hearing impaired) it takes "hi" for Hindi. The subtitle the user already has would otherwise not count and
     /// Asubz would make a second one.</summary>
+    private static readonly HashSet<string> Flags = new(StringComparer.OrdinalIgnoreCase) { "hi", "sdh", "cc", "forced", "default", "full", "asubz" };
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,4})?$")]
+    private static partial System.Text.RegularExpressions.Regex LanguageCode();
+
     public static string? FromFileName(string? subtitlePath, string mediaPath)
     {
         if (string.IsNullOrEmpty(subtitlePath)) return null;
         var name = Path.GetFileNameWithoutExtension(subtitlePath);
         var stem = Path.GetFileNameWithoutExtension(mediaPath);
         if (name.StartsWith(stem, StringComparison.OrdinalIgnoreCase)) name = name[stem.Length..];
-        return name.Split('.', StringSplitOptions.RemoveEmptyEntries).Select(Normalize).FirstOrDefault(l => l is not null);
+        // the last language word: the tag follows the title, so a title word ("English.Teacher.S01E01.swe.srt" when the
+        // names differ) mustn't win (run 63); flags after the tag (".hi", ".forced", ".sdh") aren't languages here
+        var parts = name.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        for (var i = parts.Length - 1; i >= 0; i--)
+        {
+            var p = parts[i].Trim();
+            if (Flags.Contains(p)) continue;
+            if (Normalize(p) is { } lang) return lang;
+            if (LanguageCode().IsMatch(p)) return null;   // another language's tag ("fr", "pt-BR"): not one of ours
+        }
+        return null;
     }
 
     /// <summary>"/movies/Foo (2020)/Foo (2020).mkv" + "sv" → "/movies/Foo (2020)/Foo (2020).sv.asubz.srt".</summary>
