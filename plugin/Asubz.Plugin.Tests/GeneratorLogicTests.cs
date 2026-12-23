@@ -215,4 +215,17 @@ public class BuiltInOnlySkipTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void The_task_runs_nightly_by_default_and_stops_at_its_hour_limit()
+    {
+        var t = new Asubz.Plugin.Tasks.GenerateSubtitlesTask(null!, null!, null!, null!, null!);
+        var trig = Assert.Single(t.GetDefaultTriggers());
+        Assert.Equal(MediaBrowser.Model.Tasks.TaskTriggerInfoType.DailyTrigger, trig.Type);
+        Assert.Equal(TimeSpan.FromHours(2).Ticks, trig.TimeOfDayTicks);
+        var start = new DateTime(2026, 12, 24, 1, 0, 0, DateTimeKind.Utc);
+        Assert.False(Asubz.Plugin.Tasks.GenerateSubtitlesTask.OverTime(start, 6, start.AddHours(5.9)));
+        Assert.True(Asubz.Plugin.Tasks.GenerateSubtitlesTask.OverTime(start, 6, start.AddHours(6)));
+        Assert.False(Asubz.Plugin.Tasks.GenerateSubtitlesTask.OverTime(start, 0, start.AddDays(3)));   // 0: no limit
+    }
 }

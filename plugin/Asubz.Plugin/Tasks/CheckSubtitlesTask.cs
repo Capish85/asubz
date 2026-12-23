@@ -47,7 +47,7 @@ public sealed class CheckSubtitlesTask : IScheduledTask
         foreach (var v in videos)
             if (_library.FindByPath(v, false) is { } item) _refresher.Refresh(item);
         _log.LogInformation("Asubz: checked the subtitles Asubz made: {Removed} removed to be made again, for {Videos} video(s)", removed, videos.Count);
-        if (removed > 0) _tasks.QueueScheduledTask<GenerateSubtitlesTask>();
+        if (removed > 0) _tasks.QueueIfNotRunning<GenerateSubtitlesTask>();
         return Task.CompletedTask;
     }
 }

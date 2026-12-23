@@ -15,7 +15,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
 
     /// <summary>A library being added or rescanned adds hundreds of items at once; transcribing all of them right away
     /// would load the server's CPU for days. More than this many new items within <see cref="BurstWindow"/> are left
-    /// to the scheduled task, which the user runs (or schedules) when it suits them.</summary>
+    /// to the scheduled task (nightly at 02:00 by default).</summary>
     public const int BurstLimit = 20;
     public static readonly TimeSpan BurstWindow = TimeSpan.FromMinutes(30);
 
@@ -94,7 +94,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
             if (_queued.Contains(id)) return false;
             if (!AcceptBurst(nowUtc))
             {
-                if (!_burstLogged) _log.LogInformation("Asubz: many items are being added at once; they are left for the task 'Generate subtitles (Asubz)' (runs when started or on a schedule you give it)");
+                if (!_burstLogged) _log.LogInformation("Asubz: many items are being added at once; they are left for the task 'Generate subtitles (Asubz)' (nightly at 02:00 unless its schedule was changed)");
                 _burstLogged = true;
                 return false;
             }

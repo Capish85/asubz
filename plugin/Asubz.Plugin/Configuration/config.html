@@ -139,8 +139,8 @@
                     </div>
                     <div class="az-tiles" id="AzTiles"></div>
                     <div class="az-info"><i class="material-icons">lightbulb</i><div>New movies and episodes get subtitles automatically.
-                        For the rest of the library run <strong>Dashboard → Scheduled Tasks → Generate subtitles (Asubz)</strong> once
-                        (or give it a schedule), or pick single items on the <strong>Generate</strong> tab. The first item downloads the
+                        The rest of the library is done by <strong>Dashboard → Scheduled Tasks → Generate subtitles (Asubz)</strong>,
+                        nightly at 02:00 (or start it there now), or pick single items on the <strong>Generate</strong> tab. The first item downloads the
                         models (about 870 MB). Files are named <code>Film.en.asubz.srt</code> and show up as "English - asubz".</div></div>
                 </div>
 
@@ -231,8 +231,8 @@
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label><input is="emby-checkbox" type="checkbox" id="AutoProcessNewItems" /><span>Generate automatically for newly added items</span></label>
                             <div class="fieldDescription">One at a time, once the file has stopped changing. When a whole library is added at once,
-                                the rest is left for the "Generate subtitles (Asubz)" task, which runs only when started or given a schedule
-                                (Dashboard → Scheduled Tasks). While the engine is down, a new item is tried again every 10 minutes for 6 hours.</div>
+                                the rest is left for the "Generate subtitles (Asubz)" task, which runs nightly at 02:00 unless its schedule
+                                was changed (Dashboard → Scheduled Tasks). While the engine is down, a new item is tried again every 10 minutes for 6 hours.</div>
                         </div>
                     </fieldset>
                     <fieldset class="az-section">
@@ -261,7 +261,14 @@
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="MaxItemsPerRun">Max items per run</label>
                             <input is="emby-input" type="number" id="MaxItemsPerRun" min="0" />
-                            <div class="az-hint">0 = no limit. The task "Generate subtitles (Asubz)" is manual until you give it a schedule under Dashboard → Scheduled Tasks.</div>
+                            <div class="az-hint">0 = no limit.</div>
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="RunHourLimit">Stop a run after (hours)</label>
+                            <input is="emby-input" type="number" id="RunHourLimit" min="0" />
+                            <div class="az-hint">A run stops between two videos once it has run this long; the next run carries on. 0 = no limit.
+                                The task "Generate subtitles (Asubz)" runs every night at 02:00 unless you change its schedule under
+                                Dashboard → Scheduled Tasks.</div>
                         </div>
                     </fieldset>
                 </div>
@@ -517,6 +524,7 @@
                 c.EngineUrl = q('#EngineUrl').value;
                 c.EngineApiKey = q('#EngineApiKey').value;
                 c.MaxItemsPerRun = intOr0('#MaxItemsPerRun');
+                c.RunHourLimit = intOr0('#RunHourLimit');
                 c.CpuThreads = intOr0('#CpuThreads');
                 c.WindowStartHour = hour('#WindowStartHour');
                 c.WindowEndHour = hour('#WindowEndHour');
@@ -550,6 +558,7 @@
                 q('#EngineUrl').value = c.EngineUrl;
                 q('#EngineApiKey').value = c.EngineApiKey;
                 q('#MaxItemsPerRun').value = c.MaxItemsPerRun;
+                q('#RunHourLimit').value = c.RunHourLimit;
                 q('#CpuThreads').value = c.CpuThreads;
                 q('#WindowStartHour').value = c.WindowStartHour;
                 q('#WindowEndHour').value = c.WindowEndHour;

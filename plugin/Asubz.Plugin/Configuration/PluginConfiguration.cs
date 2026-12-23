@@ -44,6 +44,10 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Safety cap per scheduled run (0 = unlimited).</summary>
     public int MaxItemsPerRun { get; set; } = 0;
 
+    /// <summary>A run of the task stops, between two videos, once it has run this many hours (0 = no limit); the next
+    /// run carries on. With the nightly default schedule (02:00) it keeps the work to the night, as WhisperSubs does.</summary>
+    public int RunHourLimit { get; set; } = 6;
+
     /// <summary>asubz.log (in Jellyfin's log folder) rolls to asubz.log.1 past this size (MB, at least 1).</summary>
     public int LogMaxSizeMb { get; set; } = 5;
 

@@ -26,7 +26,15 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
     public string Description => "Creates English, Swedish and Spanish subtitles from the audio of movies and episodes that lack them.";
     public string Category => "Asubz";
 
-    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() => Array.Empty<TaskTriggerInfo>();   // manual until the user opts in
+    /// <summary>Nightly at 02:00, so videos left to the task (many added at once, or while the engine was down) are done
+    /// without anyone starting it; Jellyfin uses this only until the user changes the task's schedule.</summary>
+    public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() => new[]
+    {
+        new TaskTriggerInfo { Type = TaskTriggerInfoType.DailyTrigger, TimeOfDayTicks = TimeSpan.FromHours(2).Ticks },
+    };
+
+    /// <summary>True once a run that started at <paramref name="startedUtc"/> has used its <paramref name="hours"/>.</summary>
+    public static bool OverTime(DateTime startedUtc, int hours, DateTime nowUtc) => hours > 0 && nowUtc - startedUtc >= TimeSpan.FromHours(hours);
 
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken ct)
     {
@@ -66,9 +74,16 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
 
         int generated = 0, failed = 0;
         EngineUnavailableException? outage = null;
+        var started = DateTime.UtcNow;
         for (var n = 0; n < todo.Count; n++)
         {
             ct.ThrowIfCancellationRequested();
+            if (OverTime(started, Plugin.Instance?.Configuration.RunHourLimit ?? 0, DateTime.UtcNow))
+            {
+                _log.LogInformation("Asubz: stopping after {Hours} hours (the run limit); {Left} item(s) are left for the next run",
+                    Plugin.Instance!.Configuration.RunHourLimit, todo.Count - n);
+                break;
+            }
             var item = todo[n];
             var idx = n;   // Progress<T> callbacks run later; don't capture the loop variable
             var itemProgress = new SyncProgress(p => progress.Report((idx + p / 100.0) * 100.0 / todo.Count));

@@ -1164,3 +1164,12 @@ record now stores the version that wrote it, so a later fix can flag exactly the
 Found while measuring: Scrubs S02E07 has "No," about 30 times in 2.4 s where the show's subtitles have no line, from
 Parakeet itself (the English was transcribed) and copied by the translations. The built-in transcriber now drops a
 1-4 word phrase repeated more than 4 times in a row, as the engine's _derepeat does for Whisper.
+
+## Run 84 — ideas from other subtitle plugins, 1: nightly run (2026-12-23)
+
+The user asked to add all eight ideas from the survey of Jellyfin subtitle projects (WhisperSubs, subgen, go-subgen,
+Subtitles on Demand, Subtitle Sync, subbuzz, Bazarr+, bazarr-jellyfin). First, as WhisperSubs: "Generate subtitles
+(Asubz)" gets a default daily trigger at 02:00 (Jellyfin applies it only while the task has no schedule of its own),
+so videos left to the task (a burst of additions, an engine outage) are done without anyone starting it; and the new
+setting RunHourLimit (default 6, 0 = none) stops a run between two videos, leaving the rest for the next night.
+"Check and remake" now starts the task only if it isn't running already.
