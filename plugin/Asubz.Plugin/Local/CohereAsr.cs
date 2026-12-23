@@ -1,0 +1,393 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.ML.OnnxRuntime;
+using Microsoft.ML.OnnxRuntime.Tensors;
+
+namespace Asubz.Plugin.Local;
+
+/// <summary>Cohere Transcribe 2 Nano (Apache 2.0), exported to ONNX by engine/export/cohere_export.py: an encoder that
+/// gives the decoder's cross-attention keys/values and the logits of two word-timing heads, and a decoder step with a
+/// self-attention cache. Greedy decoding in verbatim English; words are timed as the transformers processor does
+/// (align_word_timestamps): a CTC forced alignment of each word's labels on the timestamp head, then the word boundary
+/// head places each start and end near those. Run 94: 95.1% of official-subtitle words found against Parakeet's 93.7%.
+/// Features are the same NeMo log-mel spectrogram as Parakeet's (nemo128.onnx; mean difference 0.001).</summary>
+public sealed class CohereAsr : IDisposable
+{
+    private const int Sub = 8;                 // spectrogram frames per encoder frame
+    private const double Hop = 0.01;           // seconds per spectrogram frame
+    private const int MaxTokens = 440;
+    private readonly InferenceSession _pre, _enc, _dec;
+    private readonly string[] _pieces;
+    private readonly bool[] _special;
+    private readonly long[] _prompt;
+    private readonly int _eos, _layers, _kvHeads, _headDim, _window, _minDur;
+    private readonly double _penalty;
+    private readonly Bpe _align;
+
+    public CohereAsr(string modelDir, byte[] preprocessor, int threads)
+    {
+        NativeLoader.Ensure();
+        var cfg = JsonDocument.Parse(File.ReadAllText(Path.Combine(modelDir, "asubz_cohere.json"))).RootElement;
+        _prompt = cfg.GetProperty("prompt").EnumerateArray().Select(x => x.GetInt64()).ToArray();
+        _eos = cfg.GetProperty("eos").GetInt32();
+        _layers = cfg.GetProperty("layers").GetInt32(); _kvHeads = cfg.GetProperty("kv_heads").GetInt32(); _headDim = cfg.GetProperty("head_dim").GetInt32();
+        _window = cfg.GetProperty("boundary_window").GetInt32(); _minDur = cfg.GetProperty("boundary_min_frames").GetInt32();
+        _penalty = cfg.GetProperty("boundary_penalty").GetDouble();
+        (_pieces, _special) = LoadPieces(Path.Combine(modelDir, "tokenizer.json"));
+        _align = Bpe.Load(Path.Combine(modelDir, "alignment_tokenizer.json"));
+
+        SessionOptions Opts(int t)
+        {
+            var o = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL, LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR };
+            o.IntraOpNumThreads = Math.Max(1, t); o.InterOpNumThreads = 1;
+            o.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+            o.AddSessionConfigEntry("session.inter_op.allow_spinning", "0");
+            return o;
+        }
+        using (var o = Opts(threads)) _pre = new InferenceSession(preprocessor, o);
+        using (var o = Opts(threads)) _enc = new InferenceSession(ParakeetTdt.ModelFile(modelDir, "encoder"), o);
+        using (var o = Opts(Math.Min(threads, 4))) _dec = new InferenceSession(ParakeetTdt.ModelFile(modelDir, "decoder"), o);
+    }
+
+    private static (string[] Pieces, bool[] Special) LoadPieces(string path)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        var vocab = doc.RootElement.GetProperty("model").GetProperty("vocab");
+        var pairs = vocab.EnumerateObject().Select(p => (p.Name, Id: p.Value.GetInt32())).ToList();
+        var pieces = new string[pairs.Max(p => p.Id) + 1];
+        foreach (var (n, id) in pairs) pieces[id] = n;
+        var special = new bool[pieces.Length];
+        if (doc.RootElement.TryGetProperty("added_tokens", out var added))
+            foreach (var a in added.EnumerateArray())
+                if (a.GetProperty("special").GetBoolean() && a.GetProperty("id").GetInt32() is var i && i < special.Length) special[i] = true;
+        return (pieces, special);
+    }
+
+    /// <summary>One chunk of 16 kHz mono audio (at most ~35 s, the model's training length) → its text, the words with
+    /// times relative to the chunk and the lowest token probability in each, and every token's probability.</summary>
+    public (string Text, List<Word> Words, List<double> TokenProbs) Recognize(float[] samples)
+    {
+        var wave = new DenseTensor<float>(samples, new[] { 1, samples.Length });
+        var waveLen = new DenseTensor<long>(new long[] { samples.Length }, new[] { 1 });
+        using var pre = _pre.Run(new[] { NamedOnnxValue.CreateFromTensor("waveforms", wave), NamedOnnxValue.CreateFromTensor("waveforms_lens", waveLen) });
+        var f = pre.First(x => x.Name == "features").AsTensor<float>();       // 1 x 128 x T
+        var len = (int)pre.First(x => x.Name == "features_lens").AsTensor<long>().GetValue(0);
+        int mel = f.Dimensions[1], t = f.Dimensions[2];
+        var feats = new DenseTensor<float>(new[] { 1, t, mel });
+        for (var i = 0; i < t; i++) for (var m = 0; m < mel; m++) feats[0, i, m] = f[0, m, i];
+        var mask = new DenseTensor<bool>(new[] { 1, t });
+        for (var i = 0; i < t; i++) mask[0, i] = i < len;
+
+        using var enc = _enc.Run(new[] { NamedOnnxValue.CreateFromTensor("features", feats), NamedOnnxValue.CreateFromTensor("mask", mask) });
+        var crossK = enc.First(x => x.Name == "cross_k").AsTensor<float>().ToDenseTensor();
+        var crossV = enc.First(x => x.Name == "cross_v").AsTensor<float>().ToDenseTensor();
+        var bias = enc.First(x => x.Name == "cross_bias").AsTensor<float>().ToDenseTensor();
+        var ts = enc.First(x => x.Name == "timestamp_logits").AsTensor<float>();     // 1 x F x labels
+        var wb = enc.First(x => x.Name == "boundary_logits").AsTensor<float>();      // 1 x T x 2
+
+        // greedy decoding with the self-attention cache
+        var pastK = new DenseTensor<float>(new[] { _layers, 1, _kvHeads, 0, _headDim });
+        var pastV = new DenseTensor<float>(new[] { _layers, 1, _kvHeads, 0, _headDim });
+        var ids = new DenseTensor<long>(_prompt, new[] { 1, _prompt.Length });
+        var tokens = new List<(int Id, double Prob)>();
+        for (var step = 0; step < MaxTokens; step++)
+        {
+            using var r = _dec.Run(new[]
+            {
+                NamedOnnxValue.CreateFromTensor("ids", ids), NamedOnnxValue.CreateFromTensor("past_k", pastK),
+                NamedOnnxValue.CreateFromTensor("past_v", pastV), NamedOnnxValue.CreateFromTensor("cross_k", crossK),
+                NamedOnnxValue.CreateFromTensor("cross_v", crossV), NamedOnnxValue.CreateFromTensor("cross_bias", bias),
+            });
+            var logits = r.First(x => x.Name == "logits").AsTensor<float>().ToArray();
+            var best = 0;
+            for (var i = 1; i < logits.Length; i++) if (logits[i] > logits[best]) best = i;
+            if (best == _eos) break;
+            tokens.Add((best, ParakeetTdt.Softmax(logits, 0, logits.Length, best)));
+            pastK = r.First(x => x.Name == "present_k").AsTensor<float>().ToDenseTensor();
+            pastV = r.First(x => x.Name == "present_v").AsTensor<float>().ToDenseTensor();
+            ids = new DenseTensor<long>(new long[] { best }, new[] { 1, 1 });
+        }
+        var (text, words, wordProbs) = Detokenize(tokens);
+        var timed = Time(words, wordProbs, ts, wb, len);
+        return (text, timed, tokens.Select(x => x.Prob).ToList());
+    }
+
+    /// <summary>Tokens → text (▁ is a space, &lt;0xNN&gt; pieces are UTF-8 bytes, special tokens dropped), its words, and
+    /// the lowest token probability in each word.</summary>
+    public (string Text, List<string> Words, List<double> Probs) Detokenize(IReadOnlyList<(int Id, double Prob)> tokens)
+    {
+        var bytes = new List<byte>();
+        var probs = new List<double>();
+        var startNew = true; double cur = 1; var have = false;
+        foreach (var (id, p) in tokens)
+        {
+            if (id < 0 || id >= _pieces.Length || _special[id]) continue;
+            var piece = _pieces[id];
+            if (piece.StartsWith('▁')) { startNew = true; piece = piece[1..]; }
+            if (piece.Length == 0) continue;
+            if (startNew && have) { probs.Add(cur); have = false; }
+            if (!have) { cur = p; have = true; } else cur = Math.Min(cur, p);
+            if (startNew && bytes.Count > 0) bytes.Add((byte)' ');
+            startNew = false;
+            if (piece.Length == 6 && piece.StartsWith("<0x", StringComparison.Ordinal) && piece.EndsWith('>')
+                && byte.TryParse(piece.AsSpan(3, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b)) bytes.Add(b);
+            else bytes.AddRange(Encoding.UTF8.GetBytes(piece));
+        }
+        if (have) probs.Add(cur);
+        var text = Encoding.UTF8.GetString(bytes.ToArray()).Trim();
+        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (probs.Count != words.Count) probs = Enumerable.Repeat(probs.Count > 0 ? probs.Min() : 1.0, words.Count).ToList();
+        return (text, words, probs);
+    }
+
+    /// <summary>Times the words on the two heads' logits (port of the processor's _align_row and _time_words). Words with
+    /// no labels (punctuation only) are left out; if the words can't be aligned at all (too many for the frames), they
+    /// share the chunk's speech evenly, so no recognised word is lost.</summary>
+    private List<Word> Time(List<string> words, List<double> probs, Tensor<float> ts, Tensor<float> wb, int len)
+    {
+        var res = new List<Word>();
+        var labelsPerWord = words.Select(_align.Labels).ToList();
+        var labels = labelsPerWord.SelectMany(x => x).ToList();
+        if (labels.Count == 0) return res;
+        List<Word> Even()
+        {
+            var n = words.Count; var span = len * Hop / Math.Max(1, n);
+            return words.Select((w, i) => new Word(i * span, (i + 1) * span, w, Math.Max(1, labelsPerWord[i].Count), probs[i])).ToList();
+        }
+        int frames = Math.Min(ts.Dimensions[1], (len + Sub - 1) / Sub), classes = ts.Dimensions[2];
+        var repeats = 0;
+        for (var i = 1; i < labels.Count; i++) if (labels[i] == labels[i - 1]) repeats++;
+        var split = frames >= labels.Count + repeats ? 1 : frames * 2 >= labels.Count + repeats ? 2 : 0;
+        if (split == 0) return Even();
+        // log-softmax per frame, each frame repeated `split` times
+        var lp = new double[frames * split][];
+        for (var i = 0; i < frames; i++)
+        {
+            var row = new double[classes]; double max = double.NegativeInfinity;
+            for (var c = 0; c < classes; c++) { row[c] = ts[0, i, c]; if (row[c] > max) max = row[c]; }
+            double sum = 0; for (var c = 0; c < classes; c++) sum += Math.Exp(row[c] - max);
+            var lse = max + Math.Log(sum);
+            for (var c = 0; c < classes; c++) row[c] -= lse;
+            for (var s = 0; s < split; s++) lp[i * split + s] = row;
+        }
+        var path = Ctc.ForcedAlign(lp, labels, _align.Blank);
+        if (path is null) return Even();
+        var step = Sub / split;
+        var spans = Ctc.Spans(path, _align.Blank).Select(s => (s.Start * step, s.End * step)).ToList();
+        if (spans.Count != labels.Count) return Even();
+
+        // each word: its first label's start, its last label's end (spectrogram frames)
+        var wordSpans = new List<(int Word, int Start, int End)>();
+        var k = 0;
+        for (var w = 0; w < words.Count; w++)
+        {
+            var n = labelsPerWord[w].Count;
+            if (n == 0) continue;
+            wordSpans.Add((w, spans[k].Item1, Math.Min(spans[k + n - 1].Item2, len)));
+            k += n;
+        }
+        // the boundary head: log-sigmoid scores of a word starting / ending at each frame, plus a repeated last frame
+        var start = new double[len + 1]; var end = new double[len + 1];
+        for (var i = 0; i < len; i++) { start[i] = LogSigmoid(wb[0, i, 0]); end[i] = LogSigmoid(wb[0, i, 1]); }
+        start[len] = start[Math.Max(0, len - 1)]; end[len] = end[Math.Max(0, len - 1)];
+        var placed = PlaceBoundaries(start, end, wordSpans.Select(x => ((double)x.Start, (double)x.End)).ToList(), _window, _penalty, _minDur);
+        for (var i = 0; i < wordSpans.Count; i++)
+        {
+            var (w, s0, e0) = wordSpans[i];
+            var (s, e) = placed is null ? (s0, e0) : placed[i];
+            res.Add(new Word(s * Hop, e * Hop, words[w], labelsPerWord[w].Count, probs[w]));
+        }
+        return res;
+    }
+
+    private static double LogSigmoid(double x) => x >= 0 ? -Math.Log(1 + Math.Exp(-x)) : x - Math.Log(1 + Math.Exp(x));
+
+    /// <summary>Port of the processor's _place_word_boundaries: places start and end of every word, start₁ &lt; end₁ ≤
+    /// start₂ &lt; …, each word at least <paramref name="minDuration"/> frames, each boundary within
+    /// <paramref name="window"/> frames of its anchor, maximising the boundary scores minus <paramref name="penalty"/>
+    /// per frame away from the anchors. Null when no placement satisfies the constraints.</summary>
+    public static List<(int Start, int End)>? PlaceBoundaries(double[] startScores, double[] endScores, List<(double Start, double End)> anchors,
+        int window, double penalty, int minDuration)
+    {
+        if (anchors.Count == 0) return new();
+        const double Unreachable = -1e18;
+        var n = startScores.Length;
+        var bps = new List<(int Start, int[] Index)?>();
+        int prevStart = 0; double[]? prevValues = null, prevBest = null; int[]? prevBestIndex = null;
+        for (var b = 0; b < 2 * anchors.Count; b++)
+        {
+            var anchor = b % 2 == 0 ? anchors[b / 2].Start : anchors[b / 2].End;
+            var low = (int)Math.Max(0, Math.Floor(anchor - window));
+            var high = (int)Math.Min(n - 1, Math.Ceiling(anchor + window));
+            if (low > high) return null;
+            var count = high - low + 1;
+            var src = b % 2 == 0 ? startScores : endScores;
+            var values = new double[count];
+            for (var i = 0; i < count; i++) values[i] = src[low + i] - penalty * Math.Abs(low + i - anchor);
+            if (prevValues is null) bps.Add(null);
+            else
+            {
+                var gap = b % 2 == 1 ? minDuration : 0;
+                var idx = new int[count];
+                for (var i = 0; i < count; i++)
+                {
+                    var latest = Math.Min(low + i - gap, prevStart + prevValues.Length - 1) - prevStart;
+                    var reachable = latest >= 0;
+                    if (latest < 0) latest = 0;
+                    var best = reachable ? prevBest![latest] : Unreachable;
+                    values[i] = best > Unreachable / 2 ? values[i] + best : Unreachable;
+                    idx[i] = reachable ? prevBestIndex![latest] : 0;
+                }
+                bps.Add((prevStart, idx));
+            }
+            if (values.Max() < Unreachable / 2) return null;
+            prevStart = low; prevValues = values;
+            prevBest = new double[count]; prevBestIndex = new int[count];
+            for (var i = 0; i < count; i++)
+            {
+                prevBest[i] = i == 0 ? values[0] : Math.Max(prevBest[i - 1], values[i]);
+                var cand = values[i] >= prevBest[i] ? i : 0;
+                prevBestIndex[i] = i == 0 ? cand : Math.Max(prevBestIndex[i - 1], cand);
+            }
+        }
+        var arg = 0;
+        for (var i = 1; i < prevValues!.Length; i++) if (prevValues[i] > prevValues[arg]) arg = i;
+        var position = prevStart + arg;
+        var path = new List<int> { position };
+        var windowStart = prevStart;
+        for (var b = 2 * anchors.Count - 1; b > 0; b--)
+        {
+            var (s, index) = bps[b]!.Value;
+            position = s + index[position - windowStart];
+            windowStart = s;
+            path.Add(position);
+        }
+        path.Reverse();
+        return Enumerable.Range(0, anchors.Count).Select(w => (path[2 * w], path[2 * w + 1])).ToList();
+    }
+
+    public void Dispose() { _pre.Dispose(); _enc.Dispose(); _dec.Dispose(); }
+}
+
+/// <summary>CTC forced alignment (Viterbi over blank-separated labels, as torchaudio's forced_align) and the spans of
+/// each label on the frames (as merge_tokens).</summary>
+public static class Ctc
+{
+    /// <summary>The label (or blank) of every frame on the best path, or null when the labels don't fit the frames.</summary>
+    public static int[]? ForcedAlign(double[][] logProbs, IReadOnlyList<int> labels, int blank)
+    {
+        int t = logProbs.Length, l = labels.Count, s = 2 * l + 1;
+        if (t == 0) return null;
+        int Sym(int i) => i % 2 == 0 ? blank : labels[i / 2];
+        var score = new double[t, s]; var back = new int[t, s];
+        for (var i = 0; i < s; i++) score[0, i] = double.NegativeInfinity;
+        score[0, 0] = logProbs[0][blank];
+        if (s > 1) score[0, 1] = logProbs[0][Sym(1)];
+        for (var f = 1; f < t; f++)
+            for (var i = 0; i < s; i++)
+            {
+                double best = score[f - 1, i]; var from = i;
+                if (i >= 1 && score[f - 1, i - 1] > best) { best = score[f - 1, i - 1]; from = i - 1; }
+                if (i >= 2 && Sym(i) != blank && Sym(i) != Sym(i - 2) && score[f - 1, i - 2] > best) { best = score[f - 1, i - 2]; from = i - 2; }
+                score[f, i] = double.IsNegativeInfinity(best) ? best : best + logProbs[f][Sym(i)];
+                back[f, i] = from;
+            }
+        var last = s - 1;
+        if (s > 1 && score[t - 1, s - 2] > score[t - 1, s - 1]) last = s - 2;
+        if (double.IsNegativeInfinity(score[t - 1, last])) return null;
+        var path = new int[t];
+        for (var f = t - 1; f >= 0; f--) { path[f] = Sym(last); if (f > 0) last = back[f, last]; }
+        return path;
+    }
+
+    /// <summary>Runs of the same non-blank label: (label, first frame, frame after the last).</summary>
+    public static List<(int Label, int Start, int End)> Spans(int[] path, int blank)
+    {
+        var res = new List<(int, int, int)>();
+        var i = 0;
+        while (i < path.Length)
+        {
+            if (path[i] == blank) { i++; continue; }
+            var j = i;
+            while (j + 1 < path.Length && path[j + 1] == path[i]) j++;
+            res.Add((path[i], i, j + 1));
+            i = j + 1;
+        }
+        return res;
+    }
+}
+
+/// <summary>The alignment tokenizer (SentencePiece-style BPE with byte fallback, from its tokenizer.json): a word's CTC
+/// labels for the timestamp head, after the same normalisation as the processor's _map_to_ctc_labels.</summary>
+public sealed class Bpe
+{
+    private readonly Dictionary<string, int> _vocab;
+    private readonly Dictionary<(string, string), int> _ranks;
+    public int Blank { get; }
+
+    private Bpe(Dictionary<string, int> vocab, Dictionary<(string, string), int> ranks)
+    {
+        _vocab = vocab; _ranks = ranks; Blank = vocab["▁"];
+    }
+
+    public static Bpe Load(string path)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        var model = doc.RootElement.GetProperty("model");
+        var vocab = model.GetProperty("vocab").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt32());
+        var ranks = new Dictionary<(string, string), int>();
+        var r = 0;
+        foreach (var m in model.GetProperty("merges").EnumerateArray())
+        {
+            var (a, b) = m.ValueKind == JsonValueKind.Array
+                ? (m[0].GetString()!, m[1].GetString()!)
+                : (m.GetString()!.Split(' ', 2)[0], m.GetString()!.Split(' ', 2)[1]);
+            ranks.TryAdd((a, b), r++);
+        }
+        return new Bpe(vocab, ranks);
+    }
+
+    private static readonly Regex Space = new(@"[\s\x1C-\x1F]+", RegexOptions.Compiled);
+    private static readonly Regex ArabicDecimal = new(@"(?<=[\p{Nd}\p{No}])٫(?=[\p{Nd}\p{No}])", RegexOptions.Compiled);
+    private static readonly Regex Drop = new(@"[\p{C}\p{P}\p{S}-[.]]|\.(?![\p{Nd}\p{No}])|(?<![\p{Nd}\p{No}])\.", RegexOptions.Compiled);
+
+    /// <summary>The normalised form the BPE runs on: NFKC, case-folded, punctuation and symbols removed (a '.' only
+    /// between digits is kept), ▁ for the word start and each space.</summary>
+    public static string Normalize(string word)
+    {
+        var s = word.Normalize(NormalizationForm.FormKC).ToLowerInvariant();
+        s = Space.Replace(s, " ");
+        s = ArabicDecimal.Replace(s, ".");
+        s = Drop.Replace(s, "");
+        s = s.Trim().Normalize(NormalizationForm.FormKC);
+        return "▁" + s.Replace(' ', '▁');
+    }
+
+    /// <summary>The word's labels, without the bare word-start token (the head's blank).</summary>
+    public List<int> Labels(string word)
+    {
+        var norm = Normalize(word);
+        var syms = new List<string>();
+        for (var i = 0; i < norm.Length; i += char.IsSurrogatePair(norm, i) ? 2 : 1)
+            syms.Add(char.IsSurrogatePair(norm, i) ? norm.Substring(i, 2) : norm[i].ToString());
+        while (syms.Count > 1)
+        {
+            int best = -1, bestRank = int.MaxValue;
+            for (var i = 0; i + 1 < syms.Count; i++)
+                if (_ranks.TryGetValue((syms[i], syms[i + 1]), out var rk) && rk < bestRank) { bestRank = rk; best = i; }
+            if (best < 0) break;
+            var merged = syms[best] + syms[best + 1];
+            syms[best] = merged; syms.RemoveAt(best + 1);
+        }
+        var res = new List<int>();
+        foreach (var s in syms)
+        {
+            if (_vocab.TryGetValue(s, out var id)) res.Add(id);
+            else foreach (var b in Encoding.UTF8.GetBytes(s))
+                    res.Add(_vocab.TryGetValue($"<0x{b:X2}>", out var bid) ? bid : _vocab.GetValueOrDefault("<unk>"));
+        }
+        return res.Where(x => x != Blank).ToList();
+    }
+}

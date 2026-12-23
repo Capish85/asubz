@@ -19,6 +19,10 @@
 - **Helsinki-NLP Opus-MT en-sv and en-es**, ONNX int8 exports `Xenova/opus-mt-en-sv` and `Xenova/opus-mt-en-es`
   (pinned revisions). Apache License 2.0, Language Technology Research Group at the University of Helsinki.
   https://huggingface.co/Helsinki-NLP/opus-mt-en-sv, https://huggingface.co/Helsinki-NLP/opus-mt-en-es
+- **Cohere Transcribe 2 Nano** (optional speech model), `CohereLabs/cohere-transcribe-2.0-nano` (pinned revision),
+  Apache License 2.0, Cohere. The plugin downloads the official files; it ships ONNX graphs exported from the model
+  (with 1.4 MB of its weights, modified: folded into the graph by the export) and rebuilds the rest of the weights from
+  the official file. https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano
 
 The license texts of everything shipped (and the notices of their own third-party code) are in the `licenses/`
 folder, in the repository and in the plugin zip. The models' licenses are at the linked pages.

@@ -112,7 +112,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     }
 
     /// <summary>Only with automatic work on: someone who switched that off asked for no work behind their back.</summary>
-    public static bool WantsNextEpisode(PluginConfiguration? cfg) => cfg is { AutoProcessNewItems: true, QueueNextEpisode: true };
+    public static bool WantsNextEpisode([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] PluginConfiguration? cfg) => cfg is { AutoProcessNewItems: true, QueueNextEpisode: true };
 
     /// <summary>The episode after <paramref name="ep"/> in its series (season, then episode number; specials left out).</summary>
     public BaseItem? NextEpisode(MediaBrowser.Controller.Entities.TV.Episode ep)

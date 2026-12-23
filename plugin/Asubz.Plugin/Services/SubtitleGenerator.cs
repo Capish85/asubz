@@ -374,7 +374,13 @@ public sealed class SubtitleGenerator : IDisposable
     }
 
     /// <summary>Approximate peak memory of the built-in speech engine: model and ONNX Runtime buffers, plus the audio.</summary>
-    public static long SpeechMemoryNeeded(long samples) => 1300L * 1024 * 1024 + samples * 6;   // measured: ~1.2 GB peak for a 10-min clip
+    public static long SpeechMemoryNeeded(long samples, bool cohere = false) =>
+        (cohere ? 2600L : 1300L) * 1024 * 1024 + samples * 6;   // measured: ~1.2 GB peak for a 10-min clip, ~2.2 GB with Cohere
+
+    /// <summary>The files of the speech model the settings choose (<see cref="PluginConfiguration.SpeechModel"/>).</summary>
+    public static ModelStore.ModelSet SpeechSet(PluginConfiguration cfg) => UsesCohere(cfg) ? CohereModel.Files : ModelStore.Parakeet;
+
+    public static bool UsesCohere(PluginConfiguration cfg) => string.Equals(cfg.SpeechModel, "cohere", StringComparison.OrdinalIgnoreCase);
 
     private async Task<Dictionary<string, string>> BuiltInAsync(BaseItem item, AudioCandidate audio, PluginConfiguration cfg,
         List<string> missing, EnglishText? english, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
@@ -413,7 +419,8 @@ public sealed class SubtitleGenerator : IDisposable
 
         // English is always transcribed; Swedish/Spanish are translated from it
         var targets = missing.Where(l => l != "en").ToList();
-        var sets = fromText is null ? new List<ModelStore.ModelSet> { ModelStore.Parakeet } : new List<ModelStore.ModelSet>();
+        var speech = SpeechSet(cfg);
+        var sets = fromText is null ? new List<ModelStore.ModelSet> { speech } : new List<ModelStore.ModelSet>();
         sets.AddRange(targets.Select(ModelStore.Translation));
         var dirs = new Dictionary<ModelStore.ModelSet, string>();
         try
@@ -428,6 +435,18 @@ public sealed class SubtitleGenerator : IDisposable
                     : await Models.EnsureAsync(set, new SyncProgress(p => progress?.Report(5 * (start + p * set.TotalBytes) / total)), ct).ConfigureAwait(false);
                 before += set.TotalBytes;
             }
+            if (fromText is null && speech == CohereModel.Files)
+            {
+                var dir = dirs[speech];
+                if (FreeBytes(dir) is long free && free < CohereModel.BuiltBytes + ModelStore.DiskMargin && !CohereModel.IsBuilt(dir))
+                    throw new IOException($"not enough disk space to prepare the speech model: needs {CohereModel.BuiltBytes / 1048576} MB, only {free / 1048576} MB free in {dir}");
+                try { await LowPriority.Run(() => { CohereModel.Prepare(dir, m => _log.LogInformation("Asubz: speech model: {What}", m), ct); return 0; }).ConfigureAwait(false); }
+                catch (InvalidDataException)
+                {
+                    ModelStore.RemoveDamaged(dir, speech);   // a damaged download is fetched again on the next run
+                    throw;
+                }
+            }
         }
         catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or TimeoutException or TaskCanceledException && !ct.IsCancellationRequested)
         {
@@ -438,7 +457,7 @@ public sealed class SubtitleGenerator : IDisposable
         var asrShare = targets.Count == 0 ? 85.0 : 60.0;   // progress: 10..95, transcription then translation
         List<Cue> cues;
         if (fromText is not null) { cues = fromText; asrShare = 0; progress?.Report(10); }
-        else cues = await TranscribeAsync(item, audio, dirs[ModelStore.Parakeet], threads, asrShare, setTmp, progress, ct).ConfigureAwait(false);
+        else cues = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct).ConfigureAwait(false);
         var srts = new Dictionary<string, string>();
         if (missing.Contains("en")) srts["en"] = Srt.Write(cues);
 
@@ -463,7 +482,7 @@ public sealed class SubtitleGenerator : IDisposable
 
     /// <summary>English cues from the audio (built-in engine). Throws <see cref="SkipItemException"/> when there is no
     /// speech or it isn't English.</summary>
-    private async Task<List<Cue>> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, int threads, double asrShare,
+    private async Task<List<Cue>> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, ModelStore.ModelSet speech, int threads, double asrShare,
         Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
     {
         if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, audio.Channels > 2 ? 2 : 1) is { } full) throw new EngineUnavailableException(full);
@@ -483,30 +502,31 @@ public sealed class SubtitleGenerator : IDisposable
         if (!Loaded.Has("asr", asrKey))
         {
             GC.Collect();
-            if (FreeMemoryBytes() is { } free && free < SpeechMemoryNeeded(pcm.Length))
+            var cohere = speech == CohereModel.Files;
+            if (FreeMemoryBytes() is { } free && free < SpeechMemoryNeeded(pcm.Length, cohere))
                 throw new EngineUnavailableException($"not enough free memory for the built-in speech engine ({free / 1048576} MB free, " +
-                    $"about {SpeechMemoryNeeded(pcm.Length) / 1048576} MB needed); free some memory or use the separate engine");
+                    $"about {SpeechMemoryNeeded(pcm.Length, cohere) / 1048576} MB needed); free some memory or use the separate engine");
         }
 
         var started = DateTime.UtcNow;
         // below normal priority (Local.LowPriority): playback and transcoding come first
-        var (cues, confidence, foreign, tokens) = await LowPriority.Run(() =>
+        var (cues, confidence, foreign, tokens, nonLatin) = await LowPriority.Run(() =>
         {
             LocalTranscriber tr;
-            try { tr = Loaded.Get("asr", asrKey, () => Load("speech model", modelDir, ModelStore.Parakeet, () => new LocalTranscriber(modelDir, threads))); }
+            try { tr = Loaded.Get("asr", asrKey, () => Load("speech model", modelDir, speech, () => new LocalTranscriber(modelDir, threads))); }
             catch (Exception e) when (e is DllNotFoundException or TypeInitializationException or EntryPointNotFoundException or BadImageFormatException)
             {
                 throw new EngineUnavailableException($"the built-in speech engine cannot run on this platform ({Local.NativeLoader.Rid()}): {e.Message}", e);
             }
             var made = tr.Transcribe(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
-            return (made, tr.LastConfidence, tr.LastForeignScore, tr.LastTokenCount);
+            return (made, tr.LastConfidence, tr.LastForeignScore, tr.LastTokenCount, tr.LastNonLatin);
         }).ConfigureAwait(false);
         _log.LogInformation("Asubz: {Path}: {Cues} English cues in {Sec:F0} s ({Threads} threads, confidence {Conf}, foreign score {Foreign})", item.Path, cues.Count,
             (DateTime.UtcNow - started).TotalSeconds, threads, confidence is { } c ? c.ToString("F3", System.Globalization.CultureInfo.InvariantCulture) : "-",
             foreign is { } f ? f.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "-");
 
         if (cues.Count == 0) throw new SkipItemException("no speech found");
-        if (LanguageCheck.NotEnglish(foreign, confidence, tokens) is { } why) throw new SkipItemException(why);
+        if (LanguageCheck.NotEnglish(foreign, confidence, tokens, nonLatin) is { } why) throw new SkipItemException(why);
         return cues;
     }
 

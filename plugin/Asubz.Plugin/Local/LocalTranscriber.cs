@@ -32,6 +32,21 @@ public sealed record TranscribeOptions
     /// alone: recall 90.07%), since the recogniser only hears what the VAD already took for speech.</summary>
     public double SilentVad { get; init; } = 0;
 
+    /// <summary>With Cohere Transcribe 2, the <see cref="MaxLen"/> used instead when lower: audio is cut between this and
+    /// twice this (the model was trained on up to 35 s). Run 95: 15 s → 17.5 s, recall 94.87 → 94.95%.</summary>
+    public double CohereMaxLen { get; init; } = 17.5;
+
+    /// <summary>Give the model all of the audio, cut into chunks at the quietest points, instead of only what the VAD takes
+    /// for speech: shouting over loud music or action often scores low on the VAD and is never transcribed. Null: on for
+    /// Cohere Transcribe 2, which stays quiet where there is no speech (run 95 on the nine clips: recall 94.38 → 94.95%,
+    /// Slow Horses' chase 74.4 → 80.5%; the extra words are mostly real: song lyrics, announcements, background shouting),
+    /// off for Parakeet, which then writes words into music.</summary>
+    public bool? CoverAll { get; init; }
+
+    /// <summary>With Cohere Transcribe 2, the <see cref="HoleMin"/> used instead: 0, since it hears all of the audio and
+    /// re-transcribing holes adds nothing (run 95: recall 94.95% either way, precision 93.66 → 93.77% without).</summary>
+    public double CohereHoleMin { get; init; } = 0;
+
     /// <summary>See <see cref="ParakeetTdt.BlankPenalty"/>.</summary>
     public float BlankPenalty { get; init; } = 0;
     public double SilentProb { get; init; } = 1.0;
@@ -46,13 +61,35 @@ public sealed class LocalTranscriber : IDisposable
     private static readonly Regex Junk = new(@"(?i)(thanks for watching|subtitles by|amara\.org|undertexter|subtítulos (por|realizados))", RegexOptions.Compiled);
 
     private readonly SileroVad _vad;
-    private readonly ParakeetTdt _asr;
+    private readonly ParakeetTdt? _parakeet;
+    private readonly CohereAsr? _cohere;
 
-    public LocalTranscriber(string parakeetDir, int threads, TranscribeOptions? options = null)
+    /// <summary>Which speech model the folder holds: Cohere Transcribe 2 when it has asubz_cohere.json, else Parakeet.</summary>
+    public static bool IsCohere(string modelDir) => File.Exists(Path.Combine(modelDir, "asubz_cohere.json"));
+
+    /// <summary>The longest chunk (s) the model is given: Cohere Transcribe 2 was trained on up to 35 s.</summary>
+    private double MaxLen => _cohere is null ? _o.MaxLen : Math.Min(_o.MaxLen, _o.CohereMaxLen);
+
+    private double HoleMin => _cohere is null ? _o.HoleMin : _o.CohereHoleMin;
+
+    public LocalTranscriber(string modelDir, int threads, TranscribeOptions? options = null)
     {
         _o = options ?? new TranscribeOptions();
         _vad = new SileroVad(Assets.Read("silero_vad_v6.onnx"));
-        _asr = new ParakeetTdt(parakeetDir, Assets.Read("nemo128.onnx"), threads) { BlankPenalty = _o.BlankPenalty };
+        if (IsCohere(modelDir)) _cohere = new CohereAsr(modelDir, Assets.Read("nemo128.onnx"), threads);
+        else _parakeet = new ParakeetTdt(modelDir, Assets.Read("nemo128.onnx"), threads) { BlankPenalty = _o.BlankPenalty };
+    }
+
+    /// <summary>One chunk → its text, its words (times from <paramref name="offset"/>) and every token's probability.</summary>
+    private (string Text, List<Word> Words, IEnumerable<double> Probs) Recognize(float[] chunk, double offset)
+    {
+        if (_cohere is not null)
+        {
+            var (text, words, probs) = _cohere.Recognize(chunk);
+            return (text, words.Select(w => w with { Start = w.Start + offset, End = w.End + offset }).ToList(), probs);
+        }
+        var (t, tokens) = _parakeet!.Recognize(chunk);
+        return (t, ParakeetTdt.Words(tokens, offset), tokens.Select(x => x.Prob));
     }
 
     /// <summary>Speech regions in seconds: VAD spans merged across gaps under <paramref name="gap"/> while a region stays
@@ -115,14 +152,14 @@ public sealed class LocalTranscriber : IDisposable
         edges.Add((cw[^1].End, b0 - _o.Pad, cw[^1].Start, b0));
         foreach (var (from, to, wa, wb) in edges)
         {
-            if (to - from < _o.HoleMin || Vad(from, to) < _o.HoleVad) continue;
+            if (to - from < HoleMin || Vad(from, to) < _o.HoleVad) continue;
             int s0 = Math.Max(0, (int)(wa * SampleRate)), s1 = Math.Min(pcm.Length, (int)(wb * SampleRate));
             if (s1 - s0 < 1600) continue;
             var chunk = new float[s1 - s0];
             for (var k = 0; k < chunk.Length; k++) chunk[k] = pcm[s0 + k] / 32768f;
-            var (text, tokens) = _asr.Recognize(chunk);
+            var (text, words, _) = Recognize(chunk, s0 / (double)SampleRate);
             if (IsJunkChunk(text)) continue;
-            var got = ParakeetTdt.Words(tokens, s0 / (double)SampleRate)
+            var got = words
                 .Where(w => (w.Start + w.End) / 2 > from + 0.05 && (w.Start + w.End) / 2 < to - 0.05).ToList();
             if (got.Count == 0) continue;
             res.AddRange(got); LastHolesFilled++;
@@ -142,6 +179,9 @@ public sealed class LocalTranscriber : IDisposable
     /// <summary><see cref="LanguageCheck.Score"/> of the words the last <see cref="TranscribeWords"/> returned.</summary>
     public double? LastForeignScore { get; private set; }
 
+    /// <summary><see cref="LanguageCheck.NonLatinShare"/> of the words the last <see cref="TranscribeWords"/> returned.</summary>
+    public double? LastNonLatin { get; private set; }
+
     public List<Word> TranscribeWords(short[] pcm, IProgress<double>? progress, CancellationToken ct)
     {
         double probSum = 0; var probCount = 0;
@@ -149,7 +189,8 @@ public sealed class LocalTranscriber : IDisposable
         var probs = _vad.Probabilities(pcm, ct);
         var spans = SileroVad.SpeechTimestamps(probs, pcm.Length, threshold: _o.VadThreshold, minSpeechMs: _o.MinSpeechMs,
             minSilenceMs: _o.MinSilenceMs, speechPadMs: _o.SpeechPadMs);
-        var reg = Regions(spans, _o.Gap, _o.MaxLen, probs);
+        if ((_o.CoverAll ?? _cohere is not null) && pcm.Length > 0) spans = new List<(int Start, int End)> { (0, pcm.Length) };
+        var reg = Regions(spans, _o.Gap, MaxLen, probs);
         var duration = pcm.Length / (double)SampleRate;
         var words = new List<Word>();
         for (var i = 0; i < reg.Count; i++)
@@ -164,12 +205,11 @@ public sealed class LocalTranscriber : IDisposable
             {
                 var chunk = new float[to - from];
                 for (var k = 0; k < chunk.Length; k++) chunk[k] = pcm[from + k] / 32768f;
-                var (text, tokens) = _asr.Recognize(chunk);
+                var (text, cw, tokenProbs) = Recognize(chunk, a0);
                 if (!IsJunkChunk(text))
                 {
-                    foreach (var tk in tokens) { probSum += tk.Prob; probCount++; }
-                    var cw = ParakeetTdt.Words(tokens, a0);
-                    if (_o.HoleMin > 0) cw = FillHoles(cw, pcm, probs, a0, b0);
+                    foreach (var p in tokenProbs) { probSum += p; probCount++; }
+                    if (HoleMin > 0) cw = FillHoles(cw, pcm, probs, a0, b0);
                     words.AddRange(cw.Where(w => (w.Start + w.End) / 2 >= lo && (w.Start + w.End) / 2 < hi));
                 }
             }
@@ -181,6 +221,7 @@ public sealed class LocalTranscriber : IDisposable
         LastConfidence = probCount > 0 ? probSum / probCount : null;
         LastTokenCount = probCount;
         LastForeignScore = LanguageCheck.Score(words);
+        LastNonLatin = LanguageCheck.NonLatinShare(words);
         return words;
     }
 
@@ -238,7 +279,7 @@ public sealed class LocalTranscriber : IDisposable
     public List<Cue> Transcribe(short[] pcm, IProgress<double>? progress, CancellationToken ct) =>
         CueBuilder.Build(TranscribeWords(pcm, progress, ct));
 
-    public void Dispose() { _vad.Dispose(); _asr.Dispose(); }
+    public void Dispose() { _vad.Dispose(); _parakeet?.Dispose(); _cohere?.Dispose(); }
 }
 
 internal static class Assets

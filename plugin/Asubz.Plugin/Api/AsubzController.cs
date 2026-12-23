@@ -139,7 +139,7 @@ public sealed class AsubzController : ControllerBase
             var platformOk = Local.NativeLoader.NativePath() is not null;
             // the speech model plus a translation model for each wanted translation
             var sets = SubtitleGenerator.WantedLanguages(cfg).Where(l => l != "en").Select(Local.ModelStore.Translation)
-                .Prepend(Local.ModelStore.Parakeet).ToList();
+                .Prepend(SubtitleGenerator.SpeechSet(cfg)).ToList();
             return Ok(new
             {
                 ok = platformOk, builtIn = true, platform = Local.NativeLoader.Rid(), platformOk,

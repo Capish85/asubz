@@ -1286,3 +1286,51 @@ lyrics written as dialogue need handling. CPU: 33-63 s per 12-minute clip at 6 t
 minutes per episode), 912 MB weights. Script: engine/bench/cohere_bench.py (transformers 5.27, CPU torch).
 The built-in engine runs ONNX from C#: using it there needs an ONNX export (encoder, decoder with cache, the timing
 heads) checked against these numbers.
+
+## Run 95 — Cohere Transcribe 2 Nano in the built-in engine (2026-12-23)
+
+Setting **Speech model** (Engine tab, `SpeechModel`: `parakeet`, the default, or `cohere`).
+
+Export (engine/export): `cohere_export.py` wraps the encoder (log-mel → the decoder's cross-attention keys/values per
+layer, a padding bias, and both word-timing heads) and re-implements a decoder step with an explicit self-attention
+cache (RMSNorm, QK-norm, RoPE, grouped-query attention) on the model's own weights. Greedy tokens are identical to
+transformers' `generate` on 5/5 test stretches, timing logits within 3e-3. The padding mask matters: without it the
+timing heads were off by up to 189.
+
+Quantization, on the 3 hardest clips (full precision: recall 89.89%): int8 decoder 89.86% (lossless), int8 encoder
+MatMuls 89.44%, per-channel 89.08%; everything int8 on all nine clips: 85.56%. So the encoder stays full precision.
+
+No converted model is hosted anywhere: `cohere_graphs.py` strips the graphs of every weight that equals a tensor of
+Cohere's official bf16 model.safetensors (all but 1.4 MB of folded convolution weights), leaving 2.6 + 0.1 MB of graph
+that ships inside the plugin with a recipe. On first use the plugin downloads the official files (pinned revision,
+910 MB, SHA-256 checked) and rebuilds the full-precision weights from them (`CohereModel.Prepare`, 1.8 GB, each file's
+SHA-256 checked against the recipe). The C# recogniser (`CohereAsr`): the plugin's own nemo128 features (mean
+difference 0.001 from Cohere's extractor; measured on Slow Horses, 82.5% vs 81.4% with Cohere's own), greedy decoding,
+and word times ported from the processor's `align_word_timestamps` (CTC forced alignment on the timestamp head, then
+the boundary head's dynamic program; unit tests match the Python outputs exactly).
+
+Measured on the nine clips (fair score; Parakeet: recall 93.70%, precision 94.78%):
+
+| C# pipeline | recall | precision |
+|---|---|---|
+| VAD chunks as for Parakeet (≤30 s) | 94.38 | 94.67 |
+| VAD threshold 0.05 / gap 3 s / both + padding 0.4 s | 94.42 / 94.36 / 94.61 | 94.28 / 94.50 / 94.37 |
+| all of the audio, chunks 15-30 s | 94.87 | 93.69 |
+| **all of the audio, chunks 17.5-35 s, no hole re-transcription** | **94.95** | 93.77 |
+| same + drop unsure words where the VAD hears nothing | 94.92 | 93.91 |
+| (Python, processor's 35 s chunks) | 95.09 | 94.05 |
+
+The gap to Python was not the features or the int8 decoder but the VAD: in Slow Horses' chase the shouting over
+music scores low and was never transcribed (Parakeet misses it too). Cohere stays quiet where there is no speech, so
+it is given all of the audio (`CoverAll`, on for Cohere only): Slow Horses 74.4 → 80.5%. The words far from any
+official line are mostly real speech the subtitles leave out (Landman's song lyrics, Slow Horses' station
+announcements). Speed: 29-44 s per 12-minute clip at 6 threads (about 2.5 minutes per episode, ~1.7× Parakeet), peak
+memory ~2.2 GB.
+
+Bug avoided: the not-English check was calibrated on Parakeet and fails with Cohere. Its score stays at 0.20-1.13 on
+Japanese (threshold 2.5) and its confidence is over the 0.80 floor on 3 of 6 Japanese clips (0.72-0.92). Cohere is
+multilingual and writes Japanese speech in Japanese script even when asked for English, so a third sign was added:
+the share of letters that are not Latin script (≥10% over 200+ letters). Japanese 27.8-85.3%, English 0.000. Swedish
+is still caught by confidence (0.64-0.70; English 0.933-0.980).
+
+Also: AutoProcessor's nullable warning (WantsNextEpisode now tells the compiler cfg isn't null when it returns true).

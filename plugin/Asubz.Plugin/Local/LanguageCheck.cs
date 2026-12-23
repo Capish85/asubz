@@ -34,6 +34,26 @@ public static class LanguageCheck
         return n < MinWords ? null : longWords / (double)n / 0.20 + capitals / (double)n / 0.12;
     }
 
+    /// <summary>Share of the letters that are not Latin script (null under <see cref="MinLetters"/> letters). Parakeet only
+    /// writes Latin letters; Cohere Transcribe 2 is multilingual and writes Japanese speech in Japanese script despite
+    /// being asked for English (run 95: One Piece and Naruto clips), where the score above stays low (0.54-1.13) and its
+    /// confidence is over the floor on half of them (0.72-0.92).</summary>
+    public static double? NonLatinShare(IReadOnlyList<Word> words)
+    {
+        int letters = 0, other = 0;
+        foreach (var w in words)
+            foreach (var ch in w.Text)
+            {
+                if (!char.IsLetter(ch)) continue;
+                letters++;
+                if (ch > '\u024F' && ch is < '\u1E00' or > '\u1EFF') other++;   // past Latin Extended-B, outside Latin Extended Additional
+            }
+        return letters < MinLetters ? null : other / (double)letters;
+    }
+
+    public const int MinLetters = 200;
+    public const double NonLatinThreshold = 0.10;
+
     /// <summary>Share of capitalised words mid-sentence in a finished subtitle file (not "I", "I'm", "I've"), for subtitles made before
     /// the check above existed. Run 47 on this library (all 88 English files Asubz made): real English at most 0.077,
     /// the One Piece/Naruto gibberish 0.152 and up; the hard-English bench clips at most 0.067. The threshold sits nearer
@@ -60,10 +80,11 @@ public static class LanguageCheck
     private static bool EndsSentence(string text) => text.TrimEnd('"', '\'', ')').EndsWith('.') || text.EndsWith('?') || text.EndsWith('!');
 
     /// <summary>The skip reason when the score or the model's confidence says the speech isn't English, else null.</summary>
-    public static string? NotEnglish(double? score, double? confidence = null, int tokens = 0)
+    public static string? NotEnglish(double? score, double? confidence = null, int tokens = 0, double? nonLatin = null)
     {
         var inv = System.Globalization.CultureInfo.InvariantCulture;
-        string? sign = score is { } s && s >= Threshold ? $"score {s.ToString("F2", inv)}"
+        string? sign = nonLatin is { } nl && nl >= NonLatinThreshold ? $"{nl.ToString("P0", inv)} of the letters are not Latin script"
+            : score is { } s && s >= Threshold ? $"score {s.ToString("F2", inv)}"
             : confidence is { } c && tokens >= MinTokens && c < ConfidenceFloor ? $"model confidence {c.ToString("F2", inv)}"
             : null;
         return sign is null ? null

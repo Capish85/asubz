@@ -6,6 +6,9 @@ the plugin catalog and it works, no other software needed.
 - **Built in (default):** English subtitles transcribed on the server's CPU with NVIDIA Parakeet-TDT 0.6B, then
   translated to Swedish and Spanish with Helsinki-NLP Opus-MT (all ONNX). Transcription runs about 45× faster than real
   time on 8 threads (roughly 3 minutes for a 2-hour film); each translation adds about a minute or two.
+  For more accuracy, the speech model can be switched to Cohere Transcribe 2 Nano (Engine tab): it finds more of the
+  dialogue, above all quiet, mumbled or shouted lines (95% of the official subtitles' words on our test episodes against
+  94%), at about twice the time and with about 1 GB more memory.
 - **Optional GPU engine:** a separate Python service with a Parakeet + Whisper ensemble, dialogue separation and the
   larger NLLB translation model. It also handles films whose dialogue isn't English.
 
@@ -32,7 +35,8 @@ Asubz also keeps its own log, `asubz.log` in Jellyfin's log folder (rolling, 5 M
 Maintenance → Log.
 
 The first run downloads the models (from Hugging Face, checksum-verified) into the plugin's data folder: the speech
-model is about 650 MB and each translation model about 110 MB (only the languages you enable are fetched; the download
+model is about 650 MB (Cohere Transcribe 2 Nano: 910 MB, from Cohere's own repository, plus 1.8 GB of full-precision
+weights the plugin builds from it once) and each translation model about 110 MB (only the languages you enable are fetched; the download
 stops at once with a message when the disk is too full). The plugin page shows whether they are downloaded and how
 many CPU threads are used (default: half the cores, so transcoding keeps its share; changeable there).
 All of Asubz's work (ffmpeg's audio extraction, speech recognition, translation) runs below normal priority, so
@@ -99,7 +103,7 @@ the version (with its MD5 checksum) to `manifest.json` on `main`. Jellyfin serve
   with another language (or that have no speech) are skipped and listed on the plugin page. Untagged audio is taken as
   English unless the release name says otherwise (`Show.S01.SWEDISH.WEB-DL...`). Other languages need the GPU engine.
 - Single video files only: DVD/Blu-ray folders, ISO images, `.strm` links and multi-part films are skipped.
-- The built-in engine needs about 1.3 GB of free memory; with less it doesn't start (the run stops with a message on the
+- The built-in engine needs about 1.3 GB of free memory (2.6 GB with Cohere Transcribe 2 Nano); with less it doesn't start (the run stops with a message on the
   dashboard) rather than risk Jellyfin being killed.
 - Speech in very loud scenes is still missed (built-in: 96% word recall at 10 dB SNR, 79% at -3 dB in our benchmark).
 - Not yet run inside a live Jellyfin server.

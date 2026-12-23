@@ -68,4 +68,20 @@ public class LanguageCheckTests
         Assert.Null(LanguageCheck.NotEnglish(null, 0.65, 40));     // too little to judge
         Assert.Null(LanguageCheck.NotEnglish(null, 0.93, 4000));   // hardest English measured
     }
+
+    [Fact]
+    public void Speech_written_in_another_script_is_not_english()
+    {
+        // Cohere Transcribe 2 on One Piece (run 95): Japanese script with a few English-sounding stretches
+        const string jp = "So, just a minute, we will see the second chance. So,君の答えを道は必ず続いているよ。まだ見たことのない。海へ 青く広い世界の果てに君と帰るべき場所がある。僕たちは永遠に遠い。昔そう決めていた。 ついにサンジとプリンの血塗られた結婚式が始まった";
+        var jpWords = Enumerable.Repeat(jp, 3).SelectMany(l => l.Split(' ')).Select((t, i) => new Word(i, i + 1, t)).ToList();
+        var share = LanguageCheck.NonLatinShare(jpWords);
+        Assert.NotNull(share);
+        Assert.Contains("not Latin script", LanguageCheck.NotEnglish(0.6, 0.89, 1000, share));
+        // English with accented names and a stray symbol stays English
+        var en = Enumerable.Repeat("Señor Zoë Björk said déjà vu, naïve café façade — £5 Ångström", 20)
+            .SelectMany(l => l.Split(' ')).Select((t, i) => new Word(i, i + 1, t)).ToList();
+        Assert.Equal(0, LanguageCheck.NonLatinShare(en));
+        Assert.Null(LanguageCheck.NonLatinShare(en.Take(5).ToList()));   // too few letters to judge
+    }
 }
