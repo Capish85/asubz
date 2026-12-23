@@ -1063,3 +1063,12 @@ The user confirmed the separate engine setting is on purpose (testing). EngineCl
 engine fails for its own reasons (CUDA out of memory, a model it can't download, a full disk, a missing GPU library)
 or that someone else cancelled (engine restarted or stopped) now throws EngineUnavailableException: the run stops and
 the video's record stays clean. Errors from the audio itself (ffmpeg, decoding) still count.
+
+## Run 74 — whole-plugin pass (2026-12-23)
+
+The user asked for bugs anywhere in the plugin, not only the engine. Found: GeneratedStore.Check caught only
+IOException when hashing a subtitle, so an unreadable one (UnauthorizedAccessException) escaped, and since the
+scheduled task's candidate list calls Missing() inside a LINQ Where, one such file stopped the whole run before it
+began. Now it counts as the user's (Edited), and the task leaves out, with a warning, any video whose subtitles can't
+be checked. The overview's "skipped" count now matches the engine-aware rule of run 70. Read, no change: the
+controller's endpoints, ItemRefresher.WithVersions, StreamPicker's commentary/audio-description handling.

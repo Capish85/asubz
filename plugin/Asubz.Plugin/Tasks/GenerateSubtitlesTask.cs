@@ -59,7 +59,7 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             .DistinctBy(i => i.Id)
             .Where(SubtitleGenerator.IsCandidate)
             .Where(i => !_generator.Failures.ShouldSkip(i.Path, cfg.UseRemoteEngine))
-            .Where(i => _generator.Missing(i, cfg).Count > 0);
+            .Where(i => NeedsWork(i, cfg));
         var todo = WorkOrder(candidates).ToList();
         if (cfg.MaxItemsPerRun > 0) todo = todo.Take(cfg.MaxItemsPerRun).ToList();
         _log.LogInformation("Asubz: {Count} item(s) need subtitles", todo.Count);
@@ -108,6 +108,18 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
         // make the dashboard show the run as failed, with the reason, instead of "Completed"
         if (outage is not null) throw new InvalidOperationException($"Asubz stopped: {outage.Message}", outage);
         progress.Report(100);
+    }
+
+    /// <summary>One video that can't be looked at (an unreadable file, a broken entry in Jellyfin) must not stop the run
+    /// for the whole library: it is logged and left out (run 74).</summary>
+    private bool NeedsWork(BaseItem item, Configuration.PluginConfiguration cfg)
+    {
+        try { return _generator.Missing(item, cfg).Count > 0; }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log.LogWarning("Asubz: {Path}: left out of this run, could not check its subtitles ({Error})", item.Path, e.Message);
+            return false;
+        }
     }
 
     /// <summary>Newest additions first, so something added today gets subtitles today instead of after days of backlog

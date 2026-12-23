@@ -34,7 +34,7 @@ public sealed class AsubzController : ControllerBase
             videos = made.Select(e => e.Media).Distinct(PathCompare.Comparer).Count(),
             byLanguage = made.GroupBy(e => e.Lang).ToDictionary(g => g.Key, g => g.Count()),
             failed = failures.Count,
-            skipped = failures.Count(f => f.Attempts >= FailureStore.MaxAttempts),
+            skipped = failures.Count(f => f.Attempts >= FailureStore.MaxAttempts && !(cfg.UseRemoteEngine && FailureStore.BuiltInOnly(f.LastError))),
         });
     }
 

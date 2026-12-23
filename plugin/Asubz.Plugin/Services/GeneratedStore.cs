@@ -144,7 +144,9 @@ public sealed class GeneratedStore
         var sameVideo = size == e.MediaSize && mtime == e.MediaMTimeTicks;
         if (!File.Exists(subtitlePath)) return sameVideo ? State.Deleted : State.Stale;
         string hash;
-        try { hash = HashFile(subtitlePath); } catch (IOException) { return State.Edited; }
+        // unreadable (locked, or permissions changed): treat as the user's, never as ours to replace (run 74: an
+        // UnauthorizedAccessException here escaped and stopped the whole task while it listed the videos)
+        try { hash = HashFile(subtitlePath); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return State.Edited; }
         if (hash != e.Sha256) return State.Edited;
         return sameVideo ? State.Current : State.Stale;
     }
