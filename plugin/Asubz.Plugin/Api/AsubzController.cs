@@ -49,7 +49,8 @@ public sealed class AsubzController : ControllerBase
     [HttpGet("Failures")]
     public ActionResult<IEnumerable<FailureDto>> GetFailures() =>
         Ok(_generator.Failures.Snapshot()
-            .Select(kv => new FailureDto(kv.Key, kv.Value.Attempts, kv.Value.Attempts >= FailureStore.MaxAttempts, kv.Value.LastError, kv.Value.LastAttemptUtc))
+            .Select(kv => new FailureDto(kv.Key, kv.Value.Attempts, kv.Value.Attempts >= FailureStore.MaxAttempts
+                && !(Plugin.Instance?.Configuration.UseRemoteEngine == true && FailureStore.BuiltInOnly(kv.Value.LastError)), kv.Value.LastError, kv.Value.LastAttemptUtc))
             .OrderByDescending(f => f.LastAttemptUtc));
 
     /// <summary>Clear one item (?path=...) or all, so they are retried on the next run.</summary>

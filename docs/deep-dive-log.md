@@ -1036,3 +1036,14 @@ engine, which the server's settings point at, yet ShouldSkip ignored the engine,
 offered to it. Now ShouldSkip(path, remoteEngine) passes over BuiltInOnly reasons when the separate engine is in use
 (task candidates and ProcessAsync); the record is kept, so on the built-in engine they stay skipped, and a real failure
 on the GPU engine replaces the reason. Server unchanged (0.5.18.0; separate engine ticked with none running).
+
+## Run 71 — Swedish audio was translated to English and back (2026-12-23)
+
+Following run 70 (non-English videos now go to the GPU engine): pipeline.process ran Whisper with task="translate"
+for any non-English audio and made every target by Opus-MT from that English, so a Swedish film's Swedish subtitle
+was Swedish → English → Swedish, losing meaning twice (13 of the server's 135 are Swedish). Now audio whose language is
+one of the targets is also transcribed in that language and used directly; the other targets are still translated
+from the English. MODELS sends Swedish to KBLab/kb-whisper-large, which no job had ever loaded (the translate path
+forces large-v3), so load() now falls back to large-v3 when a per-language model can't be loaded. Not run on a GPU
+here: tests stub Whisper. The settings page's Failures list no longer shows built-in-only skips as skipped while the
+separate engine is selected. Server unchanged (0.5.18.0; separate engine ticked with none running).

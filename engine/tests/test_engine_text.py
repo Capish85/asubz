@@ -160,3 +160,37 @@ def test_two_speakers_get_a_line_each():
     from asubz_engine.cues import _wrap
     assert _wrap("- Vaknar bara när deras... - Deras vampyrkollegor väcker dem.") == "- Vaknar bara när deras...\n- Deras vampyrkollegor väcker dem."
     assert _wrap("- Var? - Här.") == "- Var?\n- Här."
+
+
+def test_swedish_audio_gets_its_swedish_subtitle_transcribed_not_translated_back(engine, monkeypatch, tmp_path):
+    """Run 71: Swedish speech went to English (Whisper translate) and back to Swedish (Opus-MT)."""
+    T, L = engine
+    import importlib, sys
+    sys.modules.pop("asubz_engine.pipeline", None)
+    P = importlib.import_module("asubz_engine.pipeline")
+    from asubz_engine.cues import Cue
+    calls = []
+    class R:
+        def __init__(self, text): self.cues = [Cue(0.0, 1.0, text)]
+    monkeypatch.setattr(P, "to_wav16k", lambda a, d: d)
+    monkeypatch.setattr(P.T, "detect_language", lambda w: ("sv", 0.99))
+    def robust(w, lang, task="transcribe", check=None):
+        calls.append((lang, task)); return R("Hej då" if task == "transcribe" else "Goodbye")
+    monkeypatch.setattr(P.T, "transcribe_robust", robust)
+    monkeypatch.setattr(P, "translate_cues", lambda cues, src, t: [Cue(c.start, c.end, f"{t}:{c.text}") for c in cues])
+    monkeypatch.setattr(P, "unload", lambda: None)
+    r = P.process(tmp_path / "a.flac", ("sv", "es"))
+    assert calls == [("sv", "translate"), ("sv", "transcribe")]
+    assert "Hej då" in r["srt"]["sv"] and "es:Goodbye" in r["srt"]["es"] and "Goodbye" in r["srt"]["en"]
+
+
+def test_a_per_language_model_that_cannot_load_falls_back_to_large_v3(engine, monkeypatch):
+    T, _ = engine
+    loaded = []
+    class WM:
+        def __init__(self, name, **kw):
+            if name.startswith("KBLab"): raise RuntimeError("not a CTranslate2 model")
+            loaded.append(name)
+    monkeypatch.setattr(T, "WhisperModel", WM); T._cache.clear()
+    m = T.load("KBLab/kb-whisper-large")
+    assert isinstance(m, WM) and loaded == ["large-v3"]

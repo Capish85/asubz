@@ -27,7 +27,14 @@ _cache: dict[str, WhisperModel] = {}
 def load(name: str, device="cuda", compute="float16") -> WhisperModel:
     if name not in _cache:
         _cache.clear()  # one model at a time on a 12 GB card
-        _cache[name] = WhisperModel(name, device=device, compute_type=compute)
+        try:
+            _cache[name] = WhisperModel(name, device=device, compute_type=compute)
+        except Exception as e:
+            # a per-language model (KBLab for Swedish) that can't be fetched or isn't in CTranslate2 form must not fail
+            # the job: large-v3 transcribes that language too, only a little less well (run 71)
+            if name == MODELS["default"]: raise
+            print(f"asubz: model {name} unavailable ({type(e).__name__}: {e}); using {MODELS['default']}")
+            return load(MODELS["default"], device, compute)
     return _cache[name]
 
 _JUNK = re.compile(r"(?i)(thanks for watching|subtitles by|amara\.org|undertexter|subtítulos (por|realizados))")
