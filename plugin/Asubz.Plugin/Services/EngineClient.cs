@@ -132,6 +132,14 @@ public sealed class EngineClient
         catch (Exception e) { _log.LogDebug(e, "Asubz: failed to delete engine job {Id}", id); }
     }
 
+    private static readonly System.Text.RegularExpressions.Regex EngineFault = new(
+        @"cuda|out of memory|outofmemory|cudnn|cublas|nvrtc|no cuda gpus|LocalEntryNotFound|HfHubHTTPError|ConnectionError|Max retries exceeded|"
+        + @"No space left|DLL load failed|cannot open shared object|libcu|MemoryError|Killed",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>An engine error that comes from the engine machine, not from the audio it was given.</summary>
+    public static bool EngineSide(string? error) => error is { Length: > 0 } && EngineFault.IsMatch(error);
+
     /// <summary>Polls until done. Throws on failure, timeout or cancellation (the engine job is cancelled then).</summary>
     public async Task<JobStatus> WaitAsync(string id, TimeSpan timeout, Action<JobStatus>? onProgress, CancellationToken ct)
     {
@@ -161,7 +169,11 @@ public sealed class EngineClient
                         throw new EngineUnavailableException($"the engine has not started job {id} in {QueueLimit.TotalHours:F0} h; is it stuck? (restart it)");
                     until = DateTime.UtcNow + timeout;
                 }
-                if (s.Status is "failed" or "cancelled") throw new InvalidOperationException($"engine job {s.Status}: {s.Error}");
+                // the engine's own trouble (GPU memory, a model it can't fetch, a full disk) or a job cancelled by someone
+                // else is not this file's fault: stop the run, keep the file's record clean (run 73)
+                if (s.Status == "cancelled") throw new EngineUnavailableException($"the engine cancelled job {id} (was it restarted or stopped?)");
+                if (s.Status == "failed" && EngineSide(s.Error)) throw new EngineUnavailableException($"the engine failed: {s.Error}");
+                if (s.Status == "failed") throw new InvalidOperationException($"engine job failed: {s.Error}");
                 if (DateTime.UtcNow > until) throw new TimeoutException($"engine job {id} timed out");
                 await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
             }

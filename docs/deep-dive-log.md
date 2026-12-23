@@ -1055,3 +1055,11 @@ no change. Run 71 made a Swedish film two transcribe_robust passes (to English, 
 over the whole film again, against a 120-minute job limit. Now transcribe_robust takes a shared `stems` dict and the
 second pass reuses the dialogue stem. Tests stub Demucs and Whisper (no GPU here). Server unchanged (0.5.18.0;
 separate engine ticked with none running).
+
+## Run 73 — engine-side failures counted against the video (2026-12-23)
+
+The user confirmed the separate engine setting is on purpose (testing). EngineClient.WaitAsync turned every "failed" or
+"cancelled" job into InvalidOperationException, recorded as the video's failure (3 → skipped for good). A job the
+engine fails for its own reasons (CUDA out of memory, a model it can't download, a full disk, a missing GPU library)
+or that someone else cancelled (engine restarted or stopped) now throws EngineUnavailableException: the run stops and
+the video's record stays clean. Errors from the audio itself (ffmpeg, decoding) still count.

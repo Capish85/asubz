@@ -28,6 +28,20 @@ public class DeepDive8Tests
         Assert.Equal("done", s.Status);
     }
 
+    [Theory]
+    [InlineData("{\"status\":\"failed\",\"error\":\"OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB\"}", true)]
+    [InlineData("{\"status\":\"failed\",\"error\":\"LocalEntryNotFoundError: cannot find the requested files in the cache\"}", true)]
+    [InlineData("{\"status\":\"failed\",\"error\":\"OSError: [Errno 28] No space left on device\"}", true)]
+    [InlineData("{\"status\":\"cancelled\",\"error\":null}", true)]
+    [InlineData("{\"status\":\"failed\",\"error\":\"CalledProcessError: ffmpeg returned 1 (Invalid data found when processing input)\"}", false)]
+    public async Task Engine_side_failures_do_not_count_against_the_file(string status, bool engineSide)
+    {
+        // run 73: GPU memory, a model download or a full disk on the engine used to count as the video's failure
+        var c = new EngineClient(new HttpClient(new Engine(_ => status)), "http://engine:8765", "", NullLogger.Instance);
+        var e = await Assert.ThrowsAnyAsync<Exception>(() => c.WaitAsync("job", TimeSpan.FromMinutes(5), null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.Equal(engineSide, e is EngineUnavailableException);
+    }
+
     [Fact]
     public async Task An_engine_that_never_starts_the_job_counts_as_unavailable_not_as_a_file_failure()
     {
