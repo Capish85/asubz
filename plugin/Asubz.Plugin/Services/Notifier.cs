@@ -36,7 +36,7 @@ public sealed class Notifier
         var body = Body(evt, Label(item), item.Path, languages, error);
         _ = Task.Run(async () =>
         {
-            try { await PostAsync(url, body).ConfigureAwait(false); }
+            try { using var _ = await PostAsync(url, body).ConfigureAwait(false); }
             catch (Exception e) { _log.LogDebug(e, "Asubz: the notification to the webhook failed"); }
         });
     }

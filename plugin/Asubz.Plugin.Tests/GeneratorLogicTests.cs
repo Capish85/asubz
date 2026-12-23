@@ -330,4 +330,11 @@ public class BuiltInOnlySkipTests
         Assert.Empty(Asubz.Plugin.Providers.AsubzSubtitleProvider.Offer(false, "fr", id, new[] { "sv" }, "fre", false));  // not made
         Assert.Empty(Asubz.Plugin.Providers.AsubzSubtitleProvider.Offer(false, null, id, new[] { "sv" }, null, false));
     }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]   // automatic work switched off: no next episode either
+    [InlineData(true, false, false)]
+    public void The_next_episode_is_only_queued_with_automatic_work_on(bool auto, bool next, bool expected) =>
+        Assert.Equal(expected, AutoProcessor.WantsNextEpisode(new PluginConfiguration { AutoProcessNewItems = auto, QueueNextEpisode = next }));
 }

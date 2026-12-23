@@ -1241,3 +1241,13 @@ and the page reports the download queued. Asubz writes, tags and records the fil
 (the "Download missing subtitles" task) get nothing, so enabling Asubz as a subtitle downloader queues nothing by
 itself. The cost: one error line in Jellyfin's log per click, with a message saying it is not an error. Untested on the
 server (needs the release).
+
+## Run 92 — review of runs 84-91 before they reach the server (2026-12-23)
+
+- Next episode first (run 87) ignored "Generate automatically" being off: someone who switched automatic work off
+  still got episodes queued on every playback. Now it needs both settings (AutoProcessor.WantsNextEpisode), and the
+  checkbox is greyed out without automatic work; the hint also says set hours apply.
+- The webhook (run 88) never disposed its HTTP responses: each message held a connection until garbage collection.
+- Checked and fine: a video Jellyfin hasn't read yet (ItemNotReadyException) is thrown before the failure-counting
+  block, so it neither counts as a failure nor sends a "failed" message; the timing check needs 3 samples, so videos
+  under 4 minutes are left as they are; the search provider gives nothing to Jellyfin's automatic subtitle task.

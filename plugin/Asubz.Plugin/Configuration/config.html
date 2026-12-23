@@ -253,7 +253,8 @@
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label><input is="emby-checkbox" type="checkbox" id="QueueNextEpisode" /><span>Get the next episode ready</span></label>
                             <div class="fieldDescription">When an episode starts playing, the next one is queued for subtitles, so they are there when
-                                it is watched. With "pause while playing" on, the work starts once playback stops.</div>
+                                it is watched. With "pause while playing" on, the work starts once playback stops; with set hours, inside them.
+                                Needs "Generate automatically" on.</div>
                         </div>
                     </fieldset>
                     <fieldset class="az-section">
@@ -407,6 +408,7 @@
             q('#AzRemoteFields').classList.toggle('az-hide', !remote);
             q('#AzLocalFields').classList.toggle('az-hide', remote);
             q('#AzWindowFields').classList.toggle('az-hide', !q('#UseTimeWindow').checked);
+            q('#QueueNextEpisode').disabled = !q('#AutoProcessNewItems').checked;
         }
         q('#AsubzConfigForm').addEventListener('input', function (e) { if (e.target.id !== 'AsubzSearch') dirty(true); });
         q('#AsubzConfigForm').addEventListener('change', function (e) { if (e.target.id !== 'AsubzSearch') { dirty(true); dependents(); } });

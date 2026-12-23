@@ -98,7 +98,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         try
         {
             var cfg = Plugin.Instance?.Configuration;
-            if (cfg is not { QueueNextEpisode: true } || e.Item is not MediaBrowser.Controller.Entities.TV.Episode ep) return;
+            if (!WantsNextEpisode(cfg) || e.Item is not MediaBrowser.Controller.Entities.TV.Episode ep) return;
             if (NextEpisode(ep) is not { } next || !SubtitleGenerator.IsCandidate(next)) return;
             if (!Libraries.Included(next, _library, cfg.ExcludedLibraries) || _generator.Failures.ShouldSkip(next.Path, cfg.UseRemoteEngine)) return;
             if (_generator.Missing(next, cfg).Count == 0) return;
@@ -110,6 +110,9 @@ public sealed class AutoProcessor : IHostedService, IDisposable
             _log.LogDebug(x, "Asubz: could not queue the next episode");
         }
     }
+
+    /// <summary>Only with automatic work on: someone who switched that off asked for no work behind their back.</summary>
+    public static bool WantsNextEpisode(PluginConfiguration? cfg) => cfg is { AutoProcessNewItems: true, QueueNextEpisode: true };
 
     /// <summary>The episode after <paramref name="ep"/> in its series (season, then episode number; specials left out).</summary>
     public BaseItem? NextEpisode(MediaBrowser.Controller.Entities.TV.Episode ep)
