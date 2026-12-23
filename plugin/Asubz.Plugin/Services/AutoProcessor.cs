@@ -31,9 +31,12 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     private CancellationTokenSource? _cts;
     private Task? _loop;
 
-    public AutoProcessor(ILibraryManager library, SubtitleGenerator generator, ItemRefresher refresher, WorkGate gate, ILogger<AutoProcessor> log)
+    private readonly MediaBrowser.Controller.Session.ISessionManager? _sessions;
+
+    public AutoProcessor(ILibraryManager library, SubtitleGenerator generator, ItemRefresher refresher, WorkGate gate, ILogger<AutoProcessor> log,
+        MediaBrowser.Controller.Session.ISessionManager? sessions = null)
     {
-        _library = library; _generator = generator; _refresher = refresher; _gate = gate; _log = log;
+        _library = library; _generator = generator; _refresher = refresher; _gate = gate; _log = log; _sessions = sessions;
     }
 
     private readonly HashSet<Guid> _queued = new();
@@ -47,6 +50,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     {
         _library.ItemAdded += OnItemAdded;
         _library.ItemUpdated += OnItemUpdated;
+        if (_sessions is not null) _sessions.PlaybackStart += OnPlaybackStart;
         _cts = new CancellationTokenSource();
         _ = Task.Run(_generator.CleanTempFiles);   // at server start: leftovers of a job that was cut off
         _loop = Task.Run(() => RunAsync(_cts.Token));
@@ -57,6 +61,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     {
         _library.ItemAdded -= OnItemAdded;
         _library.ItemUpdated -= OnItemUpdated;
+        if (_sessions is not null) _sessions.PlaybackStart -= OnPlaybackStart;
         _queue.Writer.TryComplete();
         _cts?.Cancel();
         if (_loop is not null) { try { await _loop.ConfigureAwait(false); } catch (OperationCanceledException) { } }
@@ -86,6 +91,49 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         {
             _log.LogDebug(ex, "Asubz: could not check {Path}", e.Item.Path);
         }
+    }
+
+    private void OnPlaybackStart(object? sender, PlaybackProgressEventArgs e)
+    {
+        try
+        {
+            var cfg = Plugin.Instance?.Configuration;
+            if (cfg is not { QueueNextEpisode: true } || e.Item is not MediaBrowser.Controller.Entities.TV.Episode ep) return;
+            if (NextEpisode(ep) is not { } next || !SubtitleGenerator.IsCandidate(next)) return;
+            if (!Libraries.Included(next, _library, cfg.ExcludedLibraries) || _generator.Failures.ShouldSkip(next.Path, cfg.UseRemoteEngine)) return;
+            if (_generator.Missing(next, cfg).Count == 0) return;
+            if (Requeue(next.Id, DateTime.UtcNow - Settle))   // no settle wait: the file is already there
+                _log.LogInformation("Asubz: {Path}: queued, the episode before it started playing", next.Path);
+        }
+        catch (Exception x) when (x is not OperationCanceledException)
+        {
+            _log.LogDebug(x, "Asubz: could not queue the next episode");
+        }
+    }
+
+    /// <summary>The episode after <paramref name="ep"/> in its series (season, then episode number; specials left out).</summary>
+    public BaseItem? NextEpisode(MediaBrowser.Controller.Entities.TV.Episode ep)
+    {
+        var all = _library.GetItemList(new InternalItemsQuery
+            {
+                IncludeItemTypes = new[] { Jellyfin.Data.Enums.BaseItemKind.Episode },
+                AncestorIds = new[] { ep.SeriesId },
+                IsVirtualItem = false,
+                Recursive = true,
+            })
+            .OfType<MediaBrowser.Controller.Entities.TV.Episode>()
+            .Select(x => (x.Id, Season: x.ParentIndexNumber, Number: x.IndexNumber, Item: (BaseItem)x)).ToList();
+        var id = Next(all.Select(x => (x.Id, x.Season, x.Number)).ToList(), ep.Id);
+        return id is { } g ? all.First(x => x.Id == g).Item : null;
+    }
+
+    /// <summary>The id that follows <paramref name="current"/> in season/episode order, or null (last, or a special).</summary>
+    public static Guid? Next(IReadOnlyList<(Guid Id, int? Season, int? Number)> episodes, Guid current)
+    {
+        var order = episodes.Where(x => x.Season is > 0 && x.Number is not null)
+            .OrderBy(x => x.Season).ThenBy(x => x.Number).ToList();
+        var i = order.FindIndex(x => x.Id == current);
+        return i >= 0 && i + 1 < order.Count ? order[i + 1].Id : null;
     }
 
     /// <summary>Queues an item once (a scan fires several events per item), subject to the burst limit.</summary>

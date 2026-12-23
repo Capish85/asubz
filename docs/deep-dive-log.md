@@ -1189,3 +1189,11 @@ Today's code: fair recall 93.70%, precision 94.78%. Every threshold costs more r
 confidence 0.5 drops 8 of ~12,400 words (93.69% / 94.81%), VAD 0.1 + 0.9 drops 132 (92.96% / 94.99%), VAD 0.2 alone
 561 (90.07% / 95.29%). The recogniser only hears what the VAD already took for speech, so there is little to catch:
 shipped off (SilentVad = 0).
+
+## Run 87 — ideas 4: next episode first (2026-12-23)
+
+As subgen's QUEUE_NEXT_EPISODE: when an episode starts playing, AutoProcessor (now listening to ISessionManager.
+PlaybackStart) queues the episode after it in the series (season, then episode number; specials have no "next"),
+when it is a candidate in a ticked library, not skipped, and missing a language. It goes in without the 2-minute
+settle wait; the work itself still waits at the gate, so with "pause while playing" on it starts once playback
+stops. Setting QueueNextEpisode, on by default, on the Automation tab.

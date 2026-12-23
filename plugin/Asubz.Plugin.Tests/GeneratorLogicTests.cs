@@ -255,4 +255,15 @@ public class BuiltInOnlySkipTests
         var res = Asubz.Plugin.Local.LocalTranscriber.DropSilent(words, probs, 0.05, 0.5);
         Assert.Equal(new[] { "hello", "yes" }, res.Select(x => x.Text));
     }
+
+    [Fact]
+    public void The_next_episode_follows_season_and_episode_order_and_skips_specials()
+    {
+        Guid a = Guid.NewGuid(), b = Guid.NewGuid(), c = Guid.NewGuid(), sp = Guid.NewGuid();
+        var eps = new List<(Guid, int?, int?)> { (c, 2, 1), (sp, 0, 1), (b, 1, 2), (a, 1, 1) };
+        Assert.Equal(b, AutoProcessor.Next(eps, a));
+        Assert.Equal(c, AutoProcessor.Next(eps, b));   // into the next season
+        Assert.Null(AutoProcessor.Next(eps, c));        // the last one
+        Assert.Null(AutoProcessor.Next(eps, sp));       // a special has no "next"
+    }
 }

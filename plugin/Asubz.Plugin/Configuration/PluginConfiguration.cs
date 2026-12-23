@@ -52,6 +52,11 @@ public class PluginConfiguration : BasePluginConfiguration
     /// of the ones turned off, so a library added later is included.</summary>
     public string[] ExcludedLibraries { get; set; } = Array.Empty<string>();
 
+    /// <summary>When an episode starts playing, the next one is queued for subtitles (without the settle wait), so they are
+    /// ready by the time it is watched (subgen's QUEUE_NEXT_EPISODE). The work itself still waits for nobody watching
+    /// when "pause while playing" is on.</summary>
+    public bool QueueNextEpisode { get; set; } = true;
+
     /// <summary>asubz.log (in Jellyfin's log folder) rolls to asubz.log.1 past this size (MB, at least 1).</summary>
     public int LogMaxSizeMb { get; set; } = 5;
 
