@@ -148,7 +148,7 @@ def _chunk_words(model, arr, a, b, language, task, pad=0.4):
     return _derepeat(ws), info
 
 def transcribe_robust(wav: Path, language: str | None = None, task: str = "transcribe",
-                      model_name: str | None = None, separate_dialogue: bool = True, check=None) -> Result:
+                      model_name: str | None = None, separate_dialogue: bool = True, check=None, stems: dict | None = None) -> Result:
     """Per speech region, transcribe the raw mix and (optionally) the Demucs dialogue stem as isolated chunks and
     keep the more confident transcript. Isolated chunks avoid Whisper's long-form skipping on noisy audio."""
     from . import separate
@@ -159,8 +159,13 @@ def transcribe_robust(wav: Path, language: str | None = None, task: str = "trans
         name = MODELS["default"]
     voc = None
     if separate_dialogue:
-        try: voc = separate.vocals(mix, check=check)
-        finally: separate.unload()
+        # stems: shared by two passes over the same audio (a Swedish film: to English, then in Swedish), so Demucs
+        # runs once (run 72)
+        if stems is not None and "vocals" in stems: voc = stems["vocals"]
+        else:
+            try: voc = separate.vocals(mix, check=check)
+            finally: separate.unload()
+            if stems is not None: stems["vocals"] = voc
     model = load(name)
     lang = language
     if lang is None:

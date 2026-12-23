@@ -174,13 +174,14 @@ def test_swedish_audio_gets_its_swedish_subtitle_transcribed_not_translated_back
         def __init__(self, text): self.cues = [Cue(0.0, 1.0, text)]
     monkeypatch.setattr(P, "to_wav16k", lambda a, d: d)
     monkeypatch.setattr(P.T, "detect_language", lambda w: ("sv", 0.99))
-    def robust(w, lang, task="transcribe", check=None):
-        calls.append((lang, task)); return R("Hej då" if task == "transcribe" else "Goodbye")
+    def robust(w, lang, task="transcribe", check=None, stems=None):
+        calls.append((lang, task, id(stems))); return R("Hej då" if task == "transcribe" else "Goodbye")
     monkeypatch.setattr(P.T, "transcribe_robust", robust)
     monkeypatch.setattr(P, "translate_cues", lambda cues, src, t: [Cue(c.start, c.end, f"{t}:{c.text}") for c in cues])
     monkeypatch.setattr(P, "unload", lambda: None)
     r = P.process(tmp_path / "a.flac", ("sv", "es"))
-    assert calls == [("sv", "translate"), ("sv", "transcribe")]
+    assert [c[:2] for c in calls] == [("sv", "translate"), ("sv", "transcribe")]
+    assert calls[0][2] == calls[1][2]   # one dialogue separation shared by both passes (run 72)
     assert "Hej då" in r["srt"]["sv"] and "es:Goodbye" in r["srt"]["es"] and "Goodbye" in r["srt"]["en"]
 
 
@@ -194,3 +195,24 @@ def test_a_per_language_model_that_cannot_load_falls_back_to_large_v3(engine, mo
     monkeypatch.setattr(T, "WhisperModel", WM); T._cache.clear()
     m = T.load("KBLab/kb-whisper-large")
     assert isinstance(m, WM) and loaded == ["large-v3"]
+
+
+def test_the_dialogue_stem_is_computed_once_for_two_passes(engine, monkeypatch, tmp_path):
+    T, _ = engine
+    import numpy as np, sys, types, wave
+    wav = tmp_path / "a.wav"
+    with wave.open(str(wav), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(np.zeros(16000, np.int16).tobytes())
+    runs = []
+    sep = types.ModuleType("asubz_engine.separate")
+    sep.vocals = lambda mix, check=None: runs.append(1) or mix
+    sep.unload = lambda: None
+    monkeypatch.setitem(sys.modules, "asubz_engine.separate", sep)
+    import asubz_engine; monkeypatch.setattr(asubz_engine, "separate", sep, raising=False)
+    class Stop(Exception): pass
+    monkeypatch.setattr(T, "load", lambda name: (_ for _ in ()).throw(Stop()))   # stop right after the stem
+    stems = {}
+    for task in ("translate", "transcribe"):
+        try: T.transcribe_robust(wav, "sv", task=task, stems=stems)
+        except Stop: pass
+    assert len(runs) == 1 and "vocals" in stems

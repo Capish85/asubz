@@ -1047,3 +1047,11 @@ from the English. MODELS sends Swedish to KBLab/kb-whisper-large, which no job h
 forces large-v3), so load() now falls back to large-v3 when a per-language model can't be loaded. Not run on a GPU
 here: tests stub Whisper. The settings page's Failures list no longer shows built-in-only skips as skipped while the
 separate engine is selected. Server unchanged (0.5.18.0; separate engine ticked with none running).
+
+## Run 72 — the GPU-engine path, and one dialogue separation per film (2026-12-23)
+
+Plugin side of the GPU engine (RemoteAsync) read: it asks for exactly the missing languages and writes what comes back;
+no change. Run 71 made a Swedish film two transcribe_robust passes (to English, then in Swedish), and each ran Demucs
+over the whole film again, against a 120-minute job limit. Now transcribe_robust takes a shared `stems` dict and the
+second pass reuses the dialogue stem. Tests stub Demucs and Whisper (no GPU here). Server unchanged (0.5.18.0;
+separate engine ticked with none running).

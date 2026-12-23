@@ -39,14 +39,15 @@ def process(audio: Path, targets=("sv", "es"), on_stage: Callable[[str, float], 
                 from .ensemble import transcribe_ensemble
                 en = transcribe_ensemble(wav, check=check)
             else:
-                en = T.transcribe_robust(wav, lang, task="translate", check=check)
+                stems = {}
+                en = T.transcribe_robust(wav, lang, task="translate", check=check, stems=stems)
             check()
             # audio in one of the target languages (Swedish films): its subtitle is transcribed in that language, not
             # translated to English and back, which loses meaning both ways (run 71); MODELS gives Swedish KBLab
             native = None
             if lang != "en" and lang in targets:
                 stage(f"transcribe:{lang}", 0.55)
-                native = T.transcribe_robust(wav, lang, task="transcribe", check=check); check()
+                native = T.transcribe_robust(wav, lang, task="transcribe", check=check, stems=stems); check()
         finally:
             T._cache.clear()   # free GPU memory also when the job fails or is cancelled
     srt = {"en": to_srt(en.cues)}; counts = {"en": len(en.cues)}
