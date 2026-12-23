@@ -1113,3 +1113,11 @@ only 1-2, since the fast cues are mostly a whole sentence in one cue, said quick
 most 0.3 s before the English timing and never into the previous cue, applied after run 77's longer end: 295 → 242
 (0.5 s: 220, but such a line runs well ahead of the speech, which already has a 0.2 s lead). Added to
 CueTranslator.ReadingTime and _reading_time in the engine alike.
+
+## Run 79 — the remaining files (2026-12-23)
+
+Read: ParakeetTdt (greedy TDT decoding, states kept only on a token, durations as frame steps: as onnx-asr),
+SileroVad (batched windows with carried state and get_speech_timestamps: as faster-whisper), FailureStore, WorkGate,
+LanguageCheck. No defect found. On the server, the 60 videos skipped because "an earlier English subtitle read like
+another language" are all anime (35 Naruto Shippuden, 24 One Piece, 1 Naruto): true hits, not false alarms.
+Nothing changed in code.
