@@ -42,7 +42,9 @@ public class CueTranslatorTests
         var cues = new[] { C(0, 2, "I think that we should go"), C(2.1, 4, "to the station before it gets dark.") };
         var res = CueTranslator.Translate(cues, t => t.Select(_ => "Jag tycker att vi borde gå till stationen innan det blir mörkt ute ikväll.").ToArray());
         // starts are the English ones; an end only grows for reading speed, never onto the next cue (run 77)
-        Assert.Equal(new[] { 0.0, 2.1 }, res.Select(c => c.Start));
+        Assert.Equal(0.0, res[0].Start);
+        Assert.InRange(res[1].Start, 2.1 - CueTranslator.EarlyMax, 2.1);   // a fast line may start a little early (run 78)
+        Assert.True(res[1].Start >= res[0].End + CueBuilder.Gap - 1e-9);
         Assert.InRange(res[0].End, 2.0, 2.1 - CueBuilder.Gap);
         Assert.True(res[1].End >= 4.0);
         Assert.All(res, c => Assert.All(c.Text.Split('\n'), l => Assert.True(l.Length <= CueBuilder.MaxCharsLine)));

@@ -240,6 +240,8 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", tr
             out[i] = Cue(cues[i].start, cues[i].end, _wrap(part))
     return _reading_time(_merge_empty(out))
 
+EARLY_MAX = 0.3
+
 def _reading_time(cues: list[Cue]) -> list[Cue]:
     """Like CueTranslator.ReadingTime: a translation runs longer than the English whose timing it keeps; a cue that
     reads too fast stays up into the pause after it, never past the next cue or MAX_DUR, never shorter (run 77)."""
@@ -249,6 +251,11 @@ def _reading_time(cues: list[Cue]) -> list[Cue]:
         if need <= c.end: continue
         limit = min(res[i + 1].start - GAP if i + 1 < len(res) else need, c.start + MAX_DUR)
         res[i] = Cue(c.start, max(c.end, min(need, limit)), c.text)
+    for i, c in enumerate(res):   # then an earlier start, at most EARLY_MAX, never into the previous cue (run 78)
+        want = c.end - len(c.text.replace("\n", " ")) / MAX_CPS
+        if want >= c.start: continue
+        floor = max(c.start - EARLY_MAX, res[i - 1].end + GAP if i > 0 else 0.0)
+        res[i] = Cue(min(c.start, max(floor, want)), c.end, c.text)
     return res
 
 def _merge_empty(cues: list[Cue]) -> list[Cue]:

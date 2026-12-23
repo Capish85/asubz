@@ -1104,3 +1104,12 @@ it keeps. CueTranslator.ReadingTime (and _reading_time in the engine) now lets s
 it, up to MaxCps, never past the next cue less Gap or MaxDur, never shorter. Simulated on those files it fixes 2-16
 per episode; most fast cues run straight into the next one, which only shorter wording or moving words between cues
 could help.
+
+## Run 78 — fast translated lines, second step (2026-12-23)
+
+Simulated on the same eight server files (357 cues over 20 characters a second): sharing a multi-cue sentence's
+translation by screen time as well as by the English lengths (a reading-speed term in CueTranslator.Balanced) removed
+only 1-2, since the fast cues are mostly a whole sentence in one cue, said quickly; not done. An earlier start, at
+most 0.3 s before the English timing and never into the previous cue, applied after run 77's longer end: 295 → 242
+(0.5 s: 220, but such a line runs well ahead of the speech, which already has a 0.2 s lead). Added to
+CueTranslator.ReadingTime and _reading_time in the engine alike.

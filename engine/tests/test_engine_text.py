@@ -232,3 +232,10 @@ def test_a_fast_translation_stays_up_into_the_pause(engine):
     C = L.Cue
     out = L._reading_time([C(10.0, 11.0, "Vi måste hitta henne innan solen går ner."), C(20.0, 21.0, "Det här tar längre tid än vi trodde."), C(21.5, 24.0, "Ja.")])
     assert abs(out[0].end - (10.0 + 41 / 17.0)) < 1e-6 and abs(out[1].end - 21.46) < 1e-6 and out[2].end == 24.0   # run 77
+
+
+def test_a_fast_translation_starts_a_little_earlier(engine):
+    _, L = engine
+    C = L.Cue
+    out = L._reading_time([C(5.0, 9.9, "Ja, ja."), C(10.0, 11.0, "Vi måste hitta henne innan solen går ner."), C(11.04, 13.0, "Nu.")])
+    assert abs(out[1].start - 9.94) < 1e-6 and out[1].end == 11.0   # run 78: not into the previous cue

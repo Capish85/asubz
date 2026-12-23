@@ -86,4 +86,17 @@ public class DeepDive3Tests
         Assert.Equal(21.5 - CueBuilder.Gap, cues[1].End, 3);
         Assert.Equal(24.0, cues[2].End, 3);   // never shorter
     }
+
+    [Fact]
+    public void A_translation_still_too_fast_starts_a_little_earlier_but_not_into_the_previous_cue()
+    {
+        // run 78: no pause after it, a pause before it
+        var cues = new List<Cue> { new(5.0, 6.0, "Ja."), new(10.0, 11.0, "Vi måste hitta henne innan solen går ner."), new(11.04, 13.0, "Nu.") };
+        CueTranslator.ReadingTime(cues);
+        Assert.Equal(10.0 - CueTranslator.EarlyMax, cues[1].Start, 3);
+        Assert.Equal(11.0, cues[1].End, 3);
+        var tight = new List<Cue> { new(5.0, 9.9, "Ja, ja."), new(10.0, 11.0, "Vi måste hitta henne innan solen går ner."), new(11.04, 13.0, "Nu.") };
+        CueTranslator.ReadingTime(tight);
+        Assert.Equal(9.9 + CueBuilder.Gap, tight[1].Start, 3);
+    }
 }

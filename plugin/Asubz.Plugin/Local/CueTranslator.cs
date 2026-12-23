@@ -132,6 +132,8 @@ public static class CueTranslator
     /// <see cref="CueBuilder.Gap"/>) or <see cref="CueBuilder.MaxDur"/>, and never gets shorter. Run 77: 41-72 cues per
     /// episode read over 20 characters a second; this helps those followed by a pause (keep in step with
     /// _reading_time in engine/asubz_engine/translate.py).</summary>
+    public const double EarlyMax = 0.3;
+
     public static List<Cue> ReadingTime(List<Cue> cues)
     {
         for (var i = 0; i < cues.Count; i++)
@@ -141,6 +143,17 @@ public static class CueTranslator
             if (need <= c.End) continue;
             var limit = Math.Min(i + 1 < cues.Count ? cues[i + 1].Start - CueBuilder.Gap : need, c.Start + CueBuilder.MaxDur);
             c.End = Math.Max(c.End, Math.Min(need, limit));
+        }
+        // then, for what still reads too fast, an earlier start: at most EarlyMax before the English timing, never into
+        // the previous cue. Run 78, on the same files: 295 → 242 fast cues (0.5 s: 220, but a line that early runs ahead
+        // of the speech)
+        for (var i = 0; i < cues.Count; i++)
+        {
+            var c = cues[i];
+            var want = c.End - c.Text.Replace('\n', ' ').Length / CueBuilder.MaxCps;
+            if (want >= c.Start) continue;
+            var floor = Math.Max(c.Start - EarlyMax, i > 0 ? cues[i - 1].End + CueBuilder.Gap : 0);
+            c.Start = Math.Min(c.Start, Math.Max(floor, want));
         }
         return cues;
     }
