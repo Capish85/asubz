@@ -8,7 +8,7 @@ import re
 import sentencepiece as spm
 import ctranslate2
 from huggingface_hub import snapshot_download
-from .cues import Cue, _wrap, MAX_CHARS_LINE, MAX_CPS, MAX_DUR, GAP
+from .cues import Cue, _wrap, _fits, MAX_CHARS_LINE, MAX_CPS, MAX_DUR, MIN_DUR, GAP
 
 REPO = "JustFrederik/nllb-200-distilled-1.3B-ct2-int8"
 NLLB = {"en": "eng_Latn", "sv": "swe_Latn", "es": "spa_Latn"}
@@ -238,7 +238,28 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", tr
     for u, hyp in zip(units, hyps):
         for i, part in zip(u, _split(hyp, [len(cues[i].text) for i in u])):
             out[i] = Cue(cues[i].start, cues[i].end, _wrap(part))
-    return _reading_time(_merge_empty(out))
+    return _reading_time(_split_long(_merge_empty(out)))
+
+def _split_long(cues: list[Cue]) -> list[Cue]:
+    """Like CueTranslator.SplitLong: a translation too long for two lines, on screen 2 x MIN_DUR or more, becomes two
+    cues one after the other, cut where both halves fit, best after punctuation and near the middle (run 80)."""
+    res: list[Cue] = []
+    for c in cues:
+        flat = c.text.replace("\n", " "); dur = c.end - c.start; w = flat.split()
+        if _fits(flat) or dur < 2 * MIN_DUR or len(w) < 4:
+            res.append(c); continue
+        best, best_cost = -1, float("inf")
+        for i in range(2, len(w) - 1):
+            a, b = " ".join(w[:i]), " ".join(w[i:])
+            if not _fits(a) or not _fits(b): continue
+            cost = abs(len(a) - len(b)) / len(flat) + (0 if a[-1] in ",.;:?!…" else 0.3)
+            if cost < best_cost: best, best_cost = i, cost
+        if best < 0:
+            res.append(c); continue
+        first, second = " ".join(w[:best]), " ".join(w[best:])
+        cut = min(max(c.start + dur * len(first) / (len(first) + len(second)), c.start + MIN_DUR), c.end - MIN_DUR)
+        res += [Cue(c.start, cut - GAP / 2, _wrap(first)), Cue(cut + GAP / 2, c.end, _wrap(second))]
+    return res
 
 EARLY_MAX = 0.3
 

@@ -1121,3 +1121,12 @@ SileroVad (batched windows with carried state and get_speech_timestamps: as fast
 LanguageCheck. No defect found. On the server, the 60 videos skipped because "an earlier English subtitle read like
 another language" are all anime (35 Naruto Shippuden, 24 One Piece, 1 Naruto): true hits, not false alarms.
 Nothing changed in code.
+
+## Run 80 — translations too long for two lines (2026-12-23)
+
+The 73 translated cues over 42 characters a line in the server's seven latest sv/es files were all one cue whose
+translation could not fit two lines at all (85-110 characters on a 3-6 s cue): Wrap then gave two even lines of
+43-55. CueTranslator.SplitLong (and _split_long in the engine) now shows such a cue, when it is on screen at least
+2 s, as two cues one after the other, cut where both halves fit two lines, best after a punctuation mark and near
+the middle, the time shared by length (each part at least MinDur). Replayed on those files: 73 → 0 over-long cues.
+Runs before ReadingTime, so a part that reads too fast still gets the longer end and the earlier start.

@@ -99,4 +99,20 @@ public class DeepDive3Tests
         CueTranslator.ReadingTime(tight);
         Assert.Equal(9.9 + CueBuilder.Gap, tight[1].Start, 3);
     }
+
+    [Fact]
+    public void A_translation_too_long_for_two_lines_becomes_two_cues_one_after_the_other()
+    {
+        // run 80: 85-110 characters on one cue gave two lines of 43-55
+        var text = "Det är ett engångserbjudande med 10 sekunders utgångsdatum, så det är bäst att du kommer till det.";
+        var res = CueTranslator.SplitLong(new List<Cue> { new(10.0, 14.4, CueBuilder.Wrap(text)) });
+        Assert.Equal(2, res.Count);
+        Assert.All(res, c => Assert.All(c.Text.Split('\n'), l => Assert.True(l.Length <= CueBuilder.MaxCharsLine)));
+        Assert.EndsWith(",", res[0].Text);   // cut after the comma
+        Assert.Equal(text, res[0].Text.Replace('\n', ' ') + " " + res[1].Text.Replace('\n', ' '));
+        Assert.Equal(10.0, res[0].Start); Assert.Equal(14.4, res[1].End);
+        Assert.True(res[1].Start > res[0].End && res[0].End - res[0].Start >= CueBuilder.MinDur - 0.03);
+        // too short to split: left as it is
+        Assert.Single(CueTranslator.SplitLong(new List<Cue> { new(10.0, 11.5, CueBuilder.Wrap(text)) }));
+    }
 }

@@ -239,3 +239,12 @@ def test_a_fast_translation_starts_a_little_earlier(engine):
     C = L.Cue
     out = L._reading_time([C(5.0, 9.9, "Ja, ja."), C(10.0, 11.0, "Vi måste hitta henne innan solen går ner."), C(11.04, 13.0, "Nu.")])
     assert abs(out[1].start - 9.94) < 1e-6 and out[1].end == 11.0   # run 78: not into the previous cue
+
+
+def test_a_translation_too_long_for_two_lines_becomes_two_cues(engine):
+    _, L = engine
+    text = "Det är ett engångserbjudande med 10 sekunders utgångsdatum, så det är bäst att du kommer till det."
+    out = L._split_long([L.Cue(10.0, 14.4, text)])
+    assert len(out) == 2 and out[0].text.replace("\n", " ").endswith(",")   # run 80
+    assert all(len(l) <= 42 for c in out for l in c.text.split("\n"))
+    assert out[0].start == 10.0 and out[1].end == 14.4 and out[1].start > out[0].end

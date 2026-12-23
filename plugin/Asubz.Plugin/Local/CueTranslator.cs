@@ -124,7 +124,39 @@ public static class CueTranslator
             for (var p = 0; p < u.Count; p++)
                 outp[u[p]] = new Cue(cues[u[p]].Start, cues[u[p]].End, CueBuilder.Wrap(parts[p]));
         }
-        return ReadingTime(MergeEmpty(outp));
+        return ReadingTime(SplitLong(MergeEmpty(outp)));
+    }
+
+    /// <summary>A translation too long for two lines of <see cref="CueBuilder.MaxCharsLine"/> (Wrap then gives two
+    /// over-long lines) is shown as two cues one after the other, as subtitlers do, when it is on screen for at least
+    /// 2 × <see cref="CueBuilder.MinDur"/>: cut where both halves fit two lines, best after a punctuation mark and near
+    /// the middle, its time shared by length. Run 80: 3-17 such cues per file on the server, 43-55 characters a line
+    /// (keep in step with _split_long in engine/asubz_engine/translate.py).</summary>
+    public static List<Cue> SplitLong(List<Cue> cues)
+    {
+        var res = new List<Cue>(cues.Count);
+        foreach (var c in cues)
+        {
+            var flat = c.Text.Replace('\n', ' ');
+            var dur = c.End - c.Start;
+            var w = flat.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (CueBuilder.Fits(flat) || dur < 2 * CueBuilder.MinDur || w.Length < 4) { res.Add(c); continue; }
+            int best = -1; var bestCost = double.MaxValue;
+            for (var i = 2; i <= w.Length - 2; i++)
+            {
+                string a = string.Join(' ', w[..i]), b = string.Join(' ', w[i..]);
+                if (!CueBuilder.Fits(a) || !CueBuilder.Fits(b)) continue;
+                var cost = Math.Abs(a.Length - b.Length) / (double)flat.Length + (",.;:?!…".Contains(a[^1]) ? 0 : 0.3);
+                if (cost < bestCost) { bestCost = cost; best = i; }
+            }
+            if (best < 0) { res.Add(c); continue; }
+            string first = string.Join(' ', w[..best]), second = string.Join(' ', w[best..]);
+            var cut = Math.Clamp(c.Start + dur * first.Length / (first.Length + second.Length),
+                c.Start + CueBuilder.MinDur, c.End - CueBuilder.MinDur);
+            res.Add(new Cue(c.Start, cut - CueBuilder.Gap / 2, CueBuilder.Wrap(first)));
+            res.Add(new Cue(cut + CueBuilder.Gap / 2, c.End, CueBuilder.Wrap(second)));
+        }
+        return res;
     }
 
     /// <summary>A translation runs longer than the English whose timing it keeps: a cue that reads faster than
