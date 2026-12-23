@@ -1179,3 +1179,13 @@ setting RunHourLimit (default 6, 0 = none) stops a run between two videos, leavi
 As Subtitles on Demand and Bazarr+ do: the Automation tab lists the movie and TV libraries with a tick each. The
 setting stores the ones turned off (ExcludedLibraries), so a library added later is on. New videos and the nightly
 task leave out a video only when every library it belongs to is off; "Generate now" works in any library.
+
+## Run 86 — ideas 3: drop words with no voice under them (2026-12-23)
+
+subgen's SPEECH_CHECK drops lines with no speech under them. Added as TranscribeOptions.SilentVad/SilentProb (a word
+goes when the VAD's mean over it is under SilentVad and the model's confidence under SilentProb), and measured with
+AccuracyBench (which can now save the VAD probabilities, ASUBZ_BENCH_VADDUMP=1, to tune such filters offline).
+Today's code: fair recall 93.70%, precision 94.78%. Every threshold costs more real words than wrong ones: VAD 0.05 +
+confidence 0.5 drops 8 of ~12,400 words (93.69% / 94.81%), VAD 0.1 + 0.9 drops 132 (92.96% / 94.99%), VAD 0.2 alone
+561 (90.07% / 95.29%). The recogniser only hears what the VAD already took for speech, so there is little to catch:
+shipped off (SilentVad = 0).

@@ -37,6 +37,18 @@ public class AccuracyBench(ITestOutputHelper output)
                 output.WriteLine("  whole clip, no VAD: " + asr.Recognize(pcm.Select(x => x / 32768f).ToArray()).Text);
                 continue;
             }
+            if (Environment.GetEnvironmentVariable("ASUBZ_BENCH_VADDUMP") == "1")
+            {
+                byte[] R(string n)
+                {
+                    var asm = typeof(LocalTranscriber).Assembly;
+                    using var st = asm.GetManifestResourceStream(asm.GetManifestResourceNames().First(x => x.EndsWith("." + n)))!;
+                    using var ms = new MemoryStream(); st.CopyTo(ms); return ms.ToArray();
+                }
+                using var v = new SileroVad(R("silero_vad_v6.onnx"));   // for tuning word filters offline
+                File.WriteAllText(Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(wav)}.vad.json"),
+                    JsonSerializer.Serialize(v.Probabilities(pcm, CancellationToken.None).Select(x => Math.Round(x, 3))));
+            }
             var sw = Stopwatch.StartNew();
             var words = tr.TranscribeWords(pcm, null, CancellationToken.None);
             output.WriteLine($"{Path.GetFileName(wav)}: {words.Count} words in {sw.Elapsed.TotalSeconds:F0} s, confidence {tr.LastConfidence:F3}, holes filled {tr.LastHolesFilled}, foreign score {tr.LastForeignScore:F2}");

@@ -240,4 +240,19 @@ public class BuiltInOnlySkipTests
         Assert.True(Libraries.Included(Array.Empty<Guid>(), off));   // library unknown: not left out
         Assert.True(Libraries.Included(new[] { tv }, new[] { tv.ToString("N").ToUpperInvariant() }) == false);   // any id format
     }
+
+    [Fact]
+    public void A_word_with_no_voice_under_it_is_dropped_only_when_the_model_was_unsure()
+    {
+        var probs = Enumerable.Repeat(0.9f, 100).Concat(Enumerable.Repeat(0.01f, 100)).ToArray();   // speech, then none
+        const double w = 512.0 / 16000;
+        var words = new List<Asubz.Plugin.Local.Word>
+        {
+            new(10 * w, 20 * w, "hello", 1, 0.4),    // speech under it: kept
+            new(150 * w, 160 * w, "uh", 1, 0.4),     // no voice, unsure: dropped
+            new(170 * w, 180 * w, "yes", 1, 0.95),   // no voice, but sure: kept
+        };
+        var res = Asubz.Plugin.Local.LocalTranscriber.DropSilent(words, probs, 0.05, 0.5);
+        Assert.Equal(new[] { "hello", "yes" }, res.Select(x => x.Text));
+    }
 }

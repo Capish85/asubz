@@ -24,6 +24,14 @@ public sealed record TranscribeOptions
     /// 93.54 → 93.71%, precision unchanged (1.0 s: 93.69%; 0.6 s with VAD 0.4 added noise). 0 turns this off.</summary>
     public double HoleMin { get; init; } = 0.8;
     public double HoleVad { get; init; } = 0.5;
+
+    /// <summary>A word is dropped when the VAD's mean speech probability over it is under this and the model's own
+    /// confidence in it under <see cref="SilentProb"/>: a word heard where there is no voice (subgen's SPEECH_CHECK).
+    /// 0 turns this off, the default: run 86 on the 9 accuracy clips, every setting lost more real words than wrong ones
+    /// (VAD 0.05 + confidence 0.5: 8 of ~12,400 words dropped, recall 93.70 → 93.69%, precision 94.78 → 94.81%; VAD 0.2
+    /// alone: recall 90.07%), since the recogniser only hears what the VAD already took for speech.</summary>
+    public double SilentVad { get; init; } = 0;
+    public double SilentProb { get; init; } = 1.0;
 }
 
 /// <summary>English speech → cues, entirely inside the plugin on the CPU (port of engine/asubz_engine/parakeet.py):
@@ -166,10 +174,26 @@ public sealed class LocalTranscriber : IDisposable
         }
         words.Sort((x, y) => x.Start.CompareTo(y.Start));
         words = Derepeat(words);
+        if (_o.SilentVad > 0) words = DropSilent(words, probs, _o.SilentVad, _o.SilentProb);
         LastConfidence = probCount > 0 ? probSum / probCount : null;
         LastTokenCount = probCount;
         LastForeignScore = LanguageCheck.Score(words);
         return words;
+    }
+
+    /// <summary>Words the VAD hears no voice under (mean probability below <paramref name="vad"/>) that the model was
+    /// also unsure of (confidence below <paramref name="prob"/>).</summary>
+    public static List<Word> DropSilent(List<Word> words, float[] probs, double vad, double prob)
+    {
+        const double window = 512.0 / SampleRate;
+        double Mean(double a, double b)
+        {
+            int i = Math.Clamp((int)(a / window), 0, Math.Max(0, probs.Length - 1));
+            int j = Math.Clamp((int)Math.Ceiling(b / window), i + 1, probs.Length);
+            double sum = 0; for (var k = i; k < j; k++) sum += probs[k];
+            return j > i ? sum / (j - i) : 1;
+        }
+        return words.Where(w => w.Prob >= prob || Mean(w.Start, w.End) >= vad).ToList();
     }
 
     /// <summary>Drops decoder loops: the same 1-4 word phrase repeated more than <paramref name="maxRep"/> times in a row
