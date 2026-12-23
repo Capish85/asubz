@@ -70,4 +70,20 @@ public class DeepDive3Tests
         OpusMtTranslator.RetryDropped(segs, outp, t => { sent.AddRange(t); return t.ToArray(); });
         Assert.Equal(new[] { "I owe him 10,000 dollars", "and he wants all of it back tonight." }, sent);
     }
+
+    [Fact]
+    public void A_translation_that_reads_too_fast_stays_up_into_the_pause_but_not_onto_the_next_cue()
+    {
+        // run 77: Swedish and Spanish are longer than the English whose timing they keep
+        var cues = new List<Cue>
+        {
+            new(10.0, 11.0, "Vi måste hitta henne innan solen går ner."),   // 41 chars: wants 2.4 s
+            new(20.0, 21.0, "Det här tar längre tid än vi trodde."),        // pause after it is short
+            new(21.5, 24.0, "Ja."),
+        };
+        CueTranslator.ReadingTime(cues);
+        Assert.Equal(10.0 + 41 / CueBuilder.MaxCps, cues[0].End, 3);
+        Assert.Equal(21.5 - CueBuilder.Gap, cues[1].End, 3);
+        Assert.Equal(24.0, cues[2].End, 3);   // never shorter
+    }
 }

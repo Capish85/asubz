@@ -1092,3 +1092,15 @@ error, and the missing centre reads as silence, which Wav.ReadDialogue16k alread
 Everything the page shows from disk goes through esc(). Fixed: in "Generate now" search, an older, slower search
 answer could replace the results of what was typed since; answers are now matched to the latest search. No release
 (the user's standing instruction).
+
+## Run 77 — translations that read too fast (2026-12-23)
+
+asubz.log on the server: no new errors since 22 Dec; the Night Manager "Output file does not contain any stream"
+failures (21 Dec) were the external-subtitle index shift fixed in run 21 (ffprobe: audio is file stream 1, Jellyfin
+listed 2 because of the .sv.hi.srt beside it). Measured the server's latest output (Walking Dead: Dead City S03E01/06/08
+sv+es, The Wolf and the Lamb sv): no cue over two lines, 2-8 lines over 42 characters, no line left in English, but
+41-72 cues per episode read faster than 20 characters a second: a translation is longer than the English whose timing
+it keeps. CueTranslator.ReadingTime (and _reading_time in the engine) now lets such a cue stay up into the pause after
+it, up to MaxCps, never past the next cue less Gap or MaxDur, never shorter. Simulated on those files it fixes 2-16
+per episode; most fast cues run straight into the next one, which only shorter wording or moving words between cues
+could help.

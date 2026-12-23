@@ -41,7 +41,10 @@ public class CueTranslatorTests
     {
         var cues = new[] { C(0, 2, "I think that we should go"), C(2.1, 4, "to the station before it gets dark.") };
         var res = CueTranslator.Translate(cues, t => t.Select(_ => "Jag tycker att vi borde gå till stationen innan det blir mörkt ute ikväll.").ToArray());
-        Assert.Equal(new[] { (0.0, 2.0), (2.1, 4.0) }, res.Select(c => (c.Start, c.End)));
+        // starts are the English ones; an end only grows for reading speed, never onto the next cue (run 77)
+        Assert.Equal(new[] { 0.0, 2.1 }, res.Select(c => c.Start));
+        Assert.InRange(res[0].End, 2.0, 2.1 - CueBuilder.Gap);
+        Assert.True(res[1].End >= 4.0);
         Assert.All(res, c => Assert.All(c.Text.Split('\n'), l => Assert.True(l.Length <= CueBuilder.MaxCharsLine)));
         Assert.Equal("Jag tycker att vi borde gå till stationen innan det blir mörkt ute ikväll.", string.Join(' ', res.Select(c => c.Text.Replace('\n', ' '))));
     }

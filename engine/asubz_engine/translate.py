@@ -8,7 +8,7 @@ import re
 import sentencepiece as spm
 import ctranslate2
 from huggingface_hub import snapshot_download
-from .cues import Cue, _wrap, MAX_CHARS_LINE
+from .cues import Cue, _wrap, MAX_CHARS_LINE, MAX_CPS, MAX_DUR, GAP
 
 REPO = "JustFrederik/nllb-200-distilled-1.3B-ct2-int8"
 NLLB = {"en": "eng_Latn", "sv": "swe_Latn", "es": "spa_Latn"}
@@ -238,7 +238,18 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", tr
     for u, hyp in zip(units, hyps):
         for i, part in zip(u, _split(hyp, [len(cues[i].text) for i in u])):
             out[i] = Cue(cues[i].start, cues[i].end, _wrap(part))
-    return _merge_empty(out)
+    return _reading_time(_merge_empty(out))
+
+def _reading_time(cues: list[Cue]) -> list[Cue]:
+    """Like CueTranslator.ReadingTime: a translation runs longer than the English whose timing it keeps; a cue that
+    reads too fast stays up into the pause after it, never past the next cue or MAX_DUR, never shorter (run 77)."""
+    res = list(cues)
+    for i, c in enumerate(res):
+        need = c.start + len(c.text.replace("\n", " ")) / MAX_CPS
+        if need <= c.end: continue
+        limit = min(res[i + 1].start - GAP if i + 1 < len(res) else need, c.start + MAX_DUR)
+        res[i] = Cue(c.start, max(c.end, min(need, limit)), c.text)
+    return res
 
 def _merge_empty(cues: list[Cue]) -> list[Cue]:
     """A translation can be shorter than the English (fewer words than cues). Empty cues are dropped and the previous

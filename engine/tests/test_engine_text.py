@@ -225,3 +225,10 @@ def test_clause_retry_keeps_a_thousands_comma(engine):
     L.retry_dropped(["I owe him 10,000 dollars, and he wants all of it back tonight."], out,
                     lambda t: (sent.extend(t), list(t))[1])
     assert sent == ["I owe him 10,000 dollars", "and he wants all of it back tonight."]   # run 75: "10" | "000 dollars"
+
+
+def test_a_fast_translation_stays_up_into_the_pause(engine):
+    _, L = engine
+    C = L.Cue
+    out = L._reading_time([C(10.0, 11.0, "Vi måste hitta henne innan solen går ner."), C(20.0, 21.0, "Det här tar längre tid än vi trodde."), C(21.5, 24.0, "Ja.")])
+    assert abs(out[0].end - (10.0 + 41 / 17.0)) < 1e-6 and abs(out[1].end - 21.46) < 1e-6 and out[2].end == 24.0   # run 77

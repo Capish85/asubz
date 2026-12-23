@@ -124,6 +124,24 @@ public static class CueTranslator
             for (var p = 0; p < u.Count; p++)
                 outp[u[p]] = new Cue(cues[u[p]].Start, cues[u[p]].End, CueBuilder.Wrap(parts[p]));
         }
-        return MergeEmpty(outp);
+        return ReadingTime(MergeEmpty(outp));
+    }
+
+    /// <summary>A translation runs longer than the English whose timing it keeps: a cue that reads faster than
+    /// <see cref="CueBuilder.MaxCps"/> stays up into the pause after it, never past the next cue (less
+    /// <see cref="CueBuilder.Gap"/>) or <see cref="CueBuilder.MaxDur"/>, and never gets shorter. Run 77: 41-72 cues per
+    /// episode read over 20 characters a second; this helps those followed by a pause (keep in step with
+    /// _reading_time in engine/asubz_engine/translate.py).</summary>
+    public static List<Cue> ReadingTime(List<Cue> cues)
+    {
+        for (var i = 0; i < cues.Count; i++)
+        {
+            var c = cues[i];
+            var need = c.Start + c.Text.Replace('\n', ' ').Length / CueBuilder.MaxCps;
+            if (need <= c.End) continue;
+            var limit = Math.Min(i + 1 < cues.Count ? cues[i + 1].Start - CueBuilder.Gap : need, c.Start + CueBuilder.MaxDur);
+            c.End = Math.Max(c.End, Math.Min(need, limit));
+        }
+        return cues;
     }
 }
