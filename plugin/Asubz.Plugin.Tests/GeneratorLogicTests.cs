@@ -18,6 +18,21 @@ public class MissingLanguageTests
     }
 
     [Fact]
+    public void A_track_forced_only_by_its_title_does_not_count_either()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "");
+        var cfg = new PluginConfiguration { UseRemoteEngine = true };
+        var streams = new[]
+        {
+            Sub("eng"),
+            new MediaStream { Type = MediaStreamType.Subtitle, Language = "swe", Title = "Swedish (Forced)" },
+            new MediaStream { Type = MediaStreamType.Subtitle, Language = "spa", Title = "Spanish" },
+        };
+        Assert.Equal(new[] { "sv" }, SubtitleGenerator.Missing(streams, media, cfg));
+    }
+
+    [Fact]
     public void An_es_MX_file_counts_as_Spanish_though_Jellyfin_gives_it_no_language()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;

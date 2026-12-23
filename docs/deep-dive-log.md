@@ -1002,3 +1002,11 @@ Swedish and Spanish subtitle tracks (ffprobe: 41 and 35 subtitle tracks), so Mis
 skipped them without a word. ("Process new item" lines in Jellyfin's log are its library scan visiting every film,
 not additions.) Now that skip is logged at INF. Server otherwise unchanged (0.5.18.0; separate engine ticked with none
 running; asked the user).
+
+## Run 67 — a title-only forced track counted as having the language (2026-12-23)
+
+The reverse of run 60: Missing() skipped flagged forced tracks, but a "Swedish (Forced)" or "Signs & Songs" track
+flagged only in its title counted as having Swedish, so the video never got Swedish dialogue subtitles. Now
+EnglishText.NotDialogue (title, or an external name after the video's) applies here too. Sample of 400 .mkv on the
+file server: none affected today (all their Swedish/Spanish tracks are real or flagged). Server unchanged (0.5.18.0;
+separate engine ticked with none running; asked the user).
