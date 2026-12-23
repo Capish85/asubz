@@ -66,6 +66,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     {
         if (Plugin.Instance?.Configuration.AutoProcessNewItems != true) return;
         if (!SubtitleGenerator.IsCandidate(e.Item)) return;
+        if (!Libraries.Included(e.Item, _library, Plugin.Instance?.Configuration.ExcludedLibraries)) return;
         TryQueue(e.Item.Id, DateTime.UtcNow);
     }
 
@@ -76,6 +77,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     {
         var cfg = Plugin.Instance?.Configuration;
         if (cfg?.AutoProcessNewItems != true || e.Item is null || !SubtitleGenerator.IsCandidate(e.Item)) return;
+        if (!Libraries.Included(e.Item, _library, cfg.ExcludedLibraries)) return;
         try
         {
             if (_generator.HasStale(e.Item, cfg)) TryQueue(e.Item.Id, DateTime.UtcNow);

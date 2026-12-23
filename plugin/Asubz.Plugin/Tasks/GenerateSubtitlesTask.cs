@@ -66,6 +66,7 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             .SelectMany(i => ItemRefresher.WithVersions(i, _library))   // every version of a movie, not only the primary file
             .DistinctBy(i => i.Id)
             .Where(SubtitleGenerator.IsCandidate)
+            .Where(i => Libraries.Included(i, _library, cfg.ExcludedLibraries))
             .Where(i => !_generator.Failures.ShouldSkip(i.Path, cfg.UseRemoteEngine))
             .Where(i => NeedsWork(i, cfg));
         var todo = WorkOrder(candidates).ToList();

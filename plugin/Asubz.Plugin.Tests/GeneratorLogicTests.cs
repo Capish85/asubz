@@ -228,4 +228,16 @@ public class BuiltInOnlySkipTests
         Assert.True(Asubz.Plugin.Tasks.GenerateSubtitlesTask.OverTime(start, 6, start.AddHours(6)));
         Assert.False(Asubz.Plugin.Tasks.GenerateSubtitlesTask.OverTime(start, 0, start.AddDays(3)));   // 0: no limit
     }
+
+    [Fact]
+    public void A_video_is_left_out_only_when_all_its_libraries_are_turned_off()
+    {
+        Guid tv = Guid.NewGuid(), kids = Guid.NewGuid();
+        var off = new[] { tv.ToString() };
+        Assert.False(Libraries.Included(new[] { tv }, off));
+        Assert.True(Libraries.Included(new[] { tv, kids }, off));   // also in a library that is on
+        Assert.True(Libraries.Included(new[] { kids }, off));
+        Assert.True(Libraries.Included(Array.Empty<Guid>(), off));   // library unknown: not left out
+        Assert.True(Libraries.Included(new[] { tv }, new[] { tv.ToString("N").ToUpperInvariant() }) == false);   // any id format
+    }
 }

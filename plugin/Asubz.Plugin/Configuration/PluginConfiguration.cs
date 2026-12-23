@@ -48,6 +48,10 @@ public class PluginConfiguration : BasePluginConfiguration
     /// run carries on. With the nightly default schedule (02:00) it keeps the work to the night, as WhisperSubs does.</summary>
     public int RunHourLimit { get; set; } = 6;
 
+    /// <summary>Ids of the libraries Asubz leaves alone (new videos and the task; "Generate now" still works). A list
+    /// of the ones turned off, so a library added later is included.</summary>
+    public string[] ExcludedLibraries { get; set; } = Array.Empty<string>();
+
     /// <summary>asubz.log (in Jellyfin's log folder) rolls to asubz.log.1 past this size (MB, at least 1).</summary>
     public int LogMaxSizeMb { get; set; } = 5;
 

@@ -227,6 +227,12 @@
                 <!-- ══ AUTOMATION ══ -->
                 <div class="az-tab" data-tab="automation">
                     <fieldset class="az-section">
+                        <legend><i class="material-icons">video_library</i>Libraries</legend>
+                        <div class="az-hint">Asubz makes subtitles for new videos and in the nightly task only in the libraries ticked here
+                            ("Generate now" works in any). A library added later is ticked.</div>
+                        <div id="AsubzLibraries"></div>
+                    </fieldset>
+                    <fieldset class="az-section">
                         <legend><i class="material-icons">bolt</i>New items</legend>
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label><input is="emby-checkbox" type="checkbox" id="AutoProcessNewItems" /><span>Generate automatically for newly added items</span></label>
@@ -494,6 +500,19 @@
             });
         });
 
+        var libsLoaded = false;
+        function loadLibraries(excluded) {
+            ApiClient.getVirtualFolders().then(function (folders) {
+                var skip = ['music', 'books', 'photos', 'playlists', 'boxsets', 'livetv', 'musicvideos'];
+                var list = (folders || []).filter(function (f) { return skip.indexOf((f.CollectionType || '').toLowerCase()) < 0; });
+                q('#AsubzLibraries').innerHTML = list.map(function (f) {
+                    return '<div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" class="asubzLib" data-id="' + esc(f.ItemId) + '"' +
+                        (excluded.indexOf(f.ItemId) < 0 ? ' checked' : '') + ' /><span>' + esc(f.Name) + '</span></label></div>';
+                }).join('') || '<div class="az-hint">No movie or TV libraries found.</div>';
+                libsLoaded = true;
+            }, function () { q('#AsubzLibraries').textContent = 'Could not list the libraries.'; });
+        }
+
         function logOpen() { return !q('#AsubzLogView').classList.contains('az-hide'); }
         function loadLog() {
             var pre = q('#AsubzLogView'), atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
@@ -525,6 +544,8 @@
                 c.EngineApiKey = q('#EngineApiKey').value;
                 c.MaxItemsPerRun = intOr0('#MaxItemsPerRun');
                 c.RunHourLimit = intOr0('#RunHourLimit');
+                if (libsLoaded) c.ExcludedLibraries = Array.prototype.filter.call(page.querySelectorAll('.asubzLib'), function (x) { return !x.checked; })
+                    .map(function (x) { return x.getAttribute('data-id'); });
                 c.CpuThreads = intOr0('#CpuThreads');
                 c.WindowStartHour = hour('#WindowStartHour');
                 c.WindowEndHour = hour('#WindowEndHour');
@@ -559,6 +580,7 @@
                 q('#EngineApiKey').value = c.EngineApiKey;
                 q('#MaxItemsPerRun').value = c.MaxItemsPerRun;
                 q('#RunHourLimit').value = c.RunHourLimit;
+                loadLibraries(c.ExcludedLibraries || []);
                 q('#CpuThreads').value = c.CpuThreads;
                 q('#WindowStartHour').value = c.WindowStartHour;
                 q('#WindowEndHour').value = c.WindowEndHour;

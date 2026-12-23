@@ -1173,3 +1173,9 @@ Subtitles on Demand, Subtitle Sync, subbuzz, Bazarr+, bazarr-jellyfin). First, a
 so videos left to the task (a burst of additions, an engine outage) are done without anyone starting it; and the new
 setting RunHourLimit (default 6, 0 = none) stops a run between two videos, leaving the rest for the next night.
 "Check and remake" now starts the task only if it isn't running already.
+
+## Run 85 — ideas 2: choose libraries (2026-12-23)
+
+As Subtitles on Demand and Bazarr+ do: the Automation tab lists the movie and TV libraries with a tick each. The
+setting stores the ones turned off (ExcludedLibraries), so a library added later is on. New videos and the nightly
+task leave out a video only when every library it belongs to is off; "Generate now" works in any library.
