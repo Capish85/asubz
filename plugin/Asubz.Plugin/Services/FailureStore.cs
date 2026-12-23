@@ -15,14 +15,24 @@ public sealed class FailureStore
         public int Attempts { get; set; }
         public string LastError { get; set; } = "";
         public DateTime LastAttemptUtc { get; set; }
+
+        /// <summary>The plugin version that recorded the last attempt (null: recorded before versions were kept).</summary>
+        public string? Version { get; set; }
+
+        /// <summary>A skip that a new version would decide the same way (no English speech, nothing to transcribe).</summary>
+        public bool Permanent { get; set; }
     }
+
+    private readonly string _version;
 
     private readonly string _file;
     private readonly object _lock = new();
     private Dictionary<string, Entry> _entries;
 
-    public FailureStore(string folder)
+    /// <param name="version">The running plugin's version (default: this assembly's).</param>
+    public FailureStore(string folder, string? version = null)
     {
+        _version = version ?? typeof(FailureStore).Assembly.GetName().Version?.ToString() ?? "?";
         Directory.CreateDirectory(folder);
         _file = Path.Combine(folder, "failures.json");
         _entries = StoreFile.Load<Entry>(_file);   // damaged: kept as .bad, start over rather than block the plugin
@@ -68,9 +78,14 @@ public sealed class FailureStore
             var (size, mtime) = Stamp(mediaPath);
             if (size < 0) return e.Attempts >= MaxAttempts;   // unreachable right now (NAS offline): keep the record
             if (e.Size != size || e.MTimeTicks != mtime) { _entries.Remove(mediaPath); Save(); return false; }
-            return e.Attempts >= MaxAttempts;
+            return e.Attempts >= MaxAttempts && !RetryAfterUpdate(e);
         }
     }
+
+    /// <summary>A video that failed under an older plugin version gets one more attempt with this one: an update often
+    /// fixes the cause (0.5.5's audio-track fix needed a one-off migration for this). Failing again records this version,
+    /// so it is tried once per version, not every run.</summary>
+    private bool RetryAfterUpdate(Entry e) => !e.Permanent && e.Version is not null && e.Version != _version;
 
     public void RecordFailure(string mediaPath, string error)
     {
@@ -82,6 +97,7 @@ public sealed class FailureStore
             e.Attempts++;
             e.LastError = error.Length > 500 ? error[..500] : error;
             e.LastAttemptUtc = DateTime.UtcNow;
+            e.Version = _version;
             Save();
         }
     }
@@ -93,7 +109,8 @@ public sealed class FailureStore
         lock (_lock)
         {
             var (size, mtime) = Stamp(mediaPath);
-            _entries[mediaPath] = new Entry { Size = size, MTimeTicks = mtime, Attempts = MaxAttempts, LastError = reason, LastAttemptUtc = DateTime.UtcNow };
+            _entries[mediaPath] = new Entry { Size = size, MTimeTicks = mtime, Attempts = MaxAttempts, LastError = reason, LastAttemptUtc = DateTime.UtcNow,
+                Version = _version, Permanent = true };
             Save();
         }
     }

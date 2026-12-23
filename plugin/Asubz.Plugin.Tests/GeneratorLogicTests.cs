@@ -99,6 +99,26 @@ public class FailureStoreTests
     }
 
     [Fact]
+    public void A_failed_video_is_tried_once_more_after_an_update_but_a_permanent_skip_is_not()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var state = Path.Combine(dir, "state");
+        var broken = Path.Combine(dir, "Broken.mkv"); File.WriteAllText(broken, "x");
+        var silent = Path.Combine(dir, "Silent.mkv"); File.WriteAllText(silent, "y");
+        var v1 = new FailureStore(state, "0.5.24.0");
+        for (var i = 0; i < FailureStore.MaxAttempts; i++) v1.RecordFailure(broken, "ffmpeg failed");
+        v1.RecordPermanent(silent, "the speech doesn't sound like English");
+        Assert.True(v1.ShouldSkip(broken));
+
+        var v2 = new FailureStore(state, "0.5.25.0");   // after the update
+        Assert.False(v2.ShouldSkip(broken));            // one more attempt
+        Assert.True(v2.ShouldSkip(silent));             // decided the same way by any version
+        v2.RecordFailure(broken, "ffmpeg failed");
+        Assert.True(v2.ShouldSkip(broken));             // once per version, not every run
+        Assert.True(new FailureStore(state, "0.5.25.0").ShouldSkip(broken));
+    }
+
+    [Fact]
     public void Success_clears_and_corrupt_state_is_tolerated()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;

@@ -1391,3 +1391,13 @@ scheduled run and by automatic work when they stop for such a reason, at most on
 (automatic work meets the same outage with every new video). Messages now carry `allowed_mentions: {parse: []}`, so a
 file named "@everyone" can't ping a Discord server, and are cut to fit Discord's 2000-character limit. Tests added.
 Also reviewed the subtitle search provider (run 91): nothing to change.
+
+## Run 101 — failed videos get one more attempt after an update (2026-12-24)
+
+FailureStore reviewed: changed files are retried, an unreachable NAS keeps its records, a damaged store is kept as
+.bad, path case follows the platform. Gap: after three failures a video was skipped until its file changed, even when
+a new plugin version fixed the cause (0.5.5's audio-track fix needed a one-off migration to undo exactly that). Entries
+now keep the version that recorded them and whether the skip is permanent (no English speech, nothing to transcribe:
+any version decides those the same way). A non-permanent failure recorded by an older version gets one more attempt;
+failing again records the new version, so it is tried once per version. Entries from before this change have no
+version and stay as they are. Test added.
