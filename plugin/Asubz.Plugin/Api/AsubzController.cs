@@ -34,6 +34,14 @@ public sealed class AsubzController : ControllerBase
         });
     }
 
+    /// <summary>Sends a test message to the webhook given (the settings page's value, saved or not).</summary>
+    [HttpPost("Notify/Test")]
+    public async Task<ActionResult> NotifyTest([FromQuery] string? url)
+    {
+        var problem = await _generator.Notify.TestAsync(url ?? Plugin.Instance?.Configuration.NotifyUrl).ConfigureAwait(false);
+        return problem is null ? NoContent() : BadRequest(new { problem });
+    }
+
     /// <summary>Starts "Check and remake subtitles (Asubz)".</summary>
     [HttpPost("Check/Remake")]
     public ActionResult Remake()

@@ -1197,3 +1197,11 @@ PlaybackStart) queues the episode after it in the series (season, then episode n
 when it is a candidate in a ticked library, not skipped, and missing a language. It goes in without the 2-minute
 settle wait; the work itself still waits at the gate, so with "pause while playing" on it starts once playback
 stops. Setting QueueNextEpisode, on by default, on the Automation tab.
+
+## Run 88 — ideas 5: a message when a video is done (2026-12-23)
+
+As subgen's WEBHOOK_URL_COMPLETED: setting NotifyUrl (Automation tab, with "Send a test message"). When a video's
+subtitles are written, or it fails, Notifier POSTs JSON in the background: "content" and "text" hold a sentence
+("Asubz: subtitles ready for Scrubs S02E07 · My First Step (sv, es)"), so Discord and Slack webhooks show it as it is,
+plus "event" (written/failed), "item", "path", "languages", "error". A failed or slow webhook (15 s) is only logged
+and never holds up the work.

@@ -57,6 +57,10 @@ public class PluginConfiguration : BasePluginConfiguration
     /// when "pause while playing" is on.</summary>
     public bool QueueNextEpisode { get; set; } = true;
 
+    /// <summary>A webhook told when a video's subtitles are written or it failed (Discord, Slack, ntfy, Home Assistant…);
+    /// empty for none.</summary>
+    public string NotifyUrl { get; set; } = string.Empty;
+
     /// <summary>asubz.log (in Jellyfin's log folder) rolls to asubz.log.1 past this size (MB, at least 1).</summary>
     public int LogMaxSizeMb { get; set; } = 5;
 

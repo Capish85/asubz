@@ -250,6 +250,19 @@
                         </div>
                     </fieldset>
                     <fieldset class="az-section">
+                        <legend><i class="material-icons">notifications</i>Notifications</legend>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="NotifyUrl">Webhook address</label>
+                            <input is="emby-input" type="text" id="NotifyUrl" placeholder="https://…" />
+                            <div class="az-hint">Told when a video's subtitles are written or it failed. Discord and Slack webhooks show the message as
+                                it is; others (ntfy, Home Assistant) get JSON with "text", "event", "item", "path", "languages" and "error". Empty for none.</div>
+                        </div>
+                        <div class="az-actions">
+                            <button is="emby-button" type="button" id="AsubzNotifyTest" class="raised"><span>Send a test message</span></button>
+                            <span id="AsubzNotifyResult" class="az-result"></span>
+                        </div>
+                    </fieldset>
+                    <fieldset class="az-section">
                         <legend><i class="material-icons">nights_stay</i>Keep out of the way</legend>
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label><input is="emby-checkbox" type="checkbox" id="PauseWhilePlaying" /><span>Wait while someone is watching</span></label>
@@ -508,6 +521,16 @@
             });
         });
 
+        q('#AsubzNotifyTest').addEventListener('click', function () {
+            var out = q('#AsubzNotifyResult'); out.textContent = 'Sending…';
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Notify/Test', { url: q('#NotifyUrl').value.trim() }) }).then(function () {
+                out.textContent = 'Sent.';
+            }, function (r) {
+                if (r && r.json) r.json().then(function (j) { out.textContent = 'Not sent: ' + (j.problem || 'error'); }, function () { out.textContent = 'Not sent'; });
+                else out.textContent = 'Not sent';
+            });
+        });
+
         var libsLoaded = false;
         function loadLibraries(excluded) {
             ApiClient.getVirtualFolders().then(function (folders) {
@@ -552,6 +575,7 @@
                 c.EngineApiKey = q('#EngineApiKey').value;
                 c.MaxItemsPerRun = intOr0('#MaxItemsPerRun');
                 c.RunHourLimit = intOr0('#RunHourLimit');
+                c.NotifyUrl = q('#NotifyUrl').value.trim();
                 if (libsLoaded) c.ExcludedLibraries = Array.prototype.filter.call(page.querySelectorAll('.asubzLib'), function (x) { return !x.checked; })
                     .map(function (x) { return x.getAttribute('data-id'); });
                 c.CpuThreads = intOr0('#CpuThreads');
@@ -588,6 +612,7 @@
                 q('#EngineApiKey').value = c.EngineApiKey;
                 q('#MaxItemsPerRun').value = c.MaxItemsPerRun;
                 q('#RunHourLimit').value = c.RunHourLimit;
+                q('#NotifyUrl').value = c.NotifyUrl || '';
                 loadLibraries(c.ExcludedLibraries || []);
                 q('#CpuThreads').value = c.CpuThreads;
                 q('#WindowStartHour').value = c.WindowStartHour;

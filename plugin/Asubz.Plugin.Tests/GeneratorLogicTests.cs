@@ -266,4 +266,15 @@ public class BuiltInOnlySkipTests
         Assert.Null(AutoProcessor.Next(eps, c));        // the last one
         Assert.Null(AutoProcessor.Next(eps, sp));       // a special has no "next"
     }
+
+    [Fact]
+    public void The_webhook_message_reads_as_text_and_carries_the_details()
+    {
+        var b = System.Text.Json.JsonSerializer.SerializeToElement(Notifier.Body("written", "Scrubs S02E07 · My First Step", @"E:\TV\x.mkv", new[] { "sv", "es" }, null));
+        Assert.Equal("Asubz: subtitles ready for Scrubs S02E07 · My First Step (sv, es)", b.GetProperty("content").GetString());
+        Assert.Equal(b.GetProperty("content").GetString(), b.GetProperty("text").GetString());
+        Assert.Equal("written", b.GetProperty("event").GetString());
+        var f = System.Text.Json.JsonSerializer.SerializeToElement(Notifier.Body("failed", "Film (2024)", "p", new[] { "en" }, "ffmpeg failed"));
+        Assert.Equal("Asubz: could not make subtitles for Film (2024): ffmpeg failed", f.GetProperty("text").GetString());
+    }
 }

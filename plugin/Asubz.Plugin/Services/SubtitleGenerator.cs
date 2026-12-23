@@ -31,6 +31,10 @@ public sealed class SubtitleGenerator : IDisposable
     private readonly IMediaSourceManager _sources;
     private readonly IMediaEncoder _encoder;
     private readonly IHttpClientFactory _http;
+    private Notifier? _notify;
+
+    /// <summary>Messages to the webhook set on the settings page.</summary>
+    public Notifier Notify => _notify ??= new Notifier(_http, _log);
     private readonly ILogger<SubtitleGenerator> _log;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private FailureStore? _failures;
@@ -272,6 +276,7 @@ public sealed class SubtitleGenerator : IDisposable
 
             string? tmp = null;
             var written = new List<string>();
+            var madeLangs = new List<string>();
             try
             {
                 progress?.Report(0);
@@ -287,10 +292,12 @@ public sealed class SubtitleGenerator : IDisposable
                 {
                     if (!srts.TryGetValue(lang, out var srt)) continue;
                     var dest = await WriteSubtitleAsync(item, lang, srt, cfg, ct).ConfigureAwait(false);
-                    if (dest is not null) written.Add(dest);
+                    if (dest is not null) { written.Add(dest); madeLangs.Add(lang); }
                 }
                 Failures.RecordSuccess(item.Path);
                 progress?.Report(100);
+                if (written.Count > 0)
+                    Notify.Send(cfg.NotifyUrl, "written", item, madeLangs);
                 return written.Count > 0;
             }
             catch (SkipItemException e)
@@ -305,6 +312,7 @@ public sealed class SubtitleGenerator : IDisposable
             catch (Exception e)
             {
                 Failures.RecordFailure(item.Path, e.Message);
+                Notify.Send(cfg.NotifyUrl, "failed", item, missing, e.Message.Split('\n')[0]);
                 throw;
             }
             finally
