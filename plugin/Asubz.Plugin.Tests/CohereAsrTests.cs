@@ -142,4 +142,16 @@ public class CohereAsrTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void A_word_held_through_music_is_cut_to_a_spoken_length()
+    {
+        Assert.Equal(64.0 + 1.5, CohereAsr.CapLength(new Word(64.0, 78.6, "Yahoo!")).End, 6);   // 5 letters
+        Assert.Equal(1.1, CohereAsr.CapLength(new Word(0, 2.8, "Mmm.")).End, 6);
+        Assert.Equal(1.0, CohereAsr.CapLength(new Word(0, 2.8, "Oh.")).End, 6);                   // at least 1 s
+        Assert.Equal(1.42, CohereAsr.CapLength(new Word(0, 1.42, "2999.")).End, 6);              // numbers take longer to say
+        Assert.Equal(3.0, CohereAsr.CapLength(new Word(0, 9, "internationalisation")).End, 6);  // at most 3 s
+        var ok = new Word(1, 1.3, "fine", 1, 0.9);
+        Assert.Equal(ok, CohereAsr.CapLength(ok));
+    }
 }

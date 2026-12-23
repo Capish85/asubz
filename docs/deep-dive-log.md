@@ -1359,3 +1359,16 @@ Three fixes in run 95's code, with tests:
   (modelMB, missingMB, modelReady).
 The restructured build was re-run on the real files (decoder weights rebuilt, SHA-256 matched, model loaded and
 transcribed).
+
+## Run 98 — Cohere subtitle timing (2026-12-23)
+
+The accuracy score compares words only, so timing was measured separately: each recognised word matched to the
+official cue holding it (±3 s), counted inside when its midpoint is within the cue ±0.3 s. Parakeet: 96.4% of 11,625
+matched words; Cohere (run 95's settings): 96.7% of 11,860, median word length 0.21 s vs 0.24 s, p95 0.58 vs 0.80 s.
+So Cohere's timing is at least as good.
+
+One defect: in Futurama "Yahoo!" lasted 14.6 s, which makes a 7-second subtitle (the cue limit) for a one-second shout.
+Cohere's own Python processor gives the same (8.31-22.39 s on that chunk; 8.31-9.44 s when the chunk ends sooner):
+its timestamp head keeps predicting the last word through the music to the chunk's end, which hearing all of the
+audio makes more likely. Fix: `CohereAsr.CapLength`, at most 0.5 s + 0.2 s per letter (a digit counts three), within
+1-3 s. 7 of 12,795 words shortened on the nine clips; the timing measure is unchanged otherwise.

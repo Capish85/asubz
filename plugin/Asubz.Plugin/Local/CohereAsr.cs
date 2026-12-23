@@ -197,9 +197,20 @@ public sealed class CohereAsr : IDisposable
         {
             var (w, s0, e0) = wordSpans[i];
             var (s, e) = placed is null ? (s0, e0) : placed[i];
-            res.Add(new Word(s * Hop, e * Hop, words[w], labelsPerWord[w].Count, probs[w]));
+            res.Add(CapLength(new Word(s * Hop, e * Hop, words[w], labelsPerWord[w].Count, probs[w])));
         }
         return res;
+    }
+
+    /// <summary>The word with its end pulled in to at most 0.5 s + 0.2 s per letter (a digit counts three: "2999" is
+    /// several spoken words), within 1-3 s. The timestamp head can keep a chunk's last word through the music after it
+    /// to the chunk's end, and the processor keeps that ("Yahoo!" in Futurama: 14.6 s, a 7-second subtitle for a
+    /// one-second shout). Run 98: 7 of 12,795 words shortened on the nine clips, timing otherwise unchanged.</summary>
+    public static Word CapLength(Word w)
+    {
+        var letters = w.Text.Sum(ch => char.IsDigit(ch) ? 3 : char.IsLetter(ch) ? 1 : 0);
+        var max = Math.Clamp(0.5 + 0.2 * letters, 1.0, 3.0);
+        return w.End - w.Start > max ? w with { End = w.Start + max } : w;
     }
 
     private static double LogSigmoid(double x) => x >= 0 ? -Math.Log(1 + Math.Exp(-x)) : x - Math.Log(1 + Math.Exp(x));
