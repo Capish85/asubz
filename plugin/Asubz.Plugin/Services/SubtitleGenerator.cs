@@ -389,6 +389,20 @@ public sealed class SubtitleGenerator : IDisposable
             {
                 fromText = got;
                 _log.LogInformation("Asubz: {Path}: translating from the video's English subtitles ({Which}, {Cues} cues)", item.Path, english.Label, got.Count);
+                if (cfg.CheckSubtitleTiming && item.RunTimeTicks is > 0 && Local.NativeLoader.NativePath() is not null)
+                {
+                    try
+                    {
+                        var (fixedCues, note) = await SubtitleSync.CheckAsync(_encoder.EncoderPath, TempFolder, item.Path, audio,
+                            TimeSpan.FromTicks(item.RunTimeTicks.Value).TotalSeconds, got, ct).ConfigureAwait(false);
+                        fromText = fixedCues;
+                        _log.LogInformation("Asubz: {Path}: English subtitles {Note}", item.Path, note);
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        _log.LogInformation("Asubz: {Path}: could not check the English subtitles' timing ({Error}); kept as they are", item.Path, e.Message);
+                    }
+                }
             }
             else _log.LogInformation("Asubz: {Path}: not using the English subtitles ({Which}): {Why}; transcribing", item.Path, english.Label, why);
         }

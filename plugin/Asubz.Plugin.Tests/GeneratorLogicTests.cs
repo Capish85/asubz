@@ -1,5 +1,6 @@
 using Asubz.Plugin.Configuration;
 using Asubz.Plugin.Services;
+using Asubz.Plugin.Local;
 using MediaBrowser.Model.Entities;
 using Xunit;
 
@@ -276,5 +277,42 @@ public class BuiltInOnlySkipTests
         Assert.Equal("written", b.GetProperty("event").GetString());
         var f = System.Text.Json.JsonSerializer.SerializeToElement(Notifier.Body("failed", "Film (2024)", "p", new[] { "en" }, "ffmpeg failed"));
         Assert.Equal("Asubz: could not make subtitles for Film (2024): ffmpeg failed", f.GetProperty("text").GetString());
+    }
+
+    private static (List<Cue> Cues, List<SubtitleSync.Sample> Samples) SyncCase()
+    {
+        // speech in irregular bursts over six 60 s samples; cues exactly over the speech
+        var rnd = new Random(3); var cues = new List<Cue>(); double t = 0;
+        while (t < 3600) { var len = 1 + rnd.NextDouble() * 3; cues.Add(new Cue(t, t + len, "x")); t += len + 0.5 + rnd.NextDouble() * 4; }
+        var samples = SubtitleSync.Starts(3600, 6, 60).Select(s =>
+        {
+            var p = new float[(int)(60 / SubtitleSync.Frame)];
+            for (var f = 0; f < p.Length; f++) { var at = s + (f + 0.5) * SubtitleSync.Frame; p[f] = cues.Any(c => c.Start <= at && at < c.End) ? 0.9f : 0.05f; }
+            return new SubtitleSync.Sample(s, p);
+        }).ToList();
+        return (cues, samples);
+    }
+
+    [Theory]
+    [InlineData(0.0, 1.0, false)]
+    [InlineData(2.5, 1.0, true)]
+    [InlineData(-1.7, 1.0, true)]
+    [InlineData(0.0, 23.976 / 25, true)]
+    public void English_subtitle_timing_is_corrected_only_when_it_is_off(double shift, double ratio, bool apply)
+    {
+        var (cues, samples) = SyncCase();
+        var moved = cues.Select(c => new Cue(c.Start * ratio + shift, c.End * ratio + shift, c.Text)).ToList();
+        var r = SubtitleSync.Estimate(moved, samples);
+        Assert.Equal(apply, SubtitleSync.Worth(r, 3600));
+        var back = SubtitleSync.Apply(moved, r);
+        Assert.InRange(back[100].Start - cues[100].Start, -0.1, 0.1);
+    }
+
+    [Fact]
+    public void Subtitles_that_fit_nowhere_are_left_alone()
+    {
+        var (cues, _) = SyncCase();
+        var noise = SubtitleSync.Starts(3600, 6, 60).Select(s => new SubtitleSync.Sample(s, Enumerable.Repeat(0.02f, 1800).ToArray())).ToList();
+        Assert.False(SubtitleSync.Worth(SubtitleSync.Estimate(cues, noise), 3600));
     }
 }

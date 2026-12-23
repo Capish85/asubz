@@ -28,6 +28,10 @@ public class PluginConfiguration : BasePluginConfiguration
     /// built-in engine translates those instead of transcribing the audio.</summary>
     public bool TranslateFromSubtitles { get; set; } = true;
 
+    /// <summary>Before those English subtitles are translated, their timing is checked against the speech in the audio
+    /// and a clear constant shift or frame-rate stretch is corrected in the translations (the English file is untouched).</summary>
+    public bool CheckSubtitleTiming { get; set; } = true;
+
     /// <summary>Generate subtitles for newly added movies/episodes automatically (in the background, one at a time).</summary>
     public bool AutoProcessNewItems { get; set; } = true;
 

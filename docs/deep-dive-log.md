@@ -1205,3 +1205,17 @@ subtitles are written, or it fails, Notifier POSTs JSON in the background: "cont
 ("Asubz: subtitles ready for Scrubs S02E07 · My First Step (sv, es)"), so Discord and Slack webhooks show it as it is,
 plus "event" (written/failed), "item", "path", "languages", "error". A failed or slow webhook (15 s) is only logged
 and never holds up the work.
+
+## Run 89 — ideas 6: check an English subtitle's timing before translating it (2026-12-23)
+
+As Subtitles on Demand checks a downloaded subtitle against the audio. SubtitleSync takes six 2-minute stretches
+spread over the video (away from titles and credits; ffmpeg seeks, so only those are read), runs the VAD on them,
+and searches the shift (±20 s, 0.2 s then 0.02 s steps) and speed (same, or a 23.976/24/25 fps conversion, which must
+fit 0.05 better) that best correlate "a subtitle is showing" with speech. Applied only when the fit gains ≥ 0.05, at
+least 3 samples and 60% of them agree within 0.5 s, and the change is ≥ 0.3 s somewhere. Only the cues that are
+translated are corrected; the English file is untouched. Setting CheckSubtitleTiming, on by default.
+
+`SyncBench` on 10 random library videos with their English .srt, each as it is, shifted +2.5 s and -1.7 s, and
+stretched as for 25 fps: all 10 as-is files kept (best shifts 0.0-0.4 s, gains ≤ 0.02), all 30 damaged copies
+corrected back to within 0.1 s of the original. A first try required every sample to agree (spread ≤ 0.5 s) and
+missed 4 videos where one stretch was music or silence; agreement is now the share of samples.
