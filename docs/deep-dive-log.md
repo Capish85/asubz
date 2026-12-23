@@ -1219,3 +1219,12 @@ translated are corrected; the English file is untouched. Setting CheckSubtitleTi
 stretched as for 25 fps: all 10 as-is files kept (best shifts 0.0-0.4 s, gains ≤ 0.02), all 30 damaged copies
 corrected back to within 0.1 s of the original. A first try required every sample to agree (spread ≤ 0.5 s) and
 missed 4 videos where one stretch was music or silence; agreement is now the share of samples.
+
+## Run 90 — ideas 7: continue where it stopped (measured, not built) (2026-12-23)
+
+WhisperSubs keeps finished parts when its work is interrupted. In Asubz only the audio read (ffmpeg over the network)
+and reading a subtitle track yield for playback; transcription and translation run at below-normal priority and never
+yield. The server's log has no "someone started watching" stops in its last three files, and the read that would be
+lost takes tens of seconds (South Park: extraction and transcription together 38 s). Resuming a killed ffmpeg would
+mean stitching a WAV whose header was never finished, with a seek whose start must line up with a first_pts=0 resample:
+a risk to every subtitle's timing for seconds saved. Not built; revisit if yields show up in the log.
