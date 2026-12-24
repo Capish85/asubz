@@ -11,7 +11,8 @@ from huggingface_hub import snapshot_download
 from .cues import Cue, _wrap, _fits, MAX_CHARS_LINE, MAX_CPS, MAX_DUR, MIN_DUR, GAP
 
 REPO = "JustFrederik/nllb-200-distilled-1.3B-ct2-int8"
-NLLB = {"en": "eng_Latn", "sv": "swe_Latn", "es": "spa_Latn"}
+NLLB = {"en": "eng_Latn", "sv": "swe_Latn", "es": "spa_Latn", "no": "nob_Latn", "da": "dan_Latn", "fi": "fin_Latn",
+        "de": "deu_Latn", "fr": "fra_Latn", "nl": "nld_Latn", "it": "ita_Latn"}
 _END = (".", "?", "!", "…", '"', "”")
 
 _tr = _sp = None

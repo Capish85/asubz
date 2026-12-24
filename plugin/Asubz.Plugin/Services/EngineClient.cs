@@ -107,6 +107,10 @@ public sealed class EngineClient
         form.Add(file, "file", Path.GetFileName(audioPath));
         form.Add(new StringContent(string.Join(',', targets)), "targets");
         using var r = await _http.PostAsync("v1/jobs", form, ct).ConfigureAwait(false);
+        // an engine older than 0.6 knows only Swedish and Spanish (run 117): an outage until it is updated, not a bad video
+        if (r.StatusCode == System.Net.HttpStatusCode.BadRequest)
+            throw new EngineUnavailableException($"the engine refused the job ({await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false)}); "
+                + "update the engine, or turn off the languages it doesn't know");
         r.EnsureSuccessStatusCode();
         var doc = await JsonDocument.ParseAsync(await r.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
         return doc.RootElement.GetProperty("id").GetString() ?? throw new InvalidOperationException("engine returned no job id");

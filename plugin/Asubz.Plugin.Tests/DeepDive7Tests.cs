@@ -10,7 +10,7 @@ public class DeepDive7Tests
     [InlineData("es-419", "es")] [InlineData("es-MX", "es")] [InlineData("en-US", "en")] [InlineData("en_GB", "en")]
     [InlineData("sv-SE", "sv")] [InlineData("English", "en")] [InlineData("Svenska", "sv")] [InlineData("Español", "es")]
     [InlineData("spa (Latin America)", "es")] [InlineData(" eng ", "en")]
-    [InlineData("fr-CA", null)] [InlineData("enm", null)] [InlineData("-", null)] [InlineData("", null)]
+    [InlineData("pt-BR", null)] [InlineData("enm", null)] [InlineData("-", null)] [InlineData("", null)]
     public void Region_tags_and_names_are_understood(string input, string? expected) =>
         Assert.Equal(expected, SubtitleNaming.Normalize(input));
 

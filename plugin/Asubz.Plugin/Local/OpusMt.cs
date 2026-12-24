@@ -15,7 +15,10 @@ public sealed class OpusMt : IDisposable
     private readonly string?[] _inv;
     private readonly int _eos, _pad, _start, _unk, _layers, _heads, _headDim;
 
-    public OpusMt(string modelDir, int threads)
+    /// <param name="target">A multi-language model's target token without the brackets ("swe" for >>swe<<), or null.</param>
+    private readonly int? _prefix;
+
+    public OpusMt(string modelDir, int threads, string? target = null)
     {
         NativeLoader.Ensure();
         using (var cfg = JsonDocument.Parse(File.ReadAllText(Path.Combine(modelDir, "config.json"))))
@@ -33,6 +36,8 @@ public sealed class OpusMt : IDisposable
         _inv = new string?[_vocab.Values.Max() + 1];
         foreach (var (p, i) in _vocab) _inv[i] = p;
         _unk = _vocab.TryGetValue("<unk>", out var u) ? u : 1;
+        if (target is not null)
+            _prefix = _vocab.TryGetValue($">>{target}<<", out var t) ? t : throw new InvalidDataException($"the model has no >>{target}<< token");
         using (var s = File.OpenRead(Path.Combine(modelDir, "source.spm")))
             _src = SentencePieceTokenizer.Create(s, addBeginningOfSentence: false, addEndOfSentence: false);
 
@@ -65,7 +70,7 @@ public sealed class OpusMt : IDisposable
         for (var k = 0; k < texts.Count; k++)
         {
             if (string.IsNullOrWhiteSpace(texts[k])) { result[k] = ""; continue; }
-            rows.Add((k, Pieces(texts[k]).Select(p => _vocab.TryGetValue(p, out var id) ? id : _unk).Take(510).Append(_eos).Select(i => (long)i).ToArray()));
+            rows.Add((k, (_prefix is { } pre ? new[] { pre } : Array.Empty<int>()).Concat(Pieces(texts[k]).Select(p => _vocab.TryGetValue(p, out var id) ? id : _unk).Take(510)).Append(_eos).Select(i => (long)i).ToArray()));
         }
         if (rows.Count == 0) return result;
 

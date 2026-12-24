@@ -19,6 +19,14 @@
 - **Helsinki-NLP Opus-MT en-sv and en-es**, ONNX int8 exports `Xenova/opus-mt-en-sv` and `Xenova/opus-mt-en-es`
   (pinned revisions). Apache License 2.0, Language Technology Research Group at the University of Helsinki.
   https://huggingface.co/Helsinki-NLP/opus-mt-en-sv, https://huggingface.co/Helsinki-NLP/opus-mt-en-es
+- **Helsinki-NLP Opus-MT en-da, en-fi, en-de, en-fr, en-nl, en-it** (downloaded only when picked under "More
+  languages"), ONNX int8 exports `Xenova/opus-mt-en-<lang>` (pinned revisions). Apache License 2.0, Language Technology
+  Research Group at the University of Helsinki. https://huggingface.co/Helsinki-NLP
+- **Helsinki-NLP Opus-MT tc-big en-gmq** (Norwegian, downloaded only when picked), quantized ONNX export
+  `client-onnx-hub/opus-mt-tc-big-en-gmq` (pinned revision) of `Helsinki-NLP/opus-mt-tc-big-en-gmq`. Creative Commons
+  Attribution 4.0 (CC-BY-4.0), Jörg Tiedemann and the Language Technology Research Group at the University of Helsinki
+  (Tiedemann & Thottingal, "OPUS-MT — Building open translation services for the World", EAMT 2020).
+  https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-gmq
 - **Cohere Transcribe 2 Nano** (optional speech model), `CohereLabs/cohere-transcribe-2.0-nano` (pinned revision),
   Apache License 2.0, Cohere. The plugin downloads the official files; it ships ONNX graphs exported from the model
   (with 1.4 MB of its weights, modified: folded into the graph by the export) and rebuilds the rest of the weights from

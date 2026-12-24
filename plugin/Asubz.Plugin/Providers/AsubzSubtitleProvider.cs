@@ -32,7 +32,7 @@ public sealed class AsubzSubtitleProvider : ISubtitleProvider
 
     public IEnumerable<VideoContentType> SupportedMediaTypes => new[] { VideoContentType.Episode, VideoContentType.Movie };
 
-    public static string LanguageName(string lang) => lang switch { "en" => "English", "sv" => "Swedish", "es" => "Spanish", _ => lang };
+    public static string LanguageName(string lang) => Local.Languages.Name(lang);
 
     /// <summary>The one result for <paramref name="lang"/>, or none.</summary>
     public static RemoteSubtitleInfo[] Offer(bool automated, string? lang, Guid itemId, IReadOnlyCollection<string> missing, string? threeLetter, bool remote)

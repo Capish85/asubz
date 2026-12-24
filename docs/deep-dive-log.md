@@ -1587,3 +1587,26 @@ The engine's new SRT reader is line-based: a cue's text runs to the next time li
 line ends (\r\r\n, every line followed by a blank one, which a blank-line split cut into empty cues) still read.
 Tests: a fake engine gets one .srt upload and the translations are written; an "old" fake engine gets the .srt, fails,
 then the audio.
+
+## Run 117 — stronger translation models measured; seven more languages (2026-12-24)
+
+Item 9, measured, not built: the big Opus-MT models (tc-big en-es, and the Nordic tc-big en-gmq for Swedish), as the
+only ready ONNX exports (quantized, ~350 MB each, against ~110 MB), on four English episodes whose own Swedish and
+Spanish subtitles are in the file (Scarpetta S01E03, Family Guy S02E14, Criminal Minds S01E05, American Dad S05E07),
+translated from their English subtitles with the plugin's own code (MtBench) and scored with chrF against the human
+translations: Swedish 64.5/73.5/64.1/71.7 now, 64.6/73.5/63.7/71.8 big; Spanish 68.3/70.6/67.6/67.5 now,
+68.4/70.3/66.3/67.2 big. No gain (the quantized big models also drop words now and then: "Hey, Lando." → "Lando."),
+so the small models stay.
+
+Item 10, built: "More languages" on the settings page: Norwegian, Danish, Finnish, German, French, Dutch and Italian,
+each translated from the English like Swedish and Spanish. Opus-MT ONNX exports by Xenova, pinned revisions and
+SHA-256 like the two in use (~110 MB each, downloaded only when picked); Norwegian has no small model, so it uses the
+Nordic tc-big export with the target token >>nob<< (the translator can now put a target token in front). One table
+(Local/Languages) gives the codes, names and the Jellyfin codes and words that count as each language ("nor", "nob",
+"ger", "deu", "fre", "dut" ...), so an existing German subtitle is seen as German. A two-letter title word in a
+subtitle file name is no longer taken for a language unless it is in lower case ("Stephen.King.It.srt" is not
+Italian). The GPU engine accepts the same codes (NLLB has them all); an engine older than this refuses a job with
+them, which the plugin now reports as "update the engine" (an engine outage, retried) rather than failing the video.
+Tests: the codes, file names, the wanted list, a pinned model per language, the settings page, and each downloaded
+model translating "My house is very old." into its language (the Nordic model gives different text for >>nob<< and
+>>dan<<; a token a model lacks is refused).

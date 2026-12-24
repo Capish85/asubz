@@ -51,10 +51,10 @@ public class MissingLanguageTests
 
         Assert.Equal("es", SubtitleNaming.FromFileName(Path.Combine(dir, "Film.es-419.forced.srt"), Path.Combine(dir, "Film.mkv")));
         Assert.Equal("sv", SubtitleNaming.FromFileName(Path.Combine(dir, "Film.hi.sv_SE.srt"), Path.Combine(dir, "Film.mkv")));
-        Assert.Null(SubtitleNaming.FromFileName(Path.Combine(dir, "Film.fr-CA.srt"), Path.Combine(dir, "Film.mkv")));
+        Assert.Null(SubtitleNaming.FromFileName(Path.Combine(dir, "Film.pt-BR.srt"), Path.Combine(dir, "Film.mkv")));
         // names that don't start with the video's (run 63): the tag after the title wins, not a title word
         Assert.Equal("sv", SubtitleNaming.FromFileName(Path.Combine(dir, "English.Teacher.S01E01.swe.srt"), Path.Combine(dir, "English Teacher - S01E01.mkv")));
-        Assert.Null(SubtitleNaming.FromFileName(Path.Combine(dir, "English.Teacher.S01E01.fr.srt"), Path.Combine(dir, "English Teacher - S01E01.mkv")));
+        Assert.Null(SubtitleNaming.FromFileName(Path.Combine(dir, "English.Teacher.S01E01.pt.srt"), Path.Combine(dir, "English Teacher - S01E01.mkv")));
         Assert.Equal("en", SubtitleNaming.FromFileName(Path.Combine(dir, "Other Name.en.sdh.forced.srt"), Path.Combine(dir, "Film.mkv")));
         // an untagged file whose video name contains a language word: only the part after the video's name counts
         Assert.Null(SubtitleNaming.FromFileName(Path.Combine(dir, "The English Patient.srt"), Path.Combine(dir, "The English Patient.mkv")));

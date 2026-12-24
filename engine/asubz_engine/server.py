@@ -18,7 +18,7 @@ from . import pipeline
 app = FastAPI(title="Asubz engine")
 WORK = Path(os.environ.get("ASUBZ_WORKDIR", tempfile.gettempdir())) / "asubz-jobs"; WORK.mkdir(parents=True, exist_ok=True)
 KEY = (os.environ.get("ASUBZ_API_KEY") or "").strip() or None   # a stray newline in a .env file must not lock everyone out
-VALID = {"sv", "es"}
+VALID = {"sv", "es", "no", "da", "fi", "de", "fr", "nl", "it"}
 jobs: dict[str, dict] = {}
 q: "queue.Queue[str]" = queue.Queue()
 lock = threading.Lock()

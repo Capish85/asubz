@@ -284,6 +284,8 @@ public sealed class SubtitleGenerator : IDisposable
         if (cfg.GenerateEnglish) w.Add("en");
         if (cfg.GenerateSwedish) w.Add("sv");
         if (cfg.GenerateSpanish) w.Add("es");
+        foreach (var l in Local.Languages.More)
+            if (cfg.MoreLanguages?.Contains(l.Code, StringComparer.OrdinalIgnoreCase) == true) w.Add(l.Code);
         return w;
     }
 
@@ -681,7 +683,7 @@ public sealed class SubtitleGenerator : IDisposable
             var mtDir = dirs[ModelStore.Translation(lang)];
             var translated = await LowPriority.Run(() =>
             {
-                var mt = Loaded.Get("mt-" + lang, $"{mtDir}|{threads}", () => Load($"{lang} translation model", mtDir, ModelStore.Translation(lang), () => new OpusMt(mtDir, threads)));
+                var mt = Loaded.Get("mt-" + lang, $"{mtDir}|{threads}", () => Load($"{lang} translation model", mtDir, ModelStore.Translation(lang), () => new OpusMt(mtDir, threads, ModelStore.TranslationToken(lang))));
                 return CueTranslator.Translate(cues, texts =>
                     OpusMtTranslator.TranslateAll(mt, texts, TranslateBatch, ct, new SyncProgress(p => progress?.Report(from + span * p))));
             }).ConfigureAwait(false);

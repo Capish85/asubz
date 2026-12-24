@@ -51,6 +51,73 @@ public sealed class ModelStore
             new("decoder_model_merged_int8.onnx", 60013018, "f5025bc7b2f391da048b13deb8ec5217e3dba3039181362d139562335fb4aaef", "onnx/decoder_model_merged_int8.onnx"),
         });
 
+    // more target languages (run 117): Opus-MT by Helsinki-NLP (Apache-2.0), ONNX exports by Xenova like the two above
+    public static readonly ModelSet OpusEnDe = new("opus-mt-en-de-int8", "English→German translation model",
+        "https://huggingface.co/Xenova/opus-mt-en-de/resolve/1ca130c44c4c5441ef16d48aae521a424ab644f7/", new ModelFile[]
+        {
+            new("config.json", 1411, "517955ebf66cd6523f9982851dd41771b74fb2d9c00b4933ba2922ac7a63336f"),
+            new("vocab.json", 1389436, "d5acea957b265a78554999144459c5e391e0df525864edc8287bc090290baa44"),
+            new("source.spm", 768489, "678f2a1177d8389f67b66299762dcc4fc567e89b07e212ba91b0c56daecf47ce"),
+            new("encoder_model_int8.onnx", 49193752, "204dd3224aea8037aeab218468c353201af6654743ef91cd3e312f97663a2b73", "onnx/encoder_model_int8.onnx"),
+            new("decoder_model_merged_int8.onnx", 56452617, "8417c9f165adcc558faac699b66fcc944e0a1ecf47877b8ce0e6702442cdecc0", "onnx/decoder_model_merged_int8.onnx"),
+        });
+    public static readonly ModelSet OpusEnFr = new("opus-mt-en-fr-int8", "English→French translation model",
+        "https://huggingface.co/Xenova/opus-mt-en-fr/resolve/28726206f80896b90035bd99cccd5cc1e151f916/", new ModelFile[]
+        {
+            new("config.json", 1411, "b522b73fcc86f77981349c1df2a2e041eed0dbcbea4acf2635019cf21d51ffc0"),
+            new("vocab.json", 1458196, "f2ba9c69ae20f96b8bd821239a9152be422394f980350b77907cffc183db5f2d"),
+            new("source.spm", 778395, "173e9f493a668fe396d599e28d414a201193094e6ffd7a4678e5aab0f6d3d838"),
+            new("encoder_model_int8.onnx", 49917209, "2388a07757358d877d4ba258ce55e0ff58082e7c8598589cffcb1a31a7e2fbf3", "onnx/encoder_model_int8.onnx"),
+            new("decoder_model_merged_int8.onnx", 57181726, "c3eef411baa5d59a2faf3997e20f0d1beac065586741718873c1164e0ac1b852", "onnx/decoder_model_merged_int8.onnx"),
+        });
+    public static readonly ModelSet OpusEnDa = new("opus-mt-en-da-int8", "English→Danish translation model",
+        "https://huggingface.co/Xenova/opus-mt-en-da/resolve/33862dc071a5cc43e821e60742553c501c587e77/", new ModelFile[]
+        {
+            new("config.json", 1376, "9c4c6652a8bfd906673b85194060e4fc13bb5521f7357f3cb573c6d6c37c7947"),
+            new("vocab.json", 1499868, "c329aacdc29f1f83df0a4d32ded5858405cccb3ff45558fb2dd0f07d04ad558b"),
+            new("source.spm", 788462, "08d1d21ea3f6f80f06484db753c1a60238b2acfe4aa0fafd496be869857f697f"),
+            new("encoder_model_int8.onnx", 49618200, "307423d2eb85005f6bf48a33be2c7b6278624590a3a9bc616bf938c04e1988e7", "onnx/encoder_model_int8.onnx"),
+            new("decoder_model_merged_int8.onnx", 56880381, "096b9eacc3896c40e0c5ea683b2265b22360cc52aa495ff63a13e021c0e1a05e", "onnx/decoder_model_merged_int8.onnx"),
+        });
+    public static readonly ModelSet OpusEnFi = new("opus-mt-en-fi-int8", "English→Finnish translation model",
+        "https://huggingface.co/Xenova/opus-mt-en-fi/resolve/4e5799273dbd7cce94c1e99cc9d3acb9f191b8eb/", new ModelFile[]
+        {
+            new("config.json", 1356, "ae3b9d95d8e812898f9fdf6b18d0c8a594b2514b604dfb391947bf1086093be4"),
+            new("vocab.json", 1722260, "5b96eb2965f1f9e0d52408bf83bfa113b3ae32cefd1f6d4f8529966db5938ad1"),
+            new("source.spm", 803110, "412535c7eb38271082f86d9574881af46057dddaf17be876da8021557104a488"),
+            new("encoder_model_int8.onnx", 52726553, "3f233c9f51491970d75e1451e69f929d748a47df340b6cc68c9d34b32984d70f", "onnx/encoder_model_int8.onnx"),
+            new("decoder_model_merged_int8.onnx", 60013018, "baeb5678fdbb2449fd99abdee88e6bb0acbc88221ced51ba9e90ff8c2e6b300d", "onnx/decoder_model_merged_int8.onnx"),
+        });
+    public static readonly ModelSet OpusEnNl = new("opus-mt-en-nl-int8", "English→Dutch translation model",
+        "https://huggingface.co/Xenova/opus-mt-en-nl/resolve/c3a0541231a7329b4492809fc2bd7ab7d2ceb0bc/", new ModelFile[]
+        {
+            new("config.json", 1376, "3469caf791a6a038451e418d4254434087c94afc7d9676c03d38b9c64ce258c5"),
+            new("vocab.json", 1794274, "b1fba91c620564d90848c5f77b03f13d17949790f8e7c7741e4a8ea13b8b0d91"),
+            new("source.spm", 789525, "d05781fde84b8793191528a7a176e1b17f96265388f602379ee6ae3139f59141"),
+            new("encoder_model_int8.onnx", 53764376, "3857b90ec2dd0d5f2f4bb637dbe6f6f9e80d9cbed55391d1aa943cffa0cc628f", "onnx/encoder_model_int8.onnx"),
+            new("decoder_model_merged_int8.onnx", 61058949, "3c6bf76b6711dfc3e73d7bf85b3964bd40f425b35d6b721118233b71b9a1ccd4", "onnx/decoder_model_merged_int8.onnx"),
+        });
+    public static readonly ModelSet OpusEnIt = new("opus-mt-en-it-int8", "English→Italian translation model",
+        "https://huggingface.co/Xenova/opus-mt-en-it/resolve/075406e3c8c2c30634d4a1bd8f00c21d9e162011/", new ModelFile[]
+        {
+            new("config.json", 1376, "1cf40ab3aa16e8b6ea7c9766981de1da705a161564c0d5ad187c1e62e5c8ee85"),
+            new("vocab.json", 2511647, "40c98ffc0013f2f09ed9127418131738ad9c2de4d8f7f52d52532332bb2bf78c"),
+            new("source.spm", 789468, "2efff2c37e51842c2817a6770280979b5dd803cebbe2928e576d42a888f89537"),
+            new("encoder_model_int8.onnx", 60423960, "af0c1ef4fcd9c472e591cf7babd42ca3c3bae3f0cf2e1353c55b123638dc9bd0", "onnx/encoder_model_int8.onnx"),
+            new("decoder_model_merged_int8.onnx", 67770561, "c0334a57c21714aac08c1229684e28013f9a290d7fbd5bd0d513e19c7a73bfc6", "onnx/decoder_model_merged_int8.onnx"),
+        });
+    // Norwegian has no small model: the Nordic tc-big Opus-MT (CC-BY-4.0, Helsinki-NLP), quantized ONNX export by
+    // client-onnx-hub, told the target with >>nob<<
+    public static readonly ModelSet OpusEnNo = new("opus-mt-tc-big-en-gmq-int8", "English→Norwegian translation model",
+        "https://huggingface.co/client-onnx-hub/opus-mt-tc-big-en-gmq/resolve/b1962d2e930f2b3796910954d77626ffd88f319d/", new ModelFile[]
+        {
+            new("config.json", 1018, "55e584b4b40f69ee12f3b39062b05abf1083925b602b6929028f18a8d860f47d"),
+            new("vocab.json", 1338331, "6ba9ec351c453286a43b8a9fda6664b6e1daf2c1121b40de515d7812425418b8"),
+            new("source.spm", 794427, "05f3dec886e0b8ce55a962aa0f1c747b9606c6068d76e3e840ed9a0d2b64ce57"),
+            new("encoder_model_int8.onnx", 132987883, "ec87605688e27715e105a7d3b5443694e506239cee6f2d927e3680b4c4a02a10", "onnx/encoder_model_quantized.onnx"),
+            new("decoder_model_merged_int8.onnx", 214875925, "fd7bfa9bf232d43509d399998ba3ce270ece26f5601b4f062618ee46a3cffcbf", "onnx/decoder_model_merged_quantized.onnx"),
+        });
+
     // PaddleOCR (Apache-2.0): PP-OCRv3 mobile text detector and PP-OCRv5 English recogniser, ONNX export by monkt
     public static readonly ModelSet ScreenText = new("ppocr-en", "on-screen text reader",
         "https://huggingface.co/monkt/paddleocr-onnx/resolve/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/", new ModelFile[]
@@ -65,8 +132,12 @@ public sealed class ModelStore
     {
         "sv" => OpusEnSv,
         "es" => OpusEnEs,
+        "de" => OpusEnDe, "fr" => OpusEnFr, "da" => OpusEnDa, "fi" => OpusEnFi, "nl" => OpusEnNl, "it" => OpusEnIt, "no" => OpusEnNo,
         _ => throw new ArgumentException($"no built-in translation model for '{lang}'", nameof(lang)),
     };
+
+    /// <summary>The target token a multi-language translation model needs for <paramref name="lang"/>, or null.</summary>
+    public static string? TranslationToken(string lang) => lang == "no" ? "nob" : null;
 
     private readonly string _root;
     private readonly ModelSet _parakeet;

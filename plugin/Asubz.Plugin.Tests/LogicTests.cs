@@ -39,7 +39,7 @@ public class StreamPickerTests
 public class NamingTests
 {
     [Theory]
-    [InlineData("eng", "en")] [InlineData("SWE", "sv")] [InlineData("spa", "es")] [InlineData("fra", null)] [InlineData(null, null)]
+    [InlineData("eng", "en")] [InlineData("SWE", "sv")] [InlineData("spa", "es")] [InlineData("por", null)] [InlineData(null, null)]
     public void Normalizes_language_codes(string? input, string? expected) => Assert.Equal(expected, SubtitleNaming.Normalize(input));
 
     [Fact]

@@ -3,11 +3,18 @@ namespace Asubz.Plugin.Services;
 public static partial class SubtitleNaming
 {
     /// <summary>Jellyfin 3-letter (ISO 639-2) codes seen on subtitle streams → our 2-letter codes.</summary>
-    private static readonly Dictionary<string, string> Map = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> Map = BuildMap();
+
+    private static Dictionary<string, string> BuildMap()
     {
-        ["eng"] = "en", ["en"] = "en", ["swe"] = "sv", ["sv"] = "sv", ["sve"] = "sv", ["spa"] = "es", ["es"] = "es", ["esp"] = "es",
-        ["english"] = "en", ["swedish"] = "sv", ["svenska"] = "sv", ["spanish"] = "es", ["español"] = "es", ["espanol"] = "es", ["castellano"] = "es",
-    };
+        var m = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var l in Local.Languages.All)
+        {
+            m[l.Code] = l.Code;
+            foreach (var a in l.Aliases) m[a] = l.Code;
+        }
+        return m;
+    }
 
     /// <summary>"eng", "en-US", "es-419" (Latin American Spanish), "sv_SE", "English" → "en"/"es"/"sv"; anything else → null.</summary>
     public static string? Normalize(string? language)
@@ -41,7 +48,9 @@ public static partial class SubtitleNaming
         {
             var p = parts[i].Trim();
             if (Flags.Contains(p)) continue;
-            if (Normalize(p) is { } lang) return lang;
+            // "It", "No", "De" as the last title word ("Stephen.King.It.srt"): not Italian, Norwegian, German; a tag is
+            // written in lower case (run 117)
+            if (Normalize(p) is { } lang) return lang is "en" or "sv" or "es" || p.Length > 2 || p == p.ToLowerInvariant() ? lang : null;
             if (LanguageCode().IsMatch(p)) return null;   // another language's tag ("fr", "pt-BR"): not one of ours
         }
         return null;

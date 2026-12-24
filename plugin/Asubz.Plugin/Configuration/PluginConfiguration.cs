@@ -26,6 +26,9 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool GenerateSwedish { get; set; } = true;
     public bool GenerateSpanish { get; set; } = true;
 
+    /// <summary>More translations, by two-letter code: no, da, fi, de, fr, nl, it (see Local.Languages).</summary>
+    public string[] MoreLanguages { get; set; } = Array.Empty<string>();
+
     /// <summary>Add ".asubz" to generated file names so they are recognisable (and never confused with human subs).</summary>
     public bool TagGeneratedFiles { get; set; } = true;
 

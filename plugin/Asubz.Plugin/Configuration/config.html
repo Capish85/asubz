@@ -221,6 +221,16 @@
                             <label><input is="emby-checkbox" type="checkbox" id="GenerateSpanish" /><span>Spanish</span></label>
                             <div class="fieldDescription">A language that already has a (non-forced) subtitle is skipped; existing files are never overwritten.</div>
                         </div>
+                        <div class="fieldDescription" style="margin-top:1em">More languages, also translated from the English (each downloads its own translation model, about 110 MB; Norwegian 350 MB):</div>
+                        <div id="MoreLanguages" style="display:flex;flex-wrap:wrap;column-gap:1.5em">
+                            <label><input is="emby-checkbox" type="checkbox" data-lang="no" /><span>Norwegian</span></label>
+                            <label><input is="emby-checkbox" type="checkbox" data-lang="da" /><span>Danish</span></label>
+                            <label><input is="emby-checkbox" type="checkbox" data-lang="fi" /><span>Finnish</span></label>
+                            <label><input is="emby-checkbox" type="checkbox" data-lang="de" /><span>German</span></label>
+                            <label><input is="emby-checkbox" type="checkbox" data-lang="fr" /><span>French</span></label>
+                            <label><input is="emby-checkbox" type="checkbox" data-lang="nl" /><span>Dutch</span></label>
+                            <label><input is="emby-checkbox" type="checkbox" data-lang="it" /><span>Italian</span></label>
+                        </div>
                     </fieldset>
                     <fieldset class="az-section">
                         <legend><i class="material-icons">label</i>Output</legend>
@@ -649,6 +659,8 @@
                 c.LogMaxSizeMb = Math.max(1, intOr0('#LogMaxSizeMb'));
                 c.LogMaxBackups = Math.min(20, intOr0('#LogMaxBackups'));
                 ids.forEach(function (i) { c[i] = q('#' + i).checked; });
+                c.MoreLanguages = Array.prototype.filter.call(page.querySelectorAll('#MoreLanguages input'), function (x) { return x.checked; })
+                    .map(function (x) { return x.getAttribute('data-lang'); });
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r); dirty(false); if (then) then();
                 });
@@ -686,6 +698,8 @@
                 q('#LogMaxSizeMb').value = c.LogMaxSizeMb;
                 q('#LogMaxBackups').value = c.LogMaxBackups;
                 ids.forEach(function (i) { q('#' + i).checked = c[i]; });
+                Array.prototype.forEach.call(page.querySelectorAll('#MoreLanguages input'), function (x) {
+                    x.checked = (c.MoreLanguages || []).indexOf(x.getAttribute('data-lang')) >= 0; });
                 dependents(); dirty(false);
             });
             loadHealth().then(refresh);

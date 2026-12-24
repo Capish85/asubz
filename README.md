@@ -4,7 +4,8 @@ Jellyfin plugin that writes subtitles from the audio of movies and TV shows, ent
 the plugin catalog and it works, no other software needed.
 
 - **Built in (default):** English subtitles transcribed on the server's CPU with NVIDIA Parakeet-TDT 0.6B, then
-  translated to Swedish and Spanish with Helsinki-NLP Opus-MT (all ONNX). Transcription runs about 45× faster than real
+  translated to Swedish and Spanish with Helsinki-NLP Opus-MT (all ONNX); Norwegian, Danish, Finnish, German, French,
+  Dutch and Italian can be added under "More languages". Transcription runs about 45× faster than real
   time on 8 threads (roughly 3 minutes for a 2-hour film); each translation adds about a minute or two.
   For more accuracy, the speech model can be switched to Cohere Transcribe 2 Nano (Engine tab): it finds more of the
   dialogue, above all quiet, mumbled or shouted lines (95% of the official subtitles' words on our test episodes against
