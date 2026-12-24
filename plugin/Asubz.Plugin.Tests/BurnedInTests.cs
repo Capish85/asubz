@@ -166,9 +166,9 @@ public class ForcedTrackTests
     [Fact]
     public void Picks_an_english_forced_track_by_flag_or_name_but_not_commentary()
     {
-        var media = @"C:\m\Film.mkv";
+        var media = Path.Combine(Path.GetTempPath(), "m", "Film.mkv");   // a path of this platform (CI runs on Linux)
         Assert.Equal("track 1", EnglishText.PickForced(new[] { Sub(0, false), Sub(1, true) }, media, null)!.Label);
-        Assert.Equal("Film.en.forced.srt", EnglishText.PickForced(new[] { Sub(0, false, path: @"C:\m\Film.en.forced.srt") }, media, null)!.Label);
+        Assert.Equal("Film.en.forced.srt", EnglishText.PickForced(new[] { Sub(0, false, path: Path.Combine(Path.GetTempPath(), "m", "Film.en.forced.srt")) }, media, null)!.Label);
         Assert.Null(EnglishText.PickForced(new[] { Sub(0, true, "Commentary") }, media, null));
         Assert.Null(EnglishText.PickForced(new[] { Sub(0, false) }, media, null));
     }
