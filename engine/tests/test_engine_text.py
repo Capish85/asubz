@@ -248,3 +248,26 @@ def test_a_translation_too_long_for_two_lines_becomes_two_cues(engine):
     assert len(out) == 2 and out[0].text.replace("\n", " ").endswith(",")   # run 80
     assert all(len(l) <= 42 for c in out for l in c.text.split("\n"))
     assert out[0].start == 10.0 and out[1].end == 14.4 and out[1].start > out[0].end
+
+
+def test_srt_upload_is_only_translated(engine, monkeypatch, tmp_path):
+    """Run 116: the plugin sends a video's own English subtitles instead of its audio; the engine only translates."""
+    T, L = engine
+    sys.modules.pop("asubz_engine.pipeline", None)
+    for name in ("asubz_engine.audio", "asubz_engine.ensemble"):
+        try: importlib.import_module(name)
+        except Exception: monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    a = sys.modules["asubz_engine.audio"]
+    for f in ("probe_audio", "pick_stream", "extract_wav"):
+        if not hasattr(a, f): setattr(a, f, None)
+    P = importlib.import_module("asubz_engine.pipeline")
+    from asubz_engine.cues import Cue, from_srt
+    monkeypatch.setattr(P, "translate_cues", lambda cs, s, t: [Cue(c.start, c.end, t + ":" + c.text) for c in cs])
+    monkeypatch.setattr(P, "unload", lambda: None)
+    monkeypatch.setattr(P.T, "detect_language", lambda *a: (_ for _ in ()).throw(AssertionError("no speech step")))
+    f = tmp_path / "x.srt"
+    f.write_text("﻿1\r\n00:00:01,000 --> 00:00:02,500\r\nHello there.\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\nTwo\r\nlines\r\n", encoding="utf-8")
+    r = P.process(f, ("sv", "es"))
+    assert r["language"] == "en" and "en" not in r["srt"]
+    assert "sv:Hello there." in r["srt"]["sv"] and r["cues"] == {"sv": 2, "es": 2}
+    assert [c.text for c in from_srt(r["srt"]["es"])] == ["es:Hello there.", "es:Two\nlines"]

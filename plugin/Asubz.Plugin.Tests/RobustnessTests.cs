@@ -181,3 +181,91 @@ public class ModelDownloadTests
         Assert.True(store.IsReady());
     }
 }
+
+[Collection("Plugin.Instance")]
+public class EngineOwnSubtitlesTests
+{
+    /// <summary>A fake engine: records what was uploaded; a text job fails when <paramref name="old"/> (an engine before 0.6).</summary>
+    private sealed class FakeEngine(bool old) : HttpMessageHandler
+    {
+        public List<string> Uploads { get; } = new();
+        private string _kind = "";
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            var path = r.RequestUri!.AbsolutePath;
+            if (r.Method == HttpMethod.Post && path.EndsWith("/v1/jobs"))
+            {
+                var form = (MultipartFormDataContent)r.Content!;
+                var file = form.First(c => c.Headers.ContentDisposition?.Name?.Trim('"') == "file");
+                _kind = file.Headers.ContentDisposition!.FileName!.Trim('"').EndsWith(".srt") ? "srt:" + await file.ReadAsStringAsync(ct) : "audio";
+                Uploads.Add(_kind);
+                return Json("{\"id\":\"j1\"}");
+            }
+            if (r.Method == HttpMethod.Get && path.EndsWith("/v1/jobs/j1"))
+                return Json(old && _kind.StartsWith("srt")
+                    ? "{\"id\":\"j1\",\"status\":\"failed\",\"stage\":\"prepare\",\"progress\":0,\"error\":\"CalledProcessError: ffmpeg\"}"
+                    : "{\"id\":\"j1\",\"status\":\"done\",\"stage\":\"done\",\"progress\":1}");
+            if (path.Contains("/srt/")) return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("1\n00:00:01,000 --> 00:00:02,000\nHej " + path[^2..] + "\n") };
+            return Json("{\"ok\":true}");
+        }
+        private static HttpResponseMessage Json(string s) => new(System.Net.HttpStatusCode.OK) { Content = new StringContent(s, System.Text.Encoding.UTF8, "application/json") };
+    }
+
+    [Fact]
+    public async Task The_engine_gets_the_videos_english_subtitles_instead_of_its_audio()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-remote-own").FullName;
+        var media = Path.Combine(dir, "Film (2020).mkv"); File.WriteAllText(media, "not really a video");
+        var srt = Path.Combine(dir, "Film (2020).en.srt");
+        File.WriteAllText(srt, Srt.Write(Enumerable.Range(0, 40).Select(i => new Cue(i * 3.0, i * 3.0 + 2, $"This is line number {i} of the film.")).ToList()));
+        var item = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Moq.Mock<MediaBrowser.Controller.Library.IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaBrowser.Model.Entities.MediaStream>
+        {
+            new() { Type = MediaBrowser.Model.Entities.MediaStreamType.Audio, Index = 1, Channels = 2, Language = "eng" },
+            new() { Type = MediaBrowser.Model.Entities.MediaStreamType.Subtitle, Index = 2, IsExternal = true, Path = srt, Language = "eng", Codec = "subrip" },
+        });
+        var fake = new FakeEngine(old: false);
+        var http = new Moq.Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(Moq.It.IsAny<string>())).Returns(() => new HttpClient(fake));
+        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { UseRemoteEngine = true, EngineUrl = "http://engine.test:8765", CheckSubtitleTiming = false };
+        PluginWiringTests.EnsurePlugin(cfg);
+        var gen = new SubtitleGenerator(src.Object, new Moq.Mock<MediaBrowser.Controller.MediaEncoding.IMediaEncoder>().Object, http.Object,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SubtitleGenerator>.Instance);
+
+        Assert.True(await gen.ProcessAsync(item, gen.CreateEngine(cfg)!, null, CancellationToken.None));
+        Assert.Single(fake.Uploads);
+        Assert.StartsWith("srt:", fake.Uploads[0]);
+        Assert.Contains("line number 39", fake.Uploads[0]);
+        Assert.Contains("Hej sv", File.ReadAllText(Path.Combine(dir, "Film (2020).sv.asubz.srt")));
+        Assert.Contains("Hej es", File.ReadAllText(Path.Combine(dir, "Film (2020).es.asubz.srt")));
+        Assert.Empty(Directory.GetFiles(Path.GetTempPath(), "asubz-*.srt").Where(f => File.GetLastWriteTimeUtc(f) > DateTime.UtcNow.AddMinutes(-1)));
+    }
+
+    [EnvFact("ASUBZ_TEST_MEDIA")]
+    public async Task An_engine_that_cannot_translate_text_gets_the_audio()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-remote-old").FullName;
+        var media = Path.Combine(dir, "Film (2020).mkv"); File.Copy(Environment.GetEnvironmentVariable("ASUBZ_TEST_MEDIA")!, media);
+        var srt = Path.Combine(dir, "Film (2020).en.srt");
+        File.WriteAllText(srt, Srt.Write(Enumerable.Range(0, 40).Select(i => new Cue(i * 3.0, i * 3.0 + 2, $"This is line number {i} of the film.")).ToList()));
+        var item = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Moq.Mock<MediaBrowser.Controller.Library.IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaBrowser.Model.Entities.MediaStream>
+        {
+            new() { Type = MediaBrowser.Model.Entities.MediaStreamType.Audio, Index = 1, Channels = 1, Language = "eng" },
+            new() { Type = MediaBrowser.Model.Entities.MediaStreamType.Subtitle, Index = 2, IsExternal = true, Path = srt, Language = "eng", Codec = "subrip" },
+        });
+        var fake = new FakeEngine(old: true);
+        var http = new Moq.Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(Moq.It.IsAny<string>())).Returns(() => new HttpClient(fake));
+        var enc = new Moq.Mock<MediaBrowser.Controller.MediaEncoding.IMediaEncoder>(); enc.SetupGet(e => e.EncoderPath).Returns("ffmpeg");
+        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { UseRemoteEngine = true, EngineUrl = "http://engine.test:8765", CheckSubtitleTiming = false };
+        PluginWiringTests.EnsurePlugin(cfg);
+        var gen = new SubtitleGenerator(src.Object, enc.Object, http.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<SubtitleGenerator>.Instance);
+
+        Assert.True(await gen.ProcessAsync(item, gen.CreateEngine(cfg)!, null, CancellationToken.None));
+        Assert.Equal(2, fake.Uploads.Count);
+        Assert.StartsWith("srt:", fake.Uploads[0]);
+        Assert.Equal("audio", fake.Uploads[1]);
+        Assert.True(File.Exists(Path.Combine(dir, "Film (2020).sv.asubz.srt")));
+    }
+}

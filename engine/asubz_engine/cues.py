@@ -1,6 +1,7 @@
 """Turn word-timed segments into well-formed subtitle cues and SRT."""
 from __future__ import annotations
 from dataclasses import dataclass
+import re
 
 MAX_CHARS_LINE = 42
 MAX_LINES = 2
@@ -88,6 +89,22 @@ def _ts(t: float) -> str:
     ms = round(t * 1000)
     h, ms = divmod(ms, 3600000); m, ms = divmod(ms, 60000); s, ms = divmod(ms, 1000)
     return f"{h:02}:{m:02}:{s:02},{ms:03}"
+
+_SRT_TIME = re.compile(r"(\d+):(\d\d):(\d\d)[,.](\d{1,3})\s*-->\s*(\d+):(\d\d):(\d\d)[,.](\d{1,3})")
+
+def from_srt(text: str) -> list[Cue]:
+    """SRT text -> cues (the plugin's Srt.Read). Line-based: a cue's text runs to the next time line, less the cue
+    number before it, so doubled line ends (\\r\\r\\n, every line then followed by a blank one) don't cut cues off."""
+    def t(h, m, s, ms): return int(h) * 3600 + int(m) * 60 + int(s) + int(ms.ljust(3, "0")) / 1000
+    lines = text.lstrip("\ufeff").splitlines()
+    marks = [(i, m) for i, l in enumerate(lines) if (m := _SRT_TIME.search(l))]
+    res = []
+    for k, (i, m) in enumerate(marks):
+        body = [l.strip() for l in lines[i + 1:(marks[k + 1][0] if k + 1 < len(marks) else len(lines))] if l.strip()]
+        if k + 1 < len(marks) and body and body[-1].isdigit(): body.pop()   # the next cue's number
+        a, b = t(*m.groups()[:4]), t(*m.groups()[4:])
+        if body and b > a: res.append(Cue(a, b, "\n".join(body)))
+    return sorted(res, key=lambda c: c.start)
 
 def to_srt(cues: list[Cue]) -> str:
     """Cues without text are skipped: an empty text line would end the SRT block early."""

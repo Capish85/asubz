@@ -6,7 +6,7 @@ from typing import Callable
 from .audio import probe_audio, pick_stream, extract_wav
 from . import transcribe as T
 from .translate import translate_cues, unload
-from .cues import to_srt
+from .cues import to_srt, from_srt
 
 class Cancelled(Exception):
     pass
@@ -26,10 +26,23 @@ def to_wav16k(src: Path, dst: Path, ffmpeg: str = "ffmpeg") -> Path:
 
 def process(audio: Path, targets=("sv", "es"), on_stage: Callable[[str, float], None] | None = None,
             cancel: threading.Event | None = None) -> dict:
-    """Returns {'language': detected, 'srt': {'en': text, 'sv': text, ...}, 'cues': {lang: count}}."""
+    """Returns {'language': detected, 'srt': {'en': text, 'sv': text, ...}, 'cues': {lang: count}}. An .srt upload is a
+    video's own English subtitles: only translated (written by people, a better source than a transcript)."""
     stage = on_stage or (lambda s, p: None)
     def check():
         if cancel is not None and cancel.is_set(): raise Cancelled()
+    if Path(audio).suffix.lower() == ".srt":
+        cues = from_srt(Path(audio).read_text(encoding="utf-8-sig", errors="replace"))
+        if not cues: raise ValueError("the uploaded subtitles have no lines")
+        srt, counts = {}, {}
+        try:
+            for i, t in enumerate(targets):
+                stage(f"translate:{t}", 0.05 + 0.9 * i / max(1, len(targets)))
+                tc = translate_cues(cues, "en", t); srt[t] = to_srt(tc); counts[t] = sum(1 for c in tc if c.text.strip()); check()
+        finally:
+            unload()
+        stage("done", 1.0)
+        return dict(language="en", srt=srt, cues=counts)
     with tempfile.TemporaryDirectory() as d:
         stage("prepare", 0.02); wav = to_wav16k(audio, Path(d) / "a.wav"); check()
         stage("language", 0.05); lang, _ = T.detect_language(wav); check()

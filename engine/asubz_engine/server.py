@@ -1,6 +1,6 @@
 """Asubz engine HTTP API. One GPU job at a time (queue). Run: uvicorn asubz_engine.server:app --host 0.0.0.0 --port 8765
 
-POST   /v1/jobs            multipart: file=<audio>, targets=sv,es (optional)  -> {id}
+POST   /v1/jobs            multipart: file=<audio, or a video's English .srt: only translated>, targets=sv,es  -> {id}
 GET    /v1/jobs/{id}       -> {status, stage, progress, language, cues, error}
 GET    /v1/jobs/{id}/srt/{lang}   -> subtitle text (when status=done)
 DELETE /v1/jobs/{id}       cancel/forget

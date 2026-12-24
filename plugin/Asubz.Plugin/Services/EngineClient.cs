@@ -103,7 +103,7 @@ public sealed class EngineClient
         await using var fs = File.OpenRead(audioPath);
         using var form = new MultipartFormDataContent();
         var file = new StreamContent(fs);
-        file.Headers.ContentType = new MediaTypeHeaderValue("audio/flac");
+        file.Headers.ContentType = new MediaTypeHeaderValue(audioPath.EndsWith(".srt", StringComparison.OrdinalIgnoreCase) ? "application/x-subrip" : "audio/flac");
         form.Add(file, "file", Path.GetFileName(audioPath));
         form.Add(new StringContent(string.Join(',', targets)), "targets");
         using var r = await _http.PostAsync("v1/jobs", form, ct).ConfigureAwait(false);

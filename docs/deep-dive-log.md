@@ -1574,3 +1574,16 @@ translates foreign films from them. Such a skip now records the subtitle files b
 Asubz's own left out), and only those Jellyfin lists: a change lifts the skip. A file Jellyfin hasn't noticed yet isn't
 in the record, so the skip keeps lifting (one probe of the picture, ~10 s) until Jellyfin lists it, instead of being
 recorded as part of the skip. Other permanent skips ("no speech found") are unaffected. Test added.
+
+## Run 116 — the GPU engine translates a video's own English subtitles too (2026-12-24)
+
+The built-in engine has translated a video's own English subtitles when only Swedish/Spanish were missing (people
+write them, so a better source than any transcript); the GPU engine always got the audio and transcribed it. Now the
+same reading, checks and timing correction (one shared OwnEnglishAsync) decide it for both, and the GPU engine gets the
+subtitles as an .srt upload, which it only translates (no speech step; engine test with the speech stubbed out to
+fail). An engine older than this fails such a job (it tries to read audio from the .srt); the plugin then sends the
+audio as before and logs that the engine should be updated. Engine faults (GPU, memory) are still engine outages.
+The engine's new SRT reader is line-based: a cue's text runs to the next time line less the cue number, so doubled
+line ends (\r\r\n, every line followed by a blank one, which a blank-line split cut into empty cues) still read.
+Tests: a fake engine gets one .srt upload and the translations are written; an "old" fake engine gets the .srt, fails,
+then the audio.

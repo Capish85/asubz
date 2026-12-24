@@ -62,6 +62,39 @@ public sealed class SubtitleGenerator : IDisposable
     private readonly MediaBrowser.Controller.MediaSegments.IMediaSegmentManager? _segments;
     private readonly ILibraryManager? _library;
 
+    /// <summary>The video's own English subtitles, read and checked (timing corrected, run 89), when they can be the
+    /// source: only translations are missing and the setting is on. Null when they can't.</summary>
+    private async Task<List<Cue>?> OwnEnglishAsync(BaseItem item, EnglishText? english, AudioCandidate audio, PluginConfiguration cfg,
+        List<string> missing, string otherwise, CancellationToken ct)
+    {
+        if (english is null || !cfg.TranslateFromSubtitles || missing.Contains("en") || missing.Count == 0) return null;
+        List<Cue>? got; string why;
+        using (Loaded.Use())   // the text reader of image subtitles stays loaded while it reads
+            (got, why) = await EnglishReader(Threads(cfg)).ReadAsync(item.Path, english, item.RunTimeTicks, ct, _yieldWhen).ConfigureAwait(false);
+        if (got is null)
+        {
+            _log.LogInformation("Asubz: {Path}: not using the English subtitles ({Which}): {Why}{Then}", item.Path, english.Label, why, otherwise);
+            return null;
+        }
+        _log.LogInformation("Asubz: {Path}: translating from the video's English subtitles ({Which}, {Cues} cues)", item.Path, english.Label, got.Count);
+        if (!cfg.CheckSubtitleTiming || item.RunTimeTicks is not > 0 || Local.NativeLoader.NativePath() is null) return got;
+        try
+        {
+            var (fixedCues, note, applied) = await SubtitleSync.CheckAsync(_encoder.EncoderPath, TempFolder, item.Path, audio,
+                TimeSpan.FromTicks(item.RunTimeTicks.Value).TotalSeconds, got, ct).ConfigureAwait(false);
+            _log.LogInformation("Asubz: {Path}: English subtitles {Note}", item.Path, note);
+            if (applied is not null && cfg.FixEnglishSubtitleTiming && english is { ExternalPath: { } file, Image: false }
+                && Path.GetExtension(file).Equals(".srt", StringComparison.OrdinalIgnoreCase))
+                FixEnglishFile(item, file, applied);
+            return fixedCues;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log.LogInformation("Asubz: {Path}: could not check the English subtitles' timing ({Error}); kept as they are", item.Path, e.Message);
+            return got;
+        }
+    }
+
     /// <summary>The English .srt corrected in place (<see cref="SubtitleSync.Retime"/>), the file as it was kept beside it.
     /// Never fails the video: the translations are made from the corrected copy either way.</summary>
     private void FixEnglishFile(BaseItem item, string file, SubtitleSync.Result r)
@@ -395,7 +428,7 @@ public sealed class SubtitleGenerator : IDisposable
                         if (Generated.RemoveStale(p)) _log.LogInformation("Asubz: removed {Path}, made for an earlier version of the video", p);
                 var srts = engine is null
                     ? await BuiltInAsync(item, audio, cfg, missing, english, f => tmp = f, progress, ct, notEnglish).ConfigureAwait(false)
-                    : await RemoteAsync(item, audio, engine, cfg, missing, f => tmp = f, progress, ct).ConfigureAwait(false);
+                    : await RemoteAsync(item, audio, engine, cfg, missing, english, f => tmp = f, progress, ct).ConfigureAwait(false);
 
                 foreach (var lang in missing)
                 {
@@ -515,37 +548,7 @@ public sealed class SubtitleGenerator : IDisposable
         List<Cue>? hardsub = null;
         // the video's own English subtitles, when only translations are missing: written by people, so a better source
         // than a transcript, and no speech model needed
-        List<Cue>? fromText = null;
-        if (english is not null && cfg.TranslateFromSubtitles && !missing.Contains("en") && missing.Count > 0)
-        {
-            List<Cue>? got; string why;
-            using (Loaded.Use())   // the text reader of image subtitles stays loaded while it reads
-                (got, why) = await EnglishReader(Threads(cfg)).ReadAsync(item.Path, english, item.RunTimeTicks, ct, _yieldWhen).ConfigureAwait(false);
-            if (got is not null)
-            {
-                fromText = got;
-                _log.LogInformation("Asubz: {Path}: translating from the video's English subtitles ({Which}, {Cues} cues)", item.Path, english.Label, got.Count);
-                if (cfg.CheckSubtitleTiming && item.RunTimeTicks is > 0 && Local.NativeLoader.NativePath() is not null)
-                {
-                    try
-                    {
-                        var (fixedCues, note, applied) = await SubtitleSync.CheckAsync(_encoder.EncoderPath, TempFolder, item.Path, audio,
-                            TimeSpan.FromTicks(item.RunTimeTicks.Value).TotalSeconds, got, ct).ConfigureAwait(false);
-                        fromText = fixedCues;
-                        _log.LogInformation("Asubz: {Path}: English subtitles {Note}", item.Path, note);
-                        if (applied is not null && cfg.FixEnglishSubtitleTiming && english is { ExternalPath: { } file, Image: false }
-                            && Path.GetExtension(file).Equals(".srt", StringComparison.OrdinalIgnoreCase))
-                            FixEnglishFile(item, file, applied);
-                    }
-                    catch (Exception e) when (e is not OperationCanceledException)
-                    {
-                        _log.LogInformation("Asubz: {Path}: could not check the English subtitles' timing ({Error}); kept as they are", item.Path, e.Message);
-                    }
-                }
-            }
-            else _log.LogInformation("Asubz: {Path}: not using the English subtitles ({Which}): {Why}{Then}", item.Path, english.Label, why,
-                notEnglish is null ? "; transcribing" : "");
-        }
+        var fromText = await OwnEnglishAsync(item, english, audio, cfg, missing, notEnglish is null ? "; transcribing" : "", ct).ConfigureAwait(false);
 
         // speech that isn't English, and no English subtitles to translate: only English subtitles burned into the
         // picture can be used, looked for before any model is downloaded
@@ -883,8 +886,31 @@ public sealed class SubtitleGenerator : IDisposable
     }
 
     private async Task<Dictionary<string, string>> RemoteAsync(BaseItem item, AudioCandidate audio, EngineClient engine, PluginConfiguration cfg,
-        List<string> missing, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
+        List<string> missing, EnglishText? english, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
     {
+        // the video's own English subtitles go to the engine instead of the audio: only translated there (engine 0.6+;
+        // an older engine fails the job, and the audio is sent as before)
+        if (await OwnEnglishAsync(item, english, audio, cfg, missing, "; sending the audio", ct).ConfigureAwait(false) is { } own)
+        {
+            var text = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.srt");
+            try
+            {
+                await File.WriteAllTextAsync(text, Srt.Write(own), new System.Text.UTF8Encoding(false), ct).ConfigureAwait(false);
+                var tid = await engine.SubmitAsync(text, missing, ct).ConfigureAwait(false);
+                TryDelete(text);
+                await engine.WaitAsync(tid, TimeSpan.FromMinutes(Math.Max(5, cfg.JobTimeoutMinutes)), s => progress?.Report(5 + 90 * s.Progress), ct).ConfigureAwait(false);
+                var translated = new Dictionary<string, string>();
+                try { foreach (var lang in missing) translated[lang] = await engine.GetSrtAsync(tid, lang, ct).ConfigureAwait(false); }
+                finally { await engine.DeleteAsync(tid).ConfigureAwait(false); }
+                _log.LogInformation("Asubz: {Path}: the engine translated the video's English subtitles", item.Path);
+                return translated;
+            }
+            catch (InvalidOperationException e) when (e.Message.StartsWith("engine job failed", StringComparison.Ordinal))
+            {
+                _log.LogInformation("Asubz: {Path}: the engine could not translate the subtitles ({Error}); sending the audio (update the engine to 0.6)", item.Path, e.Message);
+            }
+            finally { TryDelete(text); }
+        }
         if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, 1) is { } full) throw new EngineUnavailableException(full);
         var flac = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.flac");
         setTmp(flac);
