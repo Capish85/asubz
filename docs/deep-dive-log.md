@@ -1669,3 +1669,11 @@ while Asubz's Norwegian subtitle is "no" (the code Jellyfin's table gives Norweg
 Name.no.asubz.srt is read as Norwegian). The provider compared the two-letter code as it came, so it never offered to
 make Norwegian. The requested codes now go through the same alias table as subtitle tags ("nb", "nob", "nor" → no;
 also a request with only the three-letter code). Tests for the mapping.
+
+## Run 122 — speaker dashes: abbreviations and translation (2026-12-24)
+
+Checked that dashes put on by the voice model survive translation: the turn splitter translates each "- " turn on
+its own and keeps the dashes (new test through the real splitter). Found and fixed: a full stop after a title or
+initials ("Mr. Smith", "Dr. Kay", "the U.S. Army") counted as a sentence end, so a cue like "I met Mr. Smith." was
+a two-sentence candidate and could get a dash in the middle of one speaker's line. Titles (English and the common
+European ones) and dotted initials no longer end a sentence.

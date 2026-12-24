@@ -48,6 +48,9 @@ public sealed class SpeakerTurns : IDisposable
         return na > 0 && nb > 0 ? d / Math.Sqrt(na * nb) : 1;
     }
 
+    // "Mr. Smith", "Dr. Kay", "the U.S. Army": a full stop that doesn't end a sentence (run 122)
+    private static readonly Regex Abbreviation = new(@"^(?:(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|Prof|Lt|Sgt|Capt|Col|Gen|Rev|vs|etc|Hr|Fr|Nr|bzw|ca|Mme|Mlle|Sra|Sr)\.|(?:\p{L}\.){2,})$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     private static readonly Regex SentenceEnd = new(@"[.?!…][""”')\]]*$", RegexOptions.Compiled);
 
     /// <summary>The inner sentence boundary of a cue's words: the index of the second sentence's first word, when there
@@ -56,7 +59,7 @@ public sealed class SpeakerTurns : IDisposable
     {
         var at = -1;
         for (var k = 0; k + 1 < w.Count; k++)
-            if (SentenceEnd.IsMatch(w[k].Text.Trim()))
+            if (SentenceEnd.IsMatch(w[k].Text.Trim()) && !Abbreviation.IsMatch(w[k].Text.Trim()))
             {
                 if (at >= 0) return -1;
                 at = k + 1;
