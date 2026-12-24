@@ -271,3 +271,40 @@ public class EngineOutageTests
         Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
     }
 }
+
+public class OtherLanguageEndToEndTests
+{
+    /// <summary>Run 119: Swedish speech, no English subtitles: transcribed in Swedish (the Swedish subtitle is the
+    /// transcript itself), translated to English, and Spanish from the English.</summary>
+    [EnvFact("ASUBZ_SV_CLIP", "ASUBZ_V3_DIR", "ASUBZ_MT_TO_EN", "ASUBZ_OPUS_ES")]
+    public async Task Swedish_speech_gets_all_three_subtitles()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-sv").FullName;
+        var media = Path.Combine(dir, "Svensk Serie S01E01.mkv");
+        File.Copy(Environment.GetEnvironmentVariable("ASUBZ_SV_CLIP")!, media);
+        var item = new Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Mock<IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaStream>
+        {
+            new() { Type = MediaStreamType.Audio, Index = 0, Channels = 1, IsDefault = true, Language = "swe" },
+        });
+        var cfg = new PluginConfiguration { ReadBurnedInSubtitles = false, SpeakerDashes = false };
+        PluginWiringTests.EnsurePlugin(cfg);
+        var enc = new Mock<IMediaEncoder>(); enc.SetupGet(e => e.EncoderPath).Returns("ffmpeg");
+        var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient());
+        var gen = new SubtitleGenerator(src.Object, enc.Object, http.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<SubtitleGenerator>.Instance);
+        foreach (var (set, from) in new[] { (ModelStore.ParakeetV3, "ASUBZ_V3_DIR"), (ModelStore.OpusSvEn, "ASUBZ_MT_TO_EN"), (ModelStore.OpusEnEs, "ASUBZ_OPUS_ES") })
+        {
+            Directory.CreateDirectory(gen.Models.DirOf(set));
+            foreach (var f in set.Files)
+                File.Copy(Path.Combine(Environment.GetEnvironmentVariable(from)!, f.Remote ?? f.Name), Path.Combine(gen.Models.DirOf(set), f.Name), overwrite: true);
+            Assert.True(gen.Models.IsReady(set));
+        }
+        Assert.True(await gen.ProcessAsync(item, null, null, CancellationToken.None));
+        string Read(string l) => File.ReadAllText(Path.Combine(dir, $"Svensk Serie S01E01.{l}.asubz.srt"));
+        Assert.Contains("perfekt", Read("sv"));
+        Assert.Contains("perfect", Read("en"));
+        Assert.Contains("perfect", Read("es"));   // "perfecto"
+        Assert.InRange(Srt.Read(Read("en")).Count, Srt.Read(Read("sv")).Count / 2, Srt.Read(Read("sv")).Count + 5);
+    }
+}

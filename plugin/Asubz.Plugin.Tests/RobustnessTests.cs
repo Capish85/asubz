@@ -59,13 +59,32 @@ public class BuiltInSkipTests
         {
             new() { Type = MediaStreamType.Audio, Index = 1, Channels = 2, IsDefault = true, Language = "swe" },
         });
-        PluginWiringTests.EnsurePlugin(new PluginConfiguration());
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration { TranscribeOtherLanguages = false });   // run 119: else transcribed
         var gen = new SubtitleGenerator(src.Object, new Mock<IMediaEncoder>().Object, new Mock<IHttpClientFactory>().Object, NullLogger<SubtitleGenerator>.Instance);
 
         Assert.False(await gen.ProcessAsync(item, null, null, CancellationToken.None));
         Assert.True(gen.Failures.ShouldSkip(media));
         Assert.Contains("swe", gen.Failures.Snapshot()[media].LastError);
         Assert.Empty(Directory.GetFiles(dir, "*.srt"));
+    }
+
+    [Fact]
+    public async Task Speech_in_a_language_not_transcribed_is_skipped()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-lang").FullName;
+        var media = Path.Combine(dir, "Anime S01E01.mkv"); File.WriteAllText(media, "not really a video");
+        var item = new Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Mock<IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaStream>
+        {
+            new() { Type = MediaStreamType.Audio, Index = 1, Channels = 2, IsDefault = true, Language = "jpn" },
+        });
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration { ReadBurnedInSubtitles = false });
+        var gen = new SubtitleGenerator(src.Object, new Mock<IMediaEncoder>().Object, new Mock<IHttpClientFactory>().Object, NullLogger<SubtitleGenerator>.Instance);
+
+        Assert.False(await gen.ProcessAsync(item, null, null, CancellationToken.None));
+        Assert.True(gen.Failures.ShouldSkip(media));
+        Assert.Contains("jpn", gen.Failures.Snapshot()[media].LastError);
     }
 }
 

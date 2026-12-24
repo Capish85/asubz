@@ -16,6 +16,12 @@
 
 - **NVIDIA Parakeet-TDT 0.6B v2**, ONNX int8 export `istupakov/parakeet-tdt-0.6b-v2-onnx` (pinned revision).
   Licensed CC-BY-4.0 by NVIDIA. https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2
+- **NVIDIA Parakeet-TDT 0.6B v3** (speech in 25 European languages, downloaded only for such videos), ONNX int8
+  export `istupakov/parakeet-tdt-0.6b-v3-onnx` (pinned revision). Licensed CC-BY-4.0 by NVIDIA.
+  https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+- **Helsinki-NLP Opus-MT sv/da/fi/de/fr/es/it/nl/pl/ru/uk/cs/hu/et → en** (downloaded only for videos in those
+  languages), ONNX int8 exports `Xenova/opus-mt-<lang>-en` (pinned revisions). Apache License 2.0, Language Technology
+  Research Group at the University of Helsinki. https://huggingface.co/Helsinki-NLP
 - **Helsinki-NLP Opus-MT en-sv and en-es**, ONNX int8 exports `Xenova/opus-mt-en-sv` and `Xenova/opus-mt-en-es`
   (pinned revisions). Apache License 2.0, Language Technology Research Group at the University of Helsinki.
   https://huggingface.co/Helsinki-NLP/opus-mt-en-sv, https://huggingface.co/Helsinki-NLP/opus-mt-en-es

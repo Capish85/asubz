@@ -121,9 +121,13 @@ The *Release plugin* workflow tests and builds the plugin, publishes `asubz_0.5.
 the version (with its MD5 checksum) to `manifest.json` on `main`. Jellyfin servers pick it up on their next repository refresh.
 
 ## Known limits
-- The built-in engine only transcribes English. It prefers an English audio track; items whose audio is tagged
-  with another language (or that have no speech) are skipped and listed on the plugin page. Untagged audio is taken as
-  English unless the release name says otherwise (`Show.S01.SWEDISH.WEB-DL...`). Other languages need the GPU engine.
+- The built-in engine transcribes English, and (setting on by default) Swedish, Danish, Finnish, German, French,
+  Spanish, Italian, Dutch, Polish, Russian, Ukrainian, Czech, Hungarian and Estonian with NVIDIA Parakeet v3, translated
+  to English and from there to the other languages; rougher than English (78% of the words of a Swedish reality show).
+  It prefers an English audio track; audio tagged with another language (Japanese, Korean...) or with no speech is
+  skipped and listed on the plugin page, unless the video has English subtitles (in the file, beside it or burned in) to
+  translate. Untagged audio is taken as English unless the release name says otherwise (`Show.S01.SWEDiSH.WEB-DL...`).
+  The GPU engine handles every language.
 - Single video files only: DVD/Blu-ray folders, ISO images, `.strm` links and multi-part films are skipped.
 - The built-in engine needs about 1.3 GB of free memory (2.6 GB with Cohere Transcribe 2 Nano); with less it doesn't start (the run stops with a message on the
   dashboard) rather than risk Jellyfin being killed.

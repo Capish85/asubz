@@ -39,7 +39,9 @@ public static class StreamPicker
         {
             var words = System.Text.RegularExpressions.Regex.Split(name, "[^A-Za-z]+").Where(w => w.Length > 0).ToArray();
             for (var i = 0; i < words.Length; i++)
-                if (ReleaseLanguages.Contains(words[i]) && !(i + 1 < words.Length && SubtitleWords.Contains(words[i + 1])))
+                // scene names write the tag in capitals, often with a small i ("SWEDiSH", "FiNNiSH"); a title word in
+                // ordinary case ("Swedish") isn't a tag
+                if (ReleaseLanguages.Contains(words[i].Replace('i', 'I')) && !(i + 1 < words.Length && SubtitleWords.Contains(words[i + 1].Replace('i', 'I'))))
                     return words[i][0] + words[i][1..].ToLowerInvariant();
         }
         return null;

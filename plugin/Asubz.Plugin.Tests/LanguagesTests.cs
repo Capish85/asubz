@@ -73,3 +73,35 @@ public class LanguagesTests
         Assert.Throws<InvalidDataException>(() => new OpusMt(Path.Combine(root, "opus-de"), 1, "nob"));
     }
 }
+
+/// <summary>Run 119: speech in other languages.</summary>
+public class SpokenTests
+{
+    [Theory]
+    [InlineData("swe", "sv")] [InlineData("sv-SE", "sv")] [InlineData("Swedish", "sv")] [InlineData("ger", "de")] [InlineData("rus", "ru")]
+    [InlineData("cze", "cs")] [InlineData("eng", null)] [InlineData("jpn", null)] [InlineData("und", null)] [InlineData(null, null)] [InlineData("nor", null)]
+    public void Audio_tags_map_to_spoken_languages(string? tag, string? code) => Assert.Equal(code, Spoken.Find(tag)?.Code);
+
+    [Fact]
+    public void Untagged_audio_goes_by_the_release_name()
+    {
+        var item = new MediaBrowser.Controller.Entities.Movies.Movie { Path = "/m/Film.2020.SWEDiSH.1080p.WEB.mkv" };
+        Assert.Equal("Swedish", StreamPicker.ReleaseLanguage("/m/Film.2020.SWEDiSH.1080p.WEB.mkv"));
+        Assert.Equal("Finnish", StreamPicker.ReleaseLanguage("/m/Film.2020.FiNNiSH.1080p.WEB.mkv"));
+        Assert.Null(StreamPicker.ReleaseLanguage("/m/The.Swedish.Connection.2020.1080p.mkv"));
+        Assert.Equal("sv", SubtitleGenerator.SpokenLanguage(item, new AudioCandidate(1, null, 2, true, null, false))?.Code);
+        Assert.Equal("de", SubtitleGenerator.SpokenLanguage(item, new AudioCandidate(1, "deu", 2, true, null, false))?.Code);
+    }
+
+    [Fact]
+    public void Every_spoken_language_has_a_pinned_model_into_english()
+    {
+        Assert.All(Spoken.All, l =>
+        {
+            Assert.Contains($"opus-mt-{l.Code}-en/resolve/", l.ToEnglish.BaseUrl);
+            Assert.All(l.ToEnglish.Files, f => Assert.Matches("^[0-9a-f]{64}$", f.Sha256));
+        });
+        Assert.Equal(Spoken.All.Length, Spoken.All.Select(l => l.ToEnglish.Key).Distinct().Count());
+        Assert.Contains("/resolve/", ModelStore.ParakeetV3.BaseUrl);
+    }
+}

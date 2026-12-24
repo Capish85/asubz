@@ -1632,3 +1632,22 @@ downloaded or run costs the dashes only. The C# Kaldi fbank matches the Python r
 Setting "Dashes for two speakers" (on); the voice model is 26 MB from the sherpa-onnx release, pinned by SHA-256. The
 GPU engine doesn't do this yet. Also: the "Time subtitles to shot changes" text said starts move to cuts; only ends do
 (run 109).
+
+## Run 119 — speech in other European languages in the built-in engine (2026-12-24)
+
+Item 2, built. The built-in engine skipped audio tagged with another language unless the video had English subtitles
+to translate (run 113) or burned in (run 105). NVIDIA Parakeet-TDT 0.6B v3 is the same model family as the English v2
+(the ONNX export by istupakov has the same layout; the plugin's transcriber runs it unchanged, only its 8,192-token
+multilingual vocabulary differs) and hears 25 European languages. Measured on 10 minutes of Love is Blind Sweden
+S03E06 (emotional reality-TV speech): 19 s to transcribe; 77.9% of the official Swedish subtitles' words found, chrF
+66.8 against them; translated to English with Opus-MT sv-en, chrF 58.5 against the official English (translating the
+official Swedish gives 69.7, the bound for this translator). Now, when the audio is tagged (or the release name says,
+also scene style "SWEDiSH", which the name check missed before) as Swedish, Danish, Finnish, German, French, Spanish,
+Italian, Dutch, Polish, Russian, Ukrainian, Czech, Hungarian or Estonian, and there are no English subtitles to use or
+burned in: transcribed with v3 (650 MB, downloaded the first time), translated to English with that language's Opus-MT
+model (Xenova exports, pinned, ~105 MB), and the other subtitles translated from the English; a subtitle in the spoken
+language itself is the transcript, not translated there and back. Character-name fixing (English words) and the
+foreign-dialogue merging are left out for such speech; lyrics, dashes and shot changes apply. Setting "Transcribe other
+European languages" (on). Audio in other languages (Japanese...) is still skipped, now saying the engine "doesn't
+transcribe this language". This server's library: 25 videos with known non-English audio and no English subtitles
+(13 Swedish, 10 Japanese, 2 Russian); it uses the GPU engine, which already handles them.

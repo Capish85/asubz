@@ -409,7 +409,9 @@ public sealed class SubtitleGenerator : IDisposable
                 var what = released is not null ? $"untagged audio, {released} by the release name" : $"audio is in '{audio.Language}'";
                 notEnglish = $"{what}; the built-in engine only transcribes English (the GPU engine handles other languages)";
                 // a foreign film's own English subtitles are translated without any speech (550 videos here, run 113)
-                if (!cfg.ReadBurnedInSubtitles && !(english is not null && cfg.TranslateFromSubtitles && !missing.Contains("en")))
+                // and speech in a European language the multilingual model knows is transcribed (run 119)
+                if (!cfg.ReadBurnedInSubtitles && !(english is not null && cfg.TranslateFromSubtitles && !missing.Contains("en"))
+                    && !(cfg.TranscribeOtherLanguages && SpokenLanguage(item, audio) is not null))
                 {
                     Failures.RecordPermanent(item.Path, notEnglish, ListedSubtitleFiles(streams));
                     _log.LogInformation("Asubz: {Path}: skipped, {Reason}", item.Path, notEnglish);
@@ -537,6 +539,11 @@ public sealed class SubtitleGenerator : IDisposable
     /// <summary>The files of the speech model the settings choose (<see cref="PluginConfiguration.SpeechModel"/>).</summary>
     public static ModelStore.ModelSet SpeechSet(PluginConfiguration cfg) => UsesCohere(cfg) ? CohereModel.Files : ModelStore.Parakeet;
 
+    /// <summary>The audio's language when the built-in engine can transcribe it though it isn't English: its tag, or for
+    /// untagged audio the release name's ("Film.2020.SWEDiSH.1080p").</summary>
+    public static Spoken.Language? SpokenLanguage(BaseItem item, AudioCandidate audio) =>
+        Spoken.Find(StreamPicker.LanguageUnknown(audio) ? StreamPicker.ReleaseLanguage(item.Path) : audio.Language);
+
     public static bool UsesCohere(PluginConfiguration cfg) => string.Equals(cfg.SpeechModel, "cohere", StringComparison.OrdinalIgnoreCase);
 
     private async Task<Dictionary<string, string>> BuiltInAsync(BaseItem item, AudioCandidate audio, PluginConfiguration cfg,
@@ -554,11 +561,21 @@ public sealed class SubtitleGenerator : IDisposable
 
         // speech that isn't English, and no English subtitles to translate: only English subtitles burned into the
         // picture can be used, looked for before any model is downloaded
+        // and failing those, speech in a language the multilingual model knows is transcribed in that language (run 119)
+        Spoken.Language? spoken = null;
         if (notEnglish is not null && fromText is null)
         {
-            if (!cfg.ReadBurnedInSubtitles) throw new SkipItemException(notEnglish);
-            using (Loaded.Use())
-                hardsub = await HardsubAsync(item, video, Threads(cfg), skip, ct).ConfigureAwait(false) ?? throw new SkipItemException(notEnglish);
+            var other = cfg.TranscribeOtherLanguages ? SpokenLanguage(item, audio) : null;
+            if (cfg.ReadBurnedInSubtitles)
+                using (Loaded.Use())
+                    hardsub = await HardsubAsync(item, video, Threads(cfg), skip, ct).ConfigureAwait(false);
+            if (hardsub is null && other is null)
+                throw new SkipItemException(cfg.TranscribeOtherLanguages ? notEnglish.Replace("only transcribes English", "doesn't transcribe this language") : notEnglish);
+            if (hardsub is null)
+            {
+                spoken = other;
+                _log.LogInformation("Asubz: {Path}: transcribing the {Lang} speech", item.Path, other!.Name);
+            }
         }
 
         // check the platform before downloading 650 MB that could never be used
@@ -567,10 +584,14 @@ public sealed class SubtitleGenerator : IDisposable
 
         // English is always transcribed; Swedish/Spanish are translated from it
         var targets = missing.Where(l => l != "en").ToList();
-        var speech = SpeechSet(cfg);
-        // a video whose audio isn't English is only read for burned-in English subtitles: no speech model
-        var sets = fromText is null && notEnglish is null ? new List<ModelStore.ModelSet> { speech } : new List<ModelStore.ModelSet>();
-        sets.AddRange(targets.Select(ModelStore.Translation));
+        var speech = spoken is not null ? ModelStore.ParakeetV3 : SpeechSet(cfg);
+        // a video whose audio isn't English (nor a language transcribed) is only read for burned-in English subtitles
+        var transcribing = fromText is null && (notEnglish is null || spoken is not null);
+        var sets = transcribing ? new List<ModelStore.ModelSet> { speech } : new List<ModelStore.ModelSet>();
+        // the transcript in another language becomes English first (unless only that language itself is wanted)
+        var needEnglish = spoken is not null && (missing.Contains("en") || targets.Any(t => t != spoken.Code));
+        if (needEnglish) sets.Add(spoken!.ToEnglish);
+        sets.AddRange(targets.Where(t => t != spoken?.Code).Select(ModelStore.Translation));
         var dirs = new Dictionary<ModelStore.ModelSet, string>();
         if (fromText is null && notEnglish is null && speech == CohereModel.Files && CohereDiskShortfall(Models, FreeBytes) is { } shortfall)
             throw new EngineUnavailableException(shortfall);   // before downloading 910 MB that could not be used
@@ -607,7 +628,7 @@ public sealed class SubtitleGenerator : IDisposable
         List<Cue> cues;
         // the foreign-language lines, as the release's forced English track has them
         var forced = new List<Cue>();
-        if (targets.Count > 0 && EnglishText.PickForced(streams, item.Path, Generated) is { } ft
+        if (spoken is null && targets.Count > 0 && EnglishText.PickForced(streams, item.Path, Generated) is { } ft
             && await EnglishReader(threads).ReadForcedAsync(item.Path, ft, ct, _yieldWhen).ConfigureAwait(false) is { Count: > 0 } forcedLines)
         {
             forced = forcedLines;
@@ -619,7 +640,7 @@ public sealed class SubtitleGenerator : IDisposable
         if (hardsub is null && fromText is null)
         {
             var voices = cfg.SpeakerDashes ? await SpeakerModelAsync(item, ct).ConfigureAwait(false) : null;
-            try { (words, heard, sung, turns) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct, voices).ConfigureAwait(false); }
+            try { (words, heard, sung, turns) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct, voices, spoken is not null).ConfigureAwait(false); }
             catch (NotEnglishException) when (cfg.ReadBurnedInSubtitles)
             {
                 hardsub = await HardsubAsync(item, video, threads, skip, ct).ConfigureAwait(false);
@@ -645,7 +666,7 @@ public sealed class SubtitleGenerator : IDisposable
             var before = words.Count;
             words = BurnedIn.OutsideOf(words, skip);
             if (words.Count < before) _log.LogInformation("Asubz: {Path}: {Words} words left out in the intro and credits", item.Path, before - words.Count);
-            if (cfg.FixCharacterNames && CastNames(item) is { Count: > 0 } cast)
+            if (spoken is null && cfg.FixCharacterNames && CastNames(item) is { Count: > 0 } cast)   // English words only
             {
                 var fixedNames = Names.Fix(words, cast);
                 var changed = fixedNames.Count(f => !words.Contains(f));
@@ -653,7 +674,7 @@ public sealed class SubtitleGenerator : IDisposable
                 words = fixedNames;
             }
             burned = forced;
-            if (cfg.ReadBurnedInSubtitles)
+            if (cfg.ReadBurnedInSubtitles && spoken is null)
                 burned.AddRange(await BurnedAsync(item, video, BurnedIn.Outside(BurnedIn.Unsure(words).Concat(BurnedIn.Wordless(heard, words)), forced.Concat(skipCues).ToList()), threads, ct).ConfigureAwait(false));
             if (burned.Count > 0)
             {
@@ -675,12 +696,25 @@ public sealed class SubtitleGenerator : IDisposable
             }
         }
         var srts = new Dictionary<string, string>();
+        var native = cues;   // the transcript in the spoken language, when it isn't English
+        if (needEnglish)
+        {
+            var started = DateTime.UtcNow;
+            var toEn = spoken!.ToEnglish; var enDir = dirs[toEn];
+            cues = await LowPriority.Run(() =>
+            {
+                var mt = Loaded.Get("mt-" + spoken.Code + "-en", $"{enDir}|{threads}", () => Load($"{spoken.Name}→English translation model", enDir, toEn, () => new OpusMt(enDir, threads)));
+                return CueTranslator.Translate(native, texts => OpusMtTranslator.TranslateAll(mt, texts, TranslateBatch, ct));
+            }).ConfigureAwait(false);
+            _log.LogInformation("Asubz: {Path}: translated from {Lang} to English in {Sec:F0} s", item.Path, spoken.Name, (DateTime.UtcNow - started).TotalSeconds);
+        }
         if (missing.Contains("en")) srts["en"] = Srt.Write(cues);   // burned-in lines are on screen in English already
         if (burned.Count > 0) cues = BurnedIn.WithBurned(cues, burned);
 
         for (var t = 0; t < targets.Count; t++)
         {
             var lang = targets[t];
+            if (lang == spoken?.Code) { srts[lang] = Srt.Write(native); continue; }   // the transcript itself, not translated twice
             var from = 10 + asrShare + (85 - asrShare) * t / targets.Count;
             var span = (85 - asrShare) / targets.Count;
             var started = DateTime.UtcNow;
@@ -698,7 +732,7 @@ public sealed class SubtitleGenerator : IDisposable
         Quality.Set(item.Path, new QualityStore.Entry
         {
             Name = DisplayName(item), Source = hardsub is not null ? "burned-in" : fromText is not null ? "subtitles" : "transcribed",
-            Model = transcribed ? cfg.SpeechModel : null, Words = transcribed ? words.Count : 0,
+            Model = transcribed ? (spoken is not null ? $"parakeet-v3 ({spoken.Code})" : cfg.SpeechModel) : null, Words = transcribed ? words.Count : 0,
             UnsureShare = transcribed ? QualityStore.UnsureShareOf(words) : null, BurnedLines = burned.Count, WhenUtc = DateTime.UtcNow,
         });
         return srts;
@@ -828,7 +862,7 @@ public sealed class SubtitleGenerator : IDisposable
     }
 
     private async Task<(List<Word> Words, List<(double A, double B)> Speech, List<(double A, double B)> Sung, List<double> Turns)> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, ModelStore.ModelSet speech, int threads, double asrShare,
-        Action<string> setTmp, IProgress<double>? progress, CancellationToken ct, string? voices = null)
+        Action<string> setTmp, IProgress<double>? progress, CancellationToken ct, string? voices = null, bool otherLanguage = false)
     {
         if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, audio.Channels > 2 ? 2 : 1) is { } full) throw new EngineUnavailableException(full);
         var wav = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.wav");
@@ -885,7 +919,7 @@ public sealed class SubtitleGenerator : IDisposable
             foreign is { } f ? f.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "-");
 
         if (cues.Count == 0) throw new SkipItemException("no speech found");
-        if (LanguageCheck.NotEnglish(foreign, confidence, tokens, nonLatin) is { } why) throw new NotEnglishException(why);
+        if (!otherLanguage && LanguageCheck.NotEnglish(foreign, confidence, tokens, nonLatin) is { } why) throw new NotEnglishException(why);
         return (words, heard.LastSpeech, heard.LastSung, turns);
     }
 
