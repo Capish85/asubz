@@ -1785,3 +1785,12 @@ file names). The GPU engine's own-language subtitle (speech in a wanted language
 English) is generic, so a German film with German wanted gets German straight from the speech. Release names with
 "GERMAN.DL" (German and English tracks, untagged): the German track is usually first and is transcribed as German;
 if the English one is picked, run 125's check handles it as English. No bug found.
+
+## Run 135 — the speech languages left out (2026-12-24)
+
+Parakeet v3 hears 25 European languages; the built-in engine uses 14, those with an Opus-MT model into English that
+Xenova exports. Checked Xenova's 76 Opus-MT exports for the other 11: Portuguese and Romanian are covered by
+opus-mt-ROMANCE-en (one model for the Romance languages), Latvian and Lithuanian by opus-mt-bat-en; Greek, Croatian,
+Bulgarian, Slovak, Slovenian and Maltese only by the catch-all opus-mt-mul-en (much weaker). Portuguese (Brazilian and
+Portuguese films and series) is the one worth adding; it needs the Romance model measured on real Portuguese audio
+first. Waiting on the user's OK for that download.
