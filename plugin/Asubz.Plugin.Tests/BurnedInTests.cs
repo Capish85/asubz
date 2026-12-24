@@ -298,3 +298,32 @@ public class LyricsTests
         Assert.Equal("♪ ♪", outp[2].Text);
     }
 }
+
+public class ShotChangeTests
+{
+    [Fact]
+    public void Ends_move_onto_nearby_cuts_without_overlap_or_short_cues()
+    {
+        var cues = new List<Asubz.Plugin.Local.Cue>
+        {
+            new(10.2, 12.5, "a"),   // cut at 10.0 before the start: starts stay; cut at 12.3 just before the end
+            new(13.0, 14.6, "b"),   // cut at 15.0 just after the end, but c starts at 15.0: not held
+            new(15.0, 16.2, "c"),   // cut at 15.4: moving the end there would leave under 1 s
+            new(17.0, 18.6, "d"),   // cut at 19.0: held on to it
+        };
+        var s = Asubz.Plugin.Local.ShotChanges.Snap(cues, new[] { 10.0, 12.3, 15.0, 15.4, 19.0 });
+        Assert.Equal((10.2, 12.3), (s[0].Start, s[0].End));
+        Assert.Equal((13.0, 14.6), (s[1].Start, s[1].End));
+        Assert.Equal((15.0, 16.2), (s[2].Start, s[2].End));
+        Assert.Equal((17.0, 19.0), (s[3].Start, s[3].End));
+        Assert.Equal(12.5, cues[0].End);   // the input is left as it was
+    }
+
+    [Fact]
+    public void Showinfo_lines_give_times()
+    {
+        Assert.Equal(12.345, Asubz.Plugin.Services.ShotChangeReader.Time("[Parsed_showinfo_2 @ 0x1] n:  3 pts: 1 pts_time:12.345  duration: 1"));
+        Assert.Null(Asubz.Plugin.Services.ShotChangeReader.Time("frame=  100 fps= 50 time=00:00:04.00"));
+        Assert.Contains("scale=160:-2,select='gt(scene,0.3)',showinfo", Asubz.Plugin.Services.ShotChangeReader.Args("v.mkv"));
+    }
+}

@@ -1492,3 +1492,16 @@ subtitles, 4 lines of a country song in Landman they leave out, one more Rick an
 not caught. Since a wrong mark only changes how a line looks, they're marked "♪ … ♪", not dropped. Translation (both
 engines) takes the marks off, translates sung lines apart from spoken ones, and puts them back; "♪ ♪" alone stays a
 sound. Setting "Mark song lyrics" (on).
+
+## Run 109 — shot changes; speaker dashes measured (2026-12-24)
+
+(1) Shot changes. ffmpeg's scene score (0.3) on frames scaled to 160 px: 10 minutes of Dune: Part Two in 9 s (152
+cuts), a 5-minute clip in 3.4 s, so about a second per minute of 1080p video. In those 10 minutes the official
+subtitles end on a cut 16 times in 68 cues and start on one only 3 times; Asubz's cues ended on a cut 3 times in 66.
+Ends now move back to a cut less than 0.5 s before them or are held on to one less than 0.6 s after them (0.3: 7, 1.0:
+22), never under 1 s and never into the next cue: 16 of 66. Moving starts too put 14 on cuts, against the official 3
+(they start with the speech), so starts stay. Only transcribed cues (a video's own subtitle tracks are timed already);
+failures leave the speech timing. Setting "Time subtitles to shot changes" (on). (2) Speaker dashes ("- The jinn? -
+Jinn."): 3-5% of official cues. A voice-pitch jump between two sentences sharing an official cue, 147 pairs on six
+clips (46 with a change of speaker): 4 semitones catches 32 of 46 changes but also 37 of 101 same-speaker pairs; no
+threshold is usable. Dashes need a speaker model: not built.

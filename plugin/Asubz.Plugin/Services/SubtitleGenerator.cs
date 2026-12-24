@@ -62,6 +62,26 @@ public sealed class SubtitleGenerator : IDisposable
     private readonly MediaBrowser.Controller.MediaSegments.IMediaSegmentManager? _segments;
     private readonly ILibraryManager? _library;
 
+    /// <summary>Cue edges moved onto the video's shot changes (<see cref="ShotChanges"/>). Never fails the video: when the
+    /// cuts can't be found, the cues stay as they are.</summary>
+    private async Task<List<Cue>> ShotChangesAsync(BaseItem item, List<Cue> cues, CancellationToken ct)
+    {
+        try
+        {
+            var started = DateTime.UtcNow;
+            var cuts = await ShotChangeReader.ReadAsync(_encoder.EncoderPath, item.Path, ct, _yieldWhen).ConfigureAwait(false);
+            var snapped = ShotChanges.Snap(cues, cuts);
+            _log.LogInformation("Asubz: {Path}: {Cuts} shot changes in {Sec:F0} s; {Moved} cues timed to them", item.Path, cuts.Count,
+                (DateTime.UtcNow - started).TotalSeconds, snapped.Zip(cues).Count(p => p.First.Start != p.Second.Start || p.First.End != p.Second.End));
+            return snapped;
+        }
+        catch (Exception e) when (e is not OperationCanceledException and not YieldException)
+        {
+            _log.LogInformation("Asubz: {Path}: shot changes not found ({Error}); cues keep the speech timing", item.Path, e.Message);
+            return cues;
+        }
+    }
+
     /// <summary>The character names of the video's cast (an episode's and its series'), for <see cref="Names.Fix"/>.</summary>
     private List<string> CastNames(BaseItem item)
     {
@@ -587,6 +607,7 @@ public sealed class SubtitleGenerator : IDisposable
             cues = CueBuilder.Build(words);
             if (cfg.MarkSongLyrics && Lyrics.Mark(cues, sung) is var marked and > 0)
                 _log.LogInformation("Asubz: {Path}: {Count} lines marked as song lyrics", item.Path, marked);
+            if (cfg.TimeToShotChanges && video is not null) cues = await ShotChangesAsync(item, cues, ct).ConfigureAwait(false);
         }
         var srts = new Dictionary<string, string>();
         if (missing.Contains("en")) srts["en"] = Srt.Write(cues);   // burned-in lines are on screen in English already
