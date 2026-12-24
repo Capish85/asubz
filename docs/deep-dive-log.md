@@ -1820,3 +1820,11 @@ memory or disk is short at the time, instead of a stopped run. Explicit "parakee
 keep the value they saved. The quality list names the model actually used, the Engine tab says which one auto chose,
 and "Remove unused models" keeps Parakeet as auto's fallback. End to end: the default on this 16 GB machine
 transcribes the sample with Cohere (34 s); the Parakeet test, now pinned to Parakeet, still passes (20 s).
+
+## Run 138 — older settings and the automatic speech model (2026-12-24)
+
+Run 137 said existing installs keep their speech model, but SpeechModel first shipped in 0.6.0.0: settings saved by
+0.5.x (or never saved) have no SpeechModel, so they would have taken the new "auto" default and switched to Cohere on
+update (910 MB download, 1.8 GB more on disk, slower runs) without anyone choosing it. This server's own settings
+file has 19 settings and no SpeechModel. Now at start-up a settings file without SpeechModel gets "parakeet" (saved,
+noted in asubz.log); a fresh install has no settings file yet and gets Automatic.

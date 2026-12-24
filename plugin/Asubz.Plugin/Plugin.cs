@@ -14,8 +14,31 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         Instance = this;
         _paths = applicationPaths;
         StartLog(applicationPaths.LogDirectoryPath);
+        KeepSpeechModelOfOlderInstall();
         _ = Task.Run(TidyFolders);   // off the start-up path: deleting a few files is no reason to delay Jellyfin
     }
+
+    /// <summary>Settings saved before the speech model was a setting (0.6.0.0) have no SpeechModel, and the default
+    /// became "auto" in run 138's release: such an install keeps Parakeet, what it ran so far, instead of switching to
+    /// Cohere (910 MB download, 1.8 GB more on disk, slower) on update. A fresh install has no settings file yet.</summary>
+    private void KeepSpeechModelOfOlderInstall()
+    {
+        try
+        {
+            var file = ConfigurationFilePath;
+            if (!File.Exists(file) || !LacksSpeechModel(File.ReadAllText(file))) return;
+            Configuration.SpeechModel = "parakeet";
+            SaveConfiguration();
+            Logging.AsubzLog.Instance?.Info("Settings from an older version: the speech model stays Parakeet (Automatic can be chosen on the Engine tab)");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Logging.AsubzLog.Instance?.Warn("Could not check the saved speech model", e);
+        }
+    }
+
+    public static bool LacksSpeechModel(string settingsXml) =>
+        settingsXml.Contains("<PluginConfiguration", StringComparison.Ordinal) && !settingsXml.Contains("<SpeechModel", StringComparison.Ordinal);
 
     private void TidyFolders()
     {

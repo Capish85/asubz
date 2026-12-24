@@ -291,3 +291,16 @@ public class AutoSpeechModelTests
         Assert.Contains(Asubz.Plugin.Local.ModelStore.Parakeet, auto);
     }
 }
+
+public class OlderSettingsTests
+{
+    [Fact]
+    public void Settings_saved_before_the_speech_model_setting_keep_parakeet()
+    {
+        const string old = "<?xml version=\"1.0\"?>\n<PluginConfiguration xmlns:xsi=\"x\">\n  <UseRemoteEngine>false</UseRemoteEngine>\n</PluginConfiguration>";
+        Assert.True(Asubz.Plugin.Plugin.LacksSpeechModel(old));
+        Assert.False(Asubz.Plugin.Plugin.LacksSpeechModel(old.Replace("</PluginConfiguration>", "  <SpeechModel>auto</SpeechModel>\n</PluginConfiguration>")));
+        Assert.False(Asubz.Plugin.Plugin.LacksSpeechModel(old.Replace("</PluginConfiguration>", "  <SpeechModel />\n</PluginConfiguration>")));
+        Assert.False(Asubz.Plugin.Plugin.LacksSpeechModel(""));   // not a settings file: leave it
+    }
+}
