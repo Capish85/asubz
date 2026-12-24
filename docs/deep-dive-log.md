@@ -1556,3 +1556,12 @@ English .srt gives Swedish and Spanish with no speech model and no English file.
 by audio language (the queue leaves it to the generator); the subtitle checker only flags overlaps and order, which
 shot-change timing never makes; long ffmpeg runs added this batch (cut finding, burned-in reading, speech for the
 burned-in gaps) all stop for playback.
+
+## Run 114 — bug deep dive 3 of 3: burned-in end to end, stopping ffmpeg (2026-12-24)
+
+New end-to-end test of the burned-in path through the whole generator: 5 minutes with Korean audio and 54 English
+lines burned in, real text reader and both translation models: English, Swedish and Spanish written in 43 s, the
+quality list says "burned-in". Checked: a video whose size Jellyfin doesn't list is read at a fixed frame size (only
+the aspect is off, the text is still read). Fixed: the cut finder, stopped for playback or a stall, disposed ffmpeg
+while its stderr reader could still be reading; it now waits for ffmpeg to exit and observes the reader (test with a
+real film: playback stops it with YieldException).

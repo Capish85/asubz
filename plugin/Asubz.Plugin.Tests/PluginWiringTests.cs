@@ -204,6 +204,43 @@ public class PluginWiringTests
         Assert.Equal("subtitles", gen.Quality.Snapshot()[media].Source);
     }
 
+    /// <summary>A film whose speech isn't English, with English subtitles burned into the picture: read with the real text
+    /// reader and translated (ASUBZ_HARDSUB_CLIP: 5 minutes, Korean audio, 54 English lines burned in).</summary>
+    [EnvFact("ASUBZ_HARDSUB_CLIP", "ASUBZ_OCR_DIR", "ASUBZ_OPUS_SV", "ASUBZ_OPUS_ES")]
+    public async Task Foreign_film_with_english_burned_in_is_read_and_translated()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-hardsub").FullName;
+        var media = Path.Combine(dir, "Burned Film (2026).mkv");
+        File.Copy(Environment.GetEnvironmentVariable("ASUBZ_HARDSUB_CLIP")!, media);
+        var item = new Movie { Id = Guid.NewGuid(), Path = media, RunTimeTicks = TimeSpan.FromSeconds(300).Ticks };
+        var src = new Mock<IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaStream>
+        {
+            new() { Type = MediaStreamType.Video, Index = 0, Width = 1920, Height = 1080 },
+            new() { Type = MediaStreamType.Audio, Index = 1, Channels = 6, IsDefault = true, Language = "kor" },
+        });
+        var cfg = new PluginConfiguration();
+        EnsurePlugin(cfg);
+        using var sp = Services(new Mock<ILibraryManager>(), src, "ffmpeg");
+        var gen = sp.GetRequiredService<SubtitleGenerator>();
+        foreach (var (set, from, remote) in new[] { (ModelStore.OpusEnSv, Environment.GetEnvironmentVariable("ASUBZ_OPUS_SV")!, true),
+                     (ModelStore.OpusEnEs, Environment.GetEnvironmentVariable("ASUBZ_OPUS_ES")!, true), (ModelStore.ScreenText, Environment.GetEnvironmentVariable("ASUBZ_OCR_DIR")!, false) })
+        {
+            Directory.CreateDirectory(gen.Models.DirOf(set));
+            foreach (var f in set.Files)
+                File.Copy(Path.Combine(from, remote ? f.Remote ?? f.Name : f.Name), Path.Combine(gen.Models.DirOf(set), f.Name), overwrite: true);
+            Assert.True(gen.Models.IsReady(set));
+        }
+        var made = await gen.ProcessAsync(item, null, null, CancellationToken.None);
+        Assert.True(made, gen.Failures.Snapshot().TryGetValue(media, out var why) ? why.LastError : "no failure recorded");
+        var en = Asubz.Plugin.Local.Srt.Read(File.ReadAllText(Path.Combine(dir, "Burned Film (2026).en.asubz.srt")));
+        Assert.InRange(en.Count, 45, 60);
+        Assert.Contains(en, c => c.Text.Contains("sandwalk", StringComparison.OrdinalIgnoreCase));
+        Assert.True(File.Exists(Path.Combine(dir, "Burned Film (2026).sv.asubz.srt")));
+        Assert.True(File.Exists(Path.Combine(dir, "Burned Film (2026).es.asubz.srt")));
+        Assert.Equal("burned-in", gen.Quality.Snapshot()[media].Source);
+    }
+
     private sealed class SyncProgress(Action<double> f) : IProgress<double> { public void Report(double v) => f(v); }
 }
 

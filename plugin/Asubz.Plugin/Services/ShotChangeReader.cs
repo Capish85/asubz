@@ -29,6 +29,14 @@ public static partial class ShotChangeReader
 
     [GeneratedRegex(@"pts_time:\s*(-?[0-9.]+)")] private static partial Regex PtsTime();
 
+    /// <summary>Kills ffmpeg and lets it exit before the process is disposed, so the stderr reader ends on its own.</summary>
+    private static void Stop(Process p, Task reader)
+    {
+        try { p.Kill(true); } catch { /* already gone */ }
+        try { p.WaitForExit(10000); } catch (InvalidOperationException) { }
+        _ = reader.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+    }
+
     /// <param name="yieldWhen">Looked at every few seconds: when true, ffmpeg is stopped and <see cref="YieldException"/> thrown.</param>
     public static async Task<List<double>> ReadAsync(string ffmpeg, string video, CancellationToken ct, Func<bool>? yieldWhen = null)
     {
@@ -64,12 +72,12 @@ public static partial class ShotChangeReader
         }
         catch (OperationCanceledException)
         {
-            try { p.Kill(true); } catch { /* already gone */ }
+            Stop(p, reader);
             throw;
         }
         if (yielded || stalled)
         {
-            try { p.Kill(true); } catch { /* already gone */ }
+            Stop(p, reader);
             if (yielded) throw new YieldException("someone started watching");
             throw new TimeoutException($"ffmpeg made no progress for {StallTimeout.TotalMinutes:F0} min finding shot changes in {video}");
         }

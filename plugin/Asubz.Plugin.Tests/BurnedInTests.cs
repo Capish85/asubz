@@ -372,3 +372,14 @@ public class QualityStoreTests
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 }
+
+public class ShotChangeReaderStopTests
+{
+    [EnvFact("ASUBZ_CUTS_VIDEO")]
+    public async Task Playback_stops_it_and_says_so()
+    {
+        var calls = 0;
+        await Assert.ThrowsAsync<Asubz.Plugin.Services.YieldException>(() =>
+            Asubz.Plugin.Services.ShotChangeReader.ReadAsync("ffmpeg", Environment.GetEnvironmentVariable("ASUBZ_CUTS_VIDEO")!, CancellationToken.None, () => ++calls >= 1));
+    }
+}
