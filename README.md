@@ -12,7 +12,9 @@ the plugin catalog and it works, no other software needed.
 - **Invented and foreign languages:** where the speech isn't English (Dune's Chakobsa, the French scenes of a Mission:
   Impossible), the translations take the lines from the release's forced English subtitles or, when the film shows
   them only in the picture, read them from the video with PaddleOCR (a 10 MB download). The speech model's guesses at
-  those lines are left out. On Dune: Part Two this found 64 lines that its English subtitle file doesn't have.
+  those lines are left out. On Dune: Part Two this found 133 lines that its English subtitle file doesn't have.
+- **Image subtitles:** a video whose only English subtitles are Blu-ray images (PGS) gets its translations from those,
+  read with the same text reader (Dune, 2021: 99.4% of the words of its text track, every line at the same time).
 - **Optional GPU engine:** a separate Python service with a Parakeet + Whisper ensemble, dialogue separation and the
   larger NLLB translation model. It also handles films whose dialogue isn't English.
 

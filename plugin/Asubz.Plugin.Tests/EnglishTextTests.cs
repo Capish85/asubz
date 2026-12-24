@@ -81,7 +81,9 @@ public class EnglishTextTests
         Assert.False(e.HearingImpaired);
         streams.RemoveAt(4);
         Assert.True(EnglishText.Pick(streams, "/tv/x.mkv", null)!.HearingImpaired);   // SDH is better than nothing
-        Assert.Null(EnglishText.Pick(new List<MediaStream> { video, Sub(1, "eng", "PGSSUB"), Sub(2, "eng", "subrip", forced: true) }, "/tv/x.mkv", null));
+        // image subtitles are read now (on-screen text reader); a forced text track is still not the dialogue
+        Assert.True(EnglishText.Pick(new List<MediaStream> { video, Sub(1, "eng", "PGSSUB"), Sub(2, "eng", "subrip", forced: true) }, "/tv/x.mkv", null)!.Image);
+        Assert.Null(EnglishText.Pick(new List<MediaStream> { video, Sub(1, "eng", "dvd_subtitle"), Sub(2, "eng", "subrip", forced: true) }, "/tv/x.mkv", null));
     }
 
     [Fact]

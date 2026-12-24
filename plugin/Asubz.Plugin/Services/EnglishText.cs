@@ -9,34 +9,46 @@ namespace Asubz.Plugin.Services;
 /// for the translations instead of a transcript of the audio: written by people, so the Swedish and Spanish start from
 /// the right words (run 53).</summary>
 /// <param name="FileIndex">The track's number inside the media file (for ffmpeg), or null for a file beside it.</param>
-public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, string Label, bool HearingImpaired)
+/// <param name="Image">Blu-ray image subtitles (PGS), read with the on-screen text reader.</param>
+public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, string Label, bool HearingImpaired, bool Image = false)
 {
+    private static readonly HashSet<string> ImageCodecs = new(StringComparer.OrdinalIgnoreCase) { "pgssub", "hdmv_pgs_subtitle", "pgs" };
+
+    private static bool IsImage(MediaStream s) =>
+        s.IsExternal ? s.Path is not null && Path.GetExtension(s.Path).Equals(".sup", StringComparison.OrdinalIgnoreCase)
+                     : s.Codec is not null && ImageCodecs.Contains(s.Codec);
+
+    private static bool Readable(MediaStream s, GeneratedStore? generated) =>
+        IsImage(s) || (s.IsExternal
+            ? s.Path is not null && TextExtensions.Contains(Path.GetExtension(s.Path)) && generated?.IsOurs(s.Path) != true
+              && !s.Path.Contains(".asubz.", StringComparison.OrdinalIgnoreCase)
+            : s.Codec is not null && TextCodecs.Contains(s.Codec));
+
     private static readonly HashSet<string> TextCodecs = new(StringComparer.OrdinalIgnoreCase)
         { "subrip", "srt", "ass", "ssa", "mov_text", "webvtt", "vtt", "text" };
 
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase) { ".srt", ".ass", ".ssa", ".vtt" };
 
-    /// <summary>The best English text subtitle: not forced, not one of ours; one without sound descriptions (SDH) first,
-    /// then the default track, then one inside the file. Null when there is none (image subtitles such as PGS can't be read).</summary>
+    /// <summary>The best English subtitle: not forced, not one of ours; text before images (Blu-ray PGS, read with the
+    /// on-screen text reader: 99.4 % of the words of Dune's text track), then one without sound descriptions (SDH),
+    /// then the default track, then one inside the file. Null when there is none (DVD VobSub images can't be read).</summary>
     public static EnglishText? Pick(IReadOnlyList<MediaStream>? streams, string mediaPath, GeneratedStore? generated)
     {
         if (streams is null) return null;
         var numbering = streams.Select(s => (s.Index, s.IsExternal)).ToList();
         return streams
             .Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced && !NotDialogue(s, mediaPath))
-            .Where(s => s.IsExternal
-                ? s.Path is not null && TextExtensions.Contains(Path.GetExtension(s.Path)) && generated?.IsOurs(s.Path) != true
-                  && !s.Path.Contains(".asubz.", StringComparison.OrdinalIgnoreCase)
-                : s.Codec is not null && TextCodecs.Contains(s.Codec))
+            .Where(s => Readable(s, generated))
             .Where(s => (SubtitleNaming.Normalize(s.Language) ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null)) == "en")
             .Select(s =>
             {
                 var hi = s.IsHearingImpaired || (s.Title ?? "").Contains("SDH", StringComparison.OrdinalIgnoreCase)
                          || (s.IsExternal && Regex.IsMatch(Path.GetFileName(s.Path!), @"\.(sdh|hi|cc)\.", RegexOptions.IgnoreCase));
                 var label = s.IsExternal ? Path.GetFileName(s.Path!) : $"track {StreamPicker.FileIndex(s.Index, numbering)}" + (string.IsNullOrWhiteSpace(s.Title) ? "" : $" \"{s.Title}\"");
-                return (Stream: s, Text: new EnglishText(s.IsExternal ? null : StreamPicker.FileIndex(s.Index, numbering), s.IsExternal ? s.Path : null, label, hi));
+                return (Stream: s, Text: new EnglishText(s.IsExternal ? null : StreamPicker.FileIndex(s.Index, numbering), s.IsExternal ? s.Path : null,
+                    label + (IsImage(s) ? " (images)" : ""), hi, IsImage(s)));
             })
-            .OrderBy(x => x.Text.HearingImpaired).ThenByDescending(x => x.Stream.IsDefault).ThenBy(x => x.Stream.IsExternal)
+            .OrderBy(x => x.Text.Image).ThenBy(x => x.Text.HearingImpaired).ThenByDescending(x => x.Stream.IsDefault).ThenBy(x => x.Stream.IsExternal)
             .Select(x => x.Text).FirstOrDefault();
     }
 
@@ -48,14 +60,11 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         var numbering = streams.Select(s => (s.Index, s.IsExternal)).ToList();
         return streams
             .Where(s => s.Type == MediaStreamType.Subtitle && (s.IsForced || IsForcedName(s, mediaPath)) && !NotForcedDialogue(s, mediaPath))
-            .Where(s => s.IsExternal
-                ? s.Path is not null && TextExtensions.Contains(Path.GetExtension(s.Path)) && generated?.IsOurs(s.Path) != true
-                  && !s.Path.Contains(".asubz.", StringComparison.OrdinalIgnoreCase)
-                : s.Codec is not null && TextCodecs.Contains(s.Codec))
+            .Where(s => Readable(s, generated))
             .Where(s => (SubtitleNaming.Normalize(s.Language) ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null)) == "en")
-            .OrderByDescending(s => s.IsDefault).ThenBy(s => s.IsExternal)
+            .OrderBy(IsImage).ThenByDescending(s => s.IsDefault).ThenBy(s => s.IsExternal)
             .Select(s => new EnglishText(s.IsExternal ? null : StreamPicker.FileIndex(s.Index, numbering), s.IsExternal ? s.Path : null,
-                s.IsExternal ? Path.GetFileName(s.Path!) : $"track {StreamPicker.FileIndex(s.Index, numbering)}" + (string.IsNullOrWhiteSpace(s.Title) ? "" : $" \"{s.Title}\""), false))
+                s.IsExternal ? Path.GetFileName(s.Path!) : $"track {StreamPicker.FileIndex(s.Index, numbering)}" + (string.IsNullOrWhiteSpace(s.Title) ? "" : $" \"{s.Title}\""), false, IsImage(s)))
             .FirstOrDefault();
     }
 
@@ -141,16 +150,20 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     {
         public static TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(10);
 
+        /// <summary>The on-screen text reader, for image subtitles (loaded, downloaded the first time); null: images are not read.</summary>
+        public Func<CancellationToken, Task<ScreenText>>? Ocr { get; init; }
+
         public async Task<(List<Cue>? Cues, string Why)> ReadAsync(string mediaPath, EnglishText e, long? runTimeTicks, CancellationToken ct, Func<bool>? yieldWhen = null)
         {
-            string text;
-            try { text = await TextAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false); }
+            List<Cue> raw;
+            try { raw = await CuesAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false); }
             catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException
-                                          or System.ComponentModel.Win32Exception)
+                                          or System.ComponentModel.Win32Exception or HttpRequestException
+                                          or Microsoft.ML.OnnxRuntime.OnnxRuntimeException or EngineUnavailableException)
             {
                 return (null, $"could not read them: {x.Message.Split('\n')[0]}");
             }
-            var cues = Srt.Read(text).Select(c => new Cue(c.Start, c.End, Clean(c.Text))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
+            var cues = raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
             var why = Unusable(cues, runTimeTicks);
             return why is null ? (cues, "") : (null, why);
         }
@@ -160,29 +173,42 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         {
             try
             {
-                var text = await TextAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false);
-                return Srt.Read(text).Select(c => new Cue(c.Start, c.End, Clean(c.Text))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
+                var raw = await CuesAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false);
+                return raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
             }
             catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException
-                                          or System.ComponentModel.Win32Exception)
+                                          or System.ComponentModel.Win32Exception or HttpRequestException
+                                          or Microsoft.ML.OnnxRuntime.OnnxRuntimeException or EngineUnavailableException)
             {
                 return null;
             }
         }
 
+        private async Task<List<Cue>> CuesAsync(string mediaPath, EnglishText e, CancellationToken ct, Func<bool>? yieldWhen)
+        {
+            if (!e.Image) return Srt.Read(System.Text.Encoding.UTF8.GetString(await ExtractAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false)));
+            if (Ocr is null) throw new InvalidOperationException("image subtitles need the on-screen text reader");
+            if (NativeLoader.NativePath() is null) throw new InvalidOperationException($"no ONNX Runtime for this platform ({NativeLoader.Rid()}) to read image subtitles");
+            var reader = await Ocr(ct).ConfigureAwait(false);
+            var sup = await ExtractAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false);
+            return await LowPriority.Run(() => ImageSubtitles.Read(Pgs.Read(sup), reader, ct)).ConfigureAwait(false);
+        }
+
         /// <summary>How often a running subtitle read checks whether it should step aside.</summary>
         public static TimeSpan YieldCheck { get; set; } = TimeSpan.FromSeconds(5);
 
-        private async Task<string> TextAsync(string mediaPath, EnglishText e, CancellationToken ct, Func<bool>? yieldWhen)
+        /// <summary>The track as SRT text (UTF-8) or, for image subtitles, as a PGS stream.</summary>
+        private async Task<byte[]> ExtractAsync(string mediaPath, EnglishText e, CancellationToken ct, Func<bool>? yieldWhen)
         {
-            if (e.ExternalPath is { } file && Path.GetExtension(file).Equals(".srt", StringComparison.OrdinalIgnoreCase))
-                return await File.ReadAllTextAsync(file, ct).ConfigureAwait(false);
-            var tmp = Path.Combine(tempFolder, $"asubz-{Guid.NewGuid():N}.srt");
+            if (e.ExternalPath is { } file && Path.GetExtension(file).Equals(e.Image ? ".sup" : ".srt", StringComparison.OrdinalIgnoreCase))
+                return e.Image ? await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false)
+                               : System.Text.Encoding.UTF8.GetBytes(await File.ReadAllTextAsync(file, ct).ConfigureAwait(false));
+            var tmp = Path.Combine(tempFolder, $"asubz-{Guid.NewGuid():N}" + (e.Image ? ".sup" : ".srt"));
             try
             {
                 var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
                 foreach (var a in new[] { "-v", "error", "-y", "-i", e.ExternalPath ?? mediaPath, "-map", e.ExternalPath is null ? $"0:{e.FileIndex}" : "0:s:0",
-                             "-vn", "-an", "-dn", "-c:s", "srt", "-f", "srt", tmp })
+                             "-vn", "-an", "-dn", "-c:s", e.Image ? "copy" : "srt", "-f", e.Image ? "sup" : "srt", tmp })
                     psi.ArgumentList.Add(a);
                 using var p = Process.Start(psi) ?? throw new InvalidOperationException("could not start ffmpeg");
                 AudioExtractor.LowerPriority(p);
@@ -215,7 +241,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
                     throw new TimeoutException($"ffmpeg took over {Timeout.TotalMinutes:F0} min");
                 }
                 if (p.ExitCode != 0) throw new InvalidOperationException($"ffmpeg failed ({p.ExitCode}): {await err.ConfigureAwait(false)}");
-                return File.Exists(tmp) ? await File.ReadAllTextAsync(tmp, ct).ConfigureAwait(false) : "";
+                return File.Exists(tmp) ? await File.ReadAllBytesAsync(tmp, ct).ConfigureAwait(false) : Array.Empty<byte>();
             }
             finally
             {

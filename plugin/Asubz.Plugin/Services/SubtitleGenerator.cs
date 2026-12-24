@@ -400,7 +400,9 @@ public sealed class SubtitleGenerator : IDisposable
         List<Cue>? fromText = null;
         if (english is not null && cfg.TranslateFromSubtitles && !missing.Contains("en") && missing.Count > 0)
         {
-            var (got, why) = await new EnglishText.Reader(_encoder.EncoderPath, TempFolder).ReadAsync(item.Path, english, item.RunTimeTicks, ct, _yieldWhen).ConfigureAwait(false);
+            List<Cue>? got; string why;
+            using (Loaded.Use())   // the text reader of image subtitles stays loaded while it reads
+                (got, why) = await EnglishReader(Threads(cfg)).ReadAsync(item.Path, english, item.RunTimeTicks, ct, _yieldWhen).ConfigureAwait(false);
             if (got is not null)
             {
                 fromText = got;
@@ -471,7 +473,7 @@ public sealed class SubtitleGenerator : IDisposable
         // the foreign-language lines, as the release's forced English track has them
         var forced = new List<Cue>();
         if (targets.Count > 0 && EnglishText.PickForced(streams, item.Path, Generated) is { } ft
-            && await new EnglishText.Reader(_encoder.EncoderPath, TempFolder).ReadForcedAsync(item.Path, ft, ct, _yieldWhen).ConfigureAwait(false) is { Count: > 0 } forcedLines)
+            && await EnglishReader(threads).ReadForcedAsync(item.Path, ft, ct, _yieldWhen).ConfigureAwait(false) is { Count: > 0 } forcedLines)
         {
             forced = forcedLines;
             _log.LogInformation("Asubz: {Path}: {Cues} lines of foreign dialogue from the forced English subtitles ({Which})", item.Path, forcedLines.Count, ft.Label);
@@ -533,10 +535,7 @@ public sealed class SubtitleGenerator : IDisposable
         if (windows.Count == 0) return new List<Cue>();
         try
         {
-            if (!Models.IsReady(ModelStore.ScreenText))
-                _log.LogInformation("Asubz: downloading the {What} ({MB} MB), only needed once", ModelStore.ScreenText.What, ModelStore.ScreenText.TotalBytes / 1048576);
-            var dir = await Models.EnsureAsync(ModelStore.ScreenText, null, ct).ConfigureAwait(false);
-            var reader = Loaded.Get("ocr", $"{dir}|{threads}", () => Load("on-screen text reader", dir, ModelStore.ScreenText, () => new ScreenText(dir, threads)));
+            var reader = await ScreenTextAsync(threads, ct).ConfigureAwait(false);
             var started = DateTime.UtcNow;
             var seen = await BurnedIn.ReadAsync(_encoder.EncoderPath, item.Path, video?.Width ?? 0, video?.Height ?? 0, windows, reader, ct, _yieldWhen).ConfigureAwait(false);
             var lines = BurnedIn.Lines(seen);
@@ -550,6 +549,18 @@ public sealed class SubtitleGenerator : IDisposable
             return new List<Cue>();
         }
     }
+
+    /// <summary>The on-screen text reader (downloaded the first time, kept loaded like the other models).</summary>
+    private async Task<ScreenText> ScreenTextAsync(int threads, CancellationToken ct)
+    {
+        if (!Models.IsReady(ModelStore.ScreenText))
+            _log.LogInformation("Asubz: downloading the {What} ({MB} MB), only needed once", ModelStore.ScreenText.What, ModelStore.ScreenText.TotalBytes / 1048576);
+        var dir = await Models.EnsureAsync(ModelStore.ScreenText, null, ct).ConfigureAwait(false);
+        return Loaded.Get("ocr", $"{dir}|{threads}", () => Load("on-screen text reader", dir, ModelStore.ScreenText, () => new ScreenText(dir, threads)));
+    }
+
+    /// <summary>Reads a video's own subtitles; image subtitles with the on-screen text reader.</summary>
+    private EnglishText.Reader EnglishReader(int threads) => new(_encoder.EncoderPath, TempFolder) { Ocr = c => ScreenTextAsync(threads, c) };
 
     /// <summary>Speech in the whole audio track (VAD spans, seconds), for <see cref="BurnedIn.Uncovered"/>. Empty when the
     /// audio can't be read: the translations are then made without burned-in lines.</summary>

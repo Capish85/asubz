@@ -1430,3 +1430,14 @@ stop, and the translator joins cues into sentences until one ends: a line was tr
 next. Lines now get a full stop unless the next goes on in lower case. (3) Windows joined without a length limit held
 all their frames in memory (a 10-minute stretch: ~600 MB); now read in pieces of 20 s. (4) Playback starting during the
 reading was swallowed as an error and the subtitles made without the lines; it now pauses the job like the rest.
+
+## Run 104 — Blu-ray image subtitles (PGS) as the English source (2026-12-24)
+
+Several films here have English subtitles only as PGS images (Dune 2021's SDH track, Avatar: Fire and Ash "Full
+Subs"); they were skipped as unreadable and the audio transcribed instead. New: Pgs.cs parses the .sup stream ffmpeg
+copies out (compositions, palettes, run-length objects, fragments; resyncs on damage) into one grey picture per shown
+subtitle with its exact start and end; ImageSubtitles reads each with ScreenText. EnglishText.Pick takes text tracks
+first, then image tracks; PickForced likewise (forced PGS is common on Blu-rays). Dune (2021), English SDH PGS against
+its own text track: 1703 pictures parsed in 0.8 s and read in 33 s; 99.4 % of the text track's words found; all 1285
+lines start within 0.15 s. DVD VobSub (dvd_subtitle) is still not read. Without ONNX Runtime for the platform the
+image track is passed over (transcribed instead). Tests: a hand-built PGS stream, damage, a missing end, track choice.
