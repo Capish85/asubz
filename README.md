@@ -19,6 +19,7 @@ the plugin catalog and it works, no other software needed.
   songs are left out of the transcript and rolling credits are never read as subtitles.
 - **Character names:** names the speech model mishears ("Ejamis", "Stogar") are corrected to the character names in
   Jellyfin's cast list. Translations keep names as they are.
+- **Song lyrics:** lines sung over music are shown between ♪ marks and translated as lyrics.
 - **Image subtitles:** a video whose only English subtitles are Blu-ray images (PGS) gets its translations from those,
   read with the same text reader (Dune, 2021: 99.4% of the words of its text track, every line at the same time).
 - **Optional GPU engine:** a separate Python service with a Parakeet + Whisper ensemble, dialogue separation and the

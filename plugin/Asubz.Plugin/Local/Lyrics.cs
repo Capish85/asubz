@@ -1,0 +1,69 @@
+namespace Asubz.Plugin.Local;
+
+/// <summary>Song lyrics in the transcript, marked "♪ … ♪" as subtitlers do. A phrase (words split at 0.6 s pauses, 7 s at
+/// most) of 3+ words is taken for singing when the VAD hears hardly any speech under it (mean probability under 0.2: it
+/// is trained on speech, not on singing over music), its words are drawn out (0.07 s or more per letter; speech runs
+/// about 0.055) and it has no "!" (shouting over gunfire also scores low on the VAD). Run 108 on the nine accuracy
+/// clips with Cohere: 16 sung phrases caught (11 of 24 the official subtitles mark ♪, 4 of a song they leave out, one
+/// more lyric), 6 spoken ones; singing as clear as speech (Family Guy's musical numbers) is not caught.</summary>
+public static class Lyrics
+{
+    public const string Note = "♪";
+
+    public static List<(double A, double B)> Sung(IReadOnlyList<Word> words, float[] probs, double sampleRate = 16000)
+    {
+        var res = new List<(double, double)>();
+        if (probs.Length == 0) return res;
+        var window = 512.0 / sampleRate;
+        var cur = new List<Word>();
+        void Close()
+        {
+            if (cur.Count >= 3 && !cur.Any(w => w.Text.Contains('!')))
+            {
+                int i = Math.Max(0, (int)(cur[0].Start / window)), j = Math.Min(probs.Length, (int)(cur[^1].End / window) + 1);
+                if (j > i)
+                {
+                    double sum = 0; for (var k = i; k < j; k++) sum += probs[k];
+                    var letters = cur.Sum(w => Math.Max(1, w.Text.Count(char.IsLetter)));
+                    if (sum / (j - i) < 0.2 && cur.Sum(w => w.End - w.Start) / letters >= 0.07) res.Add((cur[0].Start, cur[^1].End));
+                }
+            }
+            cur.Clear();
+        }
+        foreach (var w in words.OrderBy(w => w.Start))
+        {
+            if (cur.Count > 0 && (w.Start - cur[^1].End > 0.6 || w.End - cur[0].Start > 7)) Close();
+            cur.Add(w);
+        }
+        Close();
+        return res;
+    }
+
+    /// <summary>Cues mostly (60 %+ of their time) inside sung phrases get "♪ " and " ♪" round their text.</summary>
+    public static int Mark(List<Cue> cues, IReadOnlyList<(double A, double B)> sung)
+    {
+        var n = 0;
+        if (sung.Count == 0) return 0;
+        foreach (var c in cues)
+        {
+            var len = c.End - c.Start;
+            if (len <= 0 || IsMarked(c.Text)) continue;
+            var inside = sung.Sum(s => Math.Max(0, Math.Min(s.B, c.End) - Math.Max(s.A, c.Start)));
+            if (inside >= 0.6 * len) { c.Text = Wrap(c.Text); n++; }
+        }
+        return n;
+    }
+
+    public static bool IsMarked(string text) => text.TrimStart().StartsWith(Note, StringComparison.Ordinal);
+
+    /// <summary>The text without the ♪ marks (and #, which some subtitles use), or the text itself when nothing else is
+    /// left ("♪ ♪" stays a sound).</summary>
+    public static string Strip(string text)
+    {
+        var t = text.Replace(Note, " ").Replace('#', ' ');
+        var flat = string.Join(' ', t.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+        return flat.Length == 0 ? text : flat;
+    }
+
+    public static string Wrap(string text) => $"{Note} {text.Trim()} {Note}";
+}

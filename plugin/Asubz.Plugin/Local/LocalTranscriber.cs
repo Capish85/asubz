@@ -185,6 +185,9 @@ public sealed class LocalTranscriber : IDisposable
     /// <summary>Clear speech in the last <see cref="TranscribeWords"/>'s audio (seconds; <see cref="Speech"/>).</summary>
     public List<(double A, double B)> LastSpeech { get; private set; } = new();
 
+    /// <summary>Sung phrases of the last <see cref="TranscribeWords"/> (<see cref="Lyrics.Sung"/>).</summary>
+    public List<(double A, double B)> LastSung { get; private set; } = new();
+
     /// <summary>Clear speech, as VAD spans in seconds: stricter than the transcriber's own threshold (which also lets
     /// speech under music through), for finding stretches the speech model wrote nothing for.</summary>
     public static List<(double A, double B)> Speech(float[] probs, int samples) =>
@@ -232,6 +235,7 @@ public sealed class LocalTranscriber : IDisposable
         LastTokenCount = probCount;
         LastForeignScore = LanguageCheck.Score(words);
         LastNonLatin = LanguageCheck.NonLatinShare(words);
+        LastSung = Lyrics.Sung(words, probs);
         return words;
     }
 

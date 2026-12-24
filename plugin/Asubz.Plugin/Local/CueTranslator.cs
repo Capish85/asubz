@@ -111,9 +111,15 @@ public static class CueTranslator
     }
 
     /// <param name="translate">Translates a list of texts, keeping their order.</param>
-    public static List<Cue> Translate(IReadOnlyList<Cue> cues, Func<IReadOnlyList<string>, string[]> translate)
+    /// Lyrics ("♪ … ♪") are translated without the marks, apart from the spoken lines round them, and marked again.
+    public static List<Cue> Translate(IReadOnlyList<Cue> original, Func<IReadOnlyList<string>, string[]> translate)
     {
-        var units = Units(cues);
+        var sung = original.Select(c => Lyrics.IsMarked(c.Text) && Lyrics.Strip(c.Text) != c.Text).ToArray();
+        var cues = original.Select((c, i) => sung[i] ? new Cue(c.Start, c.End, Lyrics.Strip(c.Text)) : c).ToList();
+        var units = new List<List<int>>();
+        foreach (var u in Units(cues))   // a unit never mixes sung and spoken lines
+            for (var p = 0; p < u.Count; p++)
+                if (p == 0 || sung[u[p]] != sung[u[p - 1]]) units.Add(new List<int> { u[p] }); else units[^1].Add(u[p]);
         var texts = units.Select(u => string.Join(' ', u.Select(i => cues[i].Text.Replace('\n', ' ')))).ToList();
         var hyp = translate(texts);
         var outp = cues.Select(c => new Cue(c.Start, c.End, c.Text)).ToList();
@@ -122,7 +128,7 @@ public static class CueTranslator
             var u = units[j];
             var parts = Split(hyp[j], u.Select(i => cues[i].Text.Length).ToList());
             for (var p = 0; p < u.Count; p++)
-                outp[u[p]] = new Cue(cues[u[p]].Start, cues[u[p]].End, CueBuilder.Wrap(parts[p]));
+                outp[u[p]] = new Cue(cues[u[p]].Start, cues[u[p]].End, sung[u[p]] && parts[p].Trim().Length > 0 ? Lyrics.Wrap(CueBuilder.Wrap(parts[p])) : CueBuilder.Wrap(parts[p]));
         }
         return ReadingTime(SplitLong(MergeEmpty(outp)));
     }

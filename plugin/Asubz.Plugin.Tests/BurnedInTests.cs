@@ -261,3 +261,40 @@ public class NamesTests
         Assert.Equal(new[] { "Jamis.", "Stilgar?", "Rabban's", "the", "Harkonnens", "Chani.", "I", "chain", "Feyd-Rautha!" }, f);
     }
 }
+
+public class LyricsTests
+{
+    private static Asubz.Plugin.Local.Word W(double s, double len, string t) => new(s, s + len, t, 1, 0.9);
+
+    [Fact]
+    public void Drawn_out_words_where_the_vad_hears_no_speech_are_sung()
+    {
+        var probs = new float[(int)(20 / (512.0 / 16000))];
+        for (var i = 0; i < probs.Length; i++) probs[i] = i * 512.0 / 16000 < 10 ? 0.9f : 0.05f;   // speech, then music
+        var words = new List<Asubz.Plugin.Local.Word>
+        {
+            W(1, 0.2, "Where"), W(1.25, 0.15, "are"), W(1.45, 0.2, "you"), W(1.7, 0.3, "going?"),            // spoken
+            W(11, 0.6, "Don't"), W(11.7, 0.5, "let"), W(12.3, 0.6, "him"), W(13, 0.5, "go."),                 // sung
+            W(15, 0.6, "Move!"), W(15.7, 0.6, "Get"), W(16.4, 0.6, "down!"),                                  // shouted over noise
+        };
+        var sung = Asubz.Plugin.Local.Lyrics.Sung(words, probs);
+        Assert.Single(sung);
+        Assert.Equal(11, sung[0].A, 3);
+        var cues = new List<Asubz.Plugin.Local.Cue> { new(1, 2, "Where are you going?"), new(11, 13.5, "Don't let him go.") };
+        Assert.Equal(1, Asubz.Plugin.Local.Lyrics.Mark(cues, sung));
+        Assert.Equal("♪ Don't let him go. ♪", cues[1].Text);
+        Assert.Equal("Where are you going?", cues[0].Text);
+    }
+
+    [Fact]
+    public void Lyrics_are_translated_without_the_marks_and_apart_from_speech()
+    {
+        var cues = new List<Asubz.Plugin.Local.Cue> { new(0, 2, "♪ Don't let him go ♪"), new(2.2, 4, "Who sings that?"), new(5, 6, "♪ ♪") };
+        var seen = new List<string>();
+        var outp = Asubz.Plugin.Local.CueTranslator.Translate(cues, t => { seen.AddRange(t); return t.Select(x => x.ToUpperInvariant()).ToArray(); });
+        Assert.Equal(new[] { "Don't let him go", "Who sings that?", "♪ ♪" }, seen);
+        Assert.Equal("♪ DON'T LET HIM GO ♪", outp[0].Text);
+        Assert.Equal("WHO SINGS THAT?", outp[1].Text);
+        Assert.Equal("♪ ♪", outp[2].Text);
+    }
+}

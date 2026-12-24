@@ -1479,3 +1479,16 @@ Dune (603 words; Cohere 76 lines, 168 words). Those lines decoded on their own: 
 1 s+ with no words (89 stretches, 197 s) decoded on its own: 1 official word gained, 302 others added (confidence 0.5:
 127; 0.7: 46 and none gained). The missed lines are where the VAD hears no speech, which Cohere's whole-audio mode
 already covers; holes inside chunks are already decoded again (run 52). Not built. Bench: SecondPassBench.
+
+## Run 108 — song lyrics marked ♪ (2026-12-24)
+
+Official subtitles mark sung lines with ♪ (Family Guy 39 of 335 lines, Rick and Morty 17 of 218); Cohere writes the
+lyrics as dialogue. Phrases of the nine accuracy clips (915 of 3+ words, 24 sung): timing alone (seconds per letter,
+sung median 0.08-0.09 against 0.055-0.06) catches 10-20 spoken phrases per sung one at any threshold; the VAD's mean
+speech probability is the better signal (sung median 0.12, spoken 0.83), and with words drawn out and no "!" (shouts
+over gunfire score low too): VAD < 0.2, >= 0.07 s per letter, 3+ words: 16 sung phrases (11 marked ♪ in the official
+subtitles, 4 lines of a country song in Landman they leave out, one more Rick and Morty lyric) against 6 spoken
+(Futurama 3, Slow Horses 3), about one per 18 minutes. Singing as clear as speech (Family Guy's numbers, VAD 0.8-0.9) is
+not caught. Since a wrong mark only changes how a line looks, they're marked "♪ … ♪", not dropped. Translation (both
+engines) takes the marks off, translates sung lines apart from spoken ones, and puts them back; "♪ ♪" alone stays a
+sound. Setting "Mark song lyrics" (on).

@@ -221,6 +221,11 @@ def guarded(texts: list[str], translate) -> list[str]:
         res[i] = parts[0] if len(spans) == 1 and not texts[i].lstrip().startswith("-") else " ".join("- " + p for p in parts)
     return res
 
+def _strip_notes(text: str) -> str:
+    """Lyrics.Strip: the text without ♪ and #, or the text itself when nothing else is left."""
+    flat = " ".join(text.replace("♪", " ").replace("#", " ").split())
+    return flat or text
+
 def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", translate=None) -> list[Cue]:
     """`translate` (texts -> translations) replaces the NLLB model, for tests."""
     if src == tgt: return cues
@@ -231,13 +236,21 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", tr
             res = tr.translate_batch(toks, target_prefix=[[NLLB[tgt]]] * len(toks), beam_size=5,
                                      max_decoding_length=256, repetition_penalty=1.1, no_repeat_ngram_size=4)
             return [sp.decode(r.hypotheses[0][1:]) for r in res]
-    units = _units(cues)
+    # lyrics ("♪ ... ♪") are translated without the marks, apart from spoken lines, and marked again (CueTranslator)
+    original = cues
+    sung = [c.text.lstrip().startswith("♪") and _strip_notes(c.text) != c.text for c in original]
+    cues = [Cue(c.start, c.end, _strip_notes(c.text)) if s else c for c, s in zip(original, sung)]
+    units = []
+    for u in _units(cues):
+        for p, i in enumerate(u):
+            if p == 0 or sung[i] != sung[u[p - 1]]: units.append([i])
+            else: units[-1].append(i)
     texts = [" ".join(cues[i].text.replace("\n", " ") for i in u) for u in units]
     hyps = guarded(texts, translate)
     out = list(cues)
     for u, hyp in zip(units, hyps):
         for i, part in zip(u, _split(hyp, [len(cues[i].text) for i in u])):
-            out[i] = Cue(cues[i].start, cues[i].end, _wrap(part))
+            out[i] = Cue(cues[i].start, cues[i].end, f"♪ {_wrap(part).strip()} ♪" if sung[i] and part.strip() else _wrap(part))
     return _reading_time(_split_long(_merge_empty(out)))
 
 def _split_long(cues: list[Cue]) -> list[Cue]:

@@ -538,10 +538,10 @@ public sealed class SubtitleGenerator : IDisposable
             _log.LogInformation("Asubz: {Path}: {Cues} lines of foreign dialogue from the forced English subtitles ({Which})", item.Path, forcedLines.Count, ft.Label);
         }
         var burned = new List<Cue>();
-        List<Word> words = new(); List<(double A, double B)> heard = new();
+        List<Word> words = new(); List<(double A, double B)> heard = new(), sung = new();
         if (hardsub is null && fromText is null)
         {
-            try { (words, heard) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct).ConfigureAwait(false); }
+            try { (words, heard, sung) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct).ConfigureAwait(false); }
             catch (NotEnglishException) when (cfg.ReadBurnedInSubtitles)
             {
                 hardsub = await HardsubAsync(item, video, threads, skip, ct).ConfigureAwait(false);
@@ -585,6 +585,8 @@ public sealed class SubtitleGenerator : IDisposable
                 words = kept;
             }
             cues = CueBuilder.Build(words);
+            if (cfg.MarkSongLyrics && Lyrics.Mark(cues, sung) is var marked and > 0)
+                _log.LogInformation("Asubz: {Path}: {Count} lines marked as song lyrics", item.Path, marked);
         }
         var srts = new Dictionary<string, string>();
         if (missing.Contains("en")) srts["en"] = Srt.Write(cues);   // burned-in lines are on screen in English already
@@ -710,7 +712,7 @@ public sealed class SubtitleGenerator : IDisposable
 
     /// <summary>English words from the audio (built-in engine). Throws <see cref="SkipItemException"/> when there is no
     /// speech or it isn't English.</summary>
-    private async Task<(List<Word> Words, List<(double A, double B)> Speech)> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, ModelStore.ModelSet speech, int threads, double asrShare,
+    private async Task<(List<Word> Words, List<(double A, double B)> Speech, List<(double A, double B)> Sung)> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, ModelStore.ModelSet speech, int threads, double asrShare,
         Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
     {
         if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, audio.Channels > 2 ? 2 : 1) is { } full) throw new EngineUnavailableException(full);
@@ -748,7 +750,7 @@ public sealed class SubtitleGenerator : IDisposable
                 throw new EngineUnavailableException($"the built-in speech engine cannot run on this platform ({Local.NativeLoader.Rid()}): {e.Message}", e);
             }
             var made = tr.TranscribeWords(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
-            return (made, tr.LastConfidence, tr.LastForeignScore, tr.LastTokenCount, tr.LastNonLatin, tr.LastSpeech);
+            return (made, tr.LastConfidence, tr.LastForeignScore, tr.LastTokenCount, tr.LastNonLatin, (tr.LastSpeech, tr.LastSung));
         }).ConfigureAwait(false);
         var cues = CueBuilder.Build(words);
         _log.LogInformation("Asubz: {Path}: {Cues} English cues in {Sec:F0} s ({Threads} threads, confidence {Conf}, foreign score {Foreign})", item.Path, cues.Count,
@@ -757,7 +759,7 @@ public sealed class SubtitleGenerator : IDisposable
 
         if (cues.Count == 0) throw new SkipItemException("no speech found");
         if (LanguageCheck.NotEnglish(foreign, confidence, tokens, nonLatin) is { } why) throw new NotEnglishException(why);
-        return (words, heard);
+        return (words, heard.LastSpeech, heard.LastSung);
     }
 
     /// <summary>Why a video looks only partly downloaded, or null. ffmpeg reads such a file to where it ends ("File ended
