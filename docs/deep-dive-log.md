@@ -1733,3 +1733,12 @@ tests pass; the line wrapper puts two dashed turns on their own lines. Fixed on 
 showed only en / sv / es, so subtitles in the newer languages never appeared there; it now lists every language that
 has subtitles (English, Swedish, Spanish first). The model estimate now counts the voice model (speaker dashes) and
 says when the 650 MB model for other languages is still to come (fetched only when a video needs it).
+
+## Run 129 — translation paths and the Swedish clip with dashes (2026-12-24)
+
+Checked: every translation model load passes the target token (Norwegian's >>nob<<); the steps that use word
+confidence (silent-word filter: no voice and unsure; lyrics: voice detector and drawn-out words, no confidence) don't
+penalise other languages; the Swedish clip run with speaker dashes on gives no false ♪ lines and one dashed exchange,
+kept through the English and Spanish translations. No bug found. README: the GPU engine section now says it handles
+every language and what an engine older than 0.6 does with the newer languages (run 124); known limits mention
+English speech under another tag (run 125).

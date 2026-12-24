@@ -86,7 +86,7 @@ metadata folder for the item when the media folder is read-only); Jellyfin shows
   page: **⋯ → Edit subtitles → Search**, then "Make … subtitles with Asubz" (Jellyfin logs this as a subtitle that
   could not be handed over at once, which is how the work is queued without touching any Jellyfin file).
 
-## Optional: GPU engine (Swedish, Spanish, best accuracy)
+## Optional: GPU engine (every spoken language, best accuracy)
 On a machine with an NVIDIA GPU (12 GB tested: RTX 3060), Python 3.13 and ffmpeg:
 ```powershell
 cd engine
@@ -95,6 +95,8 @@ cd engine
 ```
 Then on the plugin page tick **Use a separate Asubz engine**, set the Engine URL (`http://<gpu-machine>:8765`) and the
 same API key, and press **Check engine**. The first job downloads its models (~6 GB).
+An engine older than 0.6 makes only Swedish and Spanish: languages picked under "More languages" are then left out
+(and asked for again every 6 hours) until it is updated; Swedish and Spanish are still made.
 
 ## Build / test
 ```powershell
@@ -126,7 +128,8 @@ the version (with its MD5 checksum) to `manifest.json` on `main`. Jellyfin serve
   to English and from there to the other languages; rougher than English (78% of the words of a Swedish reality show).
   It prefers an English audio track; audio tagged with another language (Japanese, Korean...) or with no speech is
   skipped and listed on the plugin page, unless the video has English subtitles (in the file, beside it or burned in) to
-  translate. Untagged audio is taken as English unless the release name says otherwise (`Show.S01.SWEDiSH.WEB-DL...`).
+  translate. Untagged audio is taken as English unless the release name says otherwise (`Show.S01.SWEDiSH.WEB-DL...`);
+  audio tagged with another language whose speech turns out to be English is handled as English (the log says so).
   The GPU engine handles every language.
 - Single video files only: DVD/Blu-ray folders, ISO images, `.strm` links and multi-part films are skipped.
 - The built-in engine needs about 1.3 GB of free memory (2.6 GB with Cohere Transcribe 2 Nano); with less it doesn't start (the run stops with a message on the
