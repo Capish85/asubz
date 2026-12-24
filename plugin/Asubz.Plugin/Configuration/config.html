@@ -235,7 +235,11 @@
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label><input is="emby-checkbox" type="checkbox" id="CheckSubtitleTiming" /><span>Check their timing first</span></label>
                             <div class="fieldDescription">Six short stretches of audio are checked for speech, and when the English subtitles are clearly early,
-                                late or made for another frame rate, the translations get corrected times. The English file itself is not changed.</div>
+                                late or made for another frame rate, the translations get corrected times. The English file itself is not changed unless the next box is ticked.</div>
+                        </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label><input is="emby-checkbox" type="checkbox" id="FixEnglishSubtitleTiming" /><span>Correct the English .srt file too</span></label>
+                            <div class="fieldDescription">Only the times in the file are changed; the file as it was is kept beside it as name.srt.asubz-original.</div>
                         </div>
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label><input is="emby-checkbox" type="checkbox" id="ReadBurnedInSubtitles" /><span>Read subtitles burned into the picture</span></label>
@@ -408,7 +412,7 @@
     (function () {
         var page = document.querySelector('#AsubzConfigPage');
         var pluginId = '6f1c2a4e-3b7d-4c55-9a0e-5d8b1e2f7a10';
-        var ids = ['UseRemoteEngine','GenerateEnglish','GenerateSwedish','GenerateSpanish','TagGeneratedFiles','TranslateFromSubtitles','CheckSubtitleTiming','ReadBurnedInSubtitles','SkipIntrosAndCredits','FixCharacterNames','MarkSongLyrics','TimeToShotChanges','AutoProcessNewItems','PauseWhilePlaying','UseTimeWindow','QueueNextEpisode'];
+        var ids = ['UseRemoteEngine','GenerateEnglish','GenerateSwedish','GenerateSpanish','TagGeneratedFiles','TranslateFromSubtitles','CheckSubtitleTiming','FixEnglishSubtitleTiming','ReadBurnedInSubtitles','SkipIntrosAndCredits','FixCharacterNames','MarkSongLyrics','TimeToShotChanges','AutoProcessNewItems','PauseWhilePlaying','UseTimeWindow','QueueNextEpisode'];
         var timer = null, searchTimer = null, searchSeq = 0, health = null;
         function q(s) { return page.querySelector(s); }
         function intOr0(sel) { var v = parseInt(q(sel).value, 10); return isNaN(v) || v < 0 ? 0 : v; }

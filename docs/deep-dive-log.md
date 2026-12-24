@@ -1505,3 +1505,11 @@ failures leave the speech timing. Setting "Time subtitles to shot changes" (on).
 Jinn."): 3-5% of official cues. A voice-pitch jump between two sentences sharing an official cue, 147 pairs on six
 clips (46 with a change of speaker): 4 semitones catches 32 of 46 changes but also 37 of 101 same-speaker pairs; no
 threshold is usable. Dashes need a speaker model: not built.
+
+## Run 110 — correcting the English .srt itself (2026-12-24)
+
+Run 89's timing check corrects only the copy that is translated. New setting "Correct the English .srt file too" (off:
+Asubz doesn't change files it didn't make): when the check corrects an external English .srt, only the times of its
+"-->" lines are rewritten, byte for byte otherwise (read as Latin-1, so a non-UTF-8 file, its tags and its line ends
+stay as they were), through a temporary file; the file as it was before is kept as name.srt.asubz-original (not a
+subtitle extension, so Jellyfin doesn't list it). An I/O failure is logged and the translations are still timed right.

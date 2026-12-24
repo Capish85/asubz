@@ -55,6 +55,10 @@ public class PluginConfiguration : BasePluginConfiguration
     /// minute of video.</summary>
     public bool TimeToShotChanges { get; set; } = true;
 
+    /// <summary>When <see cref="CheckSubtitleTiming"/> corrects a video's English .srt, the file itself is corrected too
+    /// (its times only; kept as it was in "name.srt.asubz-original"). Off: Asubz doesn't change files it didn't make.</summary>
+    public bool FixEnglishSubtitleTiming { get; set; }
+
     /// <summary>Generate subtitles for newly added movies/episodes automatically (in the background, one at a time).</summary>
     public bool AutoProcessNewItems { get; set; } = true;
 

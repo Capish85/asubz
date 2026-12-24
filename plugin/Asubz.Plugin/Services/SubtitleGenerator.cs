@@ -62,6 +62,27 @@ public sealed class SubtitleGenerator : IDisposable
     private readonly MediaBrowser.Controller.MediaSegments.IMediaSegmentManager? _segments;
     private readonly ILibraryManager? _library;
 
+    /// <summary>The English .srt corrected in place (<see cref="SubtitleSync.Retime"/>), the file as it was kept beside it.
+    /// Never fails the video: the translations are made from the corrected copy either way.</summary>
+    private void FixEnglishFile(BaseItem item, string file, SubtitleSync.Result r)
+    {
+        try
+        {
+            var before = File.ReadAllBytes(file);
+            var after = SubtitleSync.Retime(before, r);
+            if (after.AsSpan().SequenceEqual(before)) return;
+            File.WriteAllBytes(SubtitleSync.OriginalPath(file), before);
+            var tmp = file + ".asubz-tmp";
+            File.WriteAllBytes(tmp, after);
+            File.Move(tmp, file, overwrite: true);
+            _log.LogInformation("Asubz: {Path}: timing of {File} corrected in the file (the file as it was: {Original})", item.Path, Path.GetFileName(file), Path.GetFileName(SubtitleSync.OriginalPath(file)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _log.LogInformation("Asubz: {Path}: could not correct {File} ({Error}); the translations are timed right", item.Path, Path.GetFileName(file), e.Message);
+        }
+    }
+
     /// <summary>Cue edges moved onto the video's shot changes (<see cref="ShotChanges"/>). Never fails the video: when the
     /// cuts can't be found, the cues stay as they are.</summary>
     private async Task<List<Cue>> ShotChangesAsync(BaseItem item, List<Cue> cues, CancellationToken ct)
@@ -491,10 +512,13 @@ public sealed class SubtitleGenerator : IDisposable
                 {
                     try
                     {
-                        var (fixedCues, note) = await SubtitleSync.CheckAsync(_encoder.EncoderPath, TempFolder, item.Path, audio,
+                        var (fixedCues, note, applied) = await SubtitleSync.CheckAsync(_encoder.EncoderPath, TempFolder, item.Path, audio,
                             TimeSpan.FromTicks(item.RunTimeTicks.Value).TotalSeconds, got, ct).ConfigureAwait(false);
                         fromText = fixedCues;
                         _log.LogInformation("Asubz: {Path}: English subtitles {Note}", item.Path, note);
+                        if (applied is not null && cfg.FixEnglishSubtitleTiming && english is { ExternalPath: { } file, Image: false }
+                            && Path.GetExtension(file).Equals(".srt", StringComparison.OrdinalIgnoreCase))
+                            FixEnglishFile(item, file, applied);
                     }
                     catch (Exception e) when (e is not OperationCanceledException)
                     {

@@ -327,3 +327,19 @@ public class ShotChangeTests
         Assert.Contains("scale=160:-2,select='gt(scene,0.3)',showinfo", Asubz.Plugin.Services.ShotChangeReader.Args("v.mkv"));
     }
 }
+
+public class RetimeTests
+{
+    [Fact]
+    public void Only_the_times_change_byte_for_byte()
+    {
+        var latin1 = System.Text.Encoding.Latin1;
+        var srt = "1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Café</i> 10:00:00,000 --> stays\r\n\r\n2\r\n00:59:59,900 --> 01:00:01,000 X1:10 Y1:20\r\nB\r\n";
+        var bytes = latin1.GetBytes(srt);   // a Latin-1 file, not UTF-8
+        var r = new Asubz.Plugin.Services.SubtitleSync.Result(2.5, 1.0, 0.5, 0.2, 1, 6);
+        var outp = latin1.GetString(Asubz.Plugin.Services.SubtitleSync.Retime(bytes, r));
+        Assert.Equal("1\r\n00:00:03,500 --> 00:00:05,000\r\n<i>Café</i> 10:00:00,000 --> stays\r\n\r\n2\r\n01:00:02,400 --> 01:00:03,500 X1:10 Y1:20\r\nB\r\n", outp);
+        var early = new Asubz.Plugin.Services.SubtitleSync.Result(-5, 1.0, 0.5, 0.2, 1, 6);
+        Assert.StartsWith("1\r\n00:00:00,000 --> 00:00:00,000", latin1.GetString(Asubz.Plugin.Services.SubtitleSync.Retime(bytes, early)));
+    }
+}

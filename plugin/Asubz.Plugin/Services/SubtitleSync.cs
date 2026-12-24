@@ -90,7 +90,7 @@ public static class SubtitleSync
 
     /// <summary>Checks <paramref name="cues"/> against the video's audio and returns them corrected when that is clearly
     /// right, with a sentence for the log.</summary>
-    public static async Task<(List<Cue> Cues, string Note)> CheckAsync(string ffmpeg, string tempFolder, string video, AudioCandidate audio,
+    public static async Task<(List<Cue> Cues, string Note, Result? Applied)> CheckAsync(string ffmpeg, string tempFolder, string video, AudioCandidate audio,
         double videoSeconds, IReadOnlyList<Cue> cues, CancellationToken ct)
     {
         using var vad = new SileroVad(Assets.Read("silero_vad_v6.onnx"));
@@ -99,9 +99,30 @@ public static class SubtitleSync
         var what = r.Ratio == 1 ? $"{r.Shift:+0.00;-0.00} s" : $"speed ×{r.Ratio:F4}, {r.Shift:+0.00;-0.00} s";
         var fit = FormattableString.Invariant($"fit {r.Before:F2} → {r.Fit:F2}, {r.Agree * r.Samples:F0} of {r.Samples} samples agree");
         return Worth(r, videoSeconds)
-            ? (Apply(cues, r), FormattableString.Invariant($"timing corrected by {what} ({fit})"))
-            : (cues.ToList(), FormattableString.Invariant($"timing kept (best {what}, {fit})"));
+            ? (Apply(cues, r), FormattableString.Invariant($"timing corrected by {what} ({fit})"), r)
+            : (cues.ToList(), FormattableString.Invariant($"timing kept (best {what}, {fit})"), null);
     }
+
+    /// <summary>An .srt file's bytes with only the times of its "-->" lines corrected: text, tags, line ends and the
+    /// encoding (UTF-8 or not) stay byte for byte (Latin-1 maps every byte to one character and back).</summary>
+    public static byte[] Retime(byte[] srt, Result r)
+    {
+        var latin1 = System.Text.Encoding.Latin1;
+        var text = latin1.GetString(srt);
+        string T(System.Text.RegularExpressions.Match m)
+        {
+            var t = int.Parse(m.Groups[1].Value) * 3600 + int.Parse(m.Groups[2].Value) * 60 + int.Parse(m.Groups[3].Value) + int.Parse(m.Groups[5].Value) / 1000.0;
+            var ms = (long)Math.Round(Math.Max(0, r.Ratio * t + r.Shift) * 1000);
+            return $"{ms / 3600000:00}:{ms / 60000 % 60:00}:{ms / 1000 % 60:00}{m.Groups[4].Value}{ms % 1000:000}";
+        }
+        var res = System.Text.RegularExpressions.Regex.Replace(text, @"^[^\S\n]*\d+:\d\d:\d\d[,.]\d+[^\S\n]*-->[^\n]*$", line =>
+            System.Text.RegularExpressions.Regex.Replace(line.Value, @"(\d+):(\d\d):(\d\d)([,.])(\d{3})", T), System.Text.RegularExpressions.RegexOptions.Multiline);
+        return latin1.GetBytes(res);
+    }
+
+    /// <summary>Where <see cref="Retime"/> keeps a subtitle file as it was before its timing was corrected: not a
+    /// subtitle extension, so Jellyfin doesn't list it.</summary>
+    public static string OriginalPath(string path) => path + ".asubz-original";
 
     public static List<Cue> Apply(IEnumerable<Cue> cues, Result r) =>
         cues.Select(c => new Cue(Math.Max(0, r.Ratio * c.Start + r.Shift), Math.Max(0, r.Ratio * c.End + r.Shift), c.Text))
