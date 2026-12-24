@@ -147,3 +147,18 @@ public class UpperCaseTagTests
     public void Upper_case_tags_after_the_video_name_are_languages(string sub, string media, string? expected) =>
         Assert.Equal(expected, Asubz.Plugin.Services.SubtitleNaming.FromFileName(sub, media));
 }
+
+public class EnglishShareTests
+{
+    private static List<Asubz.Plugin.Local.Word> Ws(string text, int times) =>
+        Enumerable.Repeat(text.Split(' '), times).SelectMany(x => x).Select((t, i) => new Asubz.Plugin.Local.Word(i, i + 0.5, t)).ToList();
+
+    [Fact]
+    public void English_speech_is_told_from_swedish_and_german()
+    {
+        Assert.InRange(Asubz.Plugin.Local.LanguageCheck.EnglishShare(Ws("I don't know what you want from me, but it's not here.", 20))!.Value, 0.3, 1);
+        Assert.InRange(Asubz.Plugin.Local.LanguageCheck.EnglishShare(Ws("Jag vet inte vad du vill, men det är inte här i dag.", 20))!.Value, 0, 0.05);
+        Assert.InRange(Asubz.Plugin.Local.LanguageCheck.EnglishShare(Ws("Ich weiß nicht, was du willst, aber es ist nicht hier.", 20))!.Value, 0, 0.05);
+        Assert.Null(Asubz.Plugin.Local.LanguageCheck.EnglishShare(Ws("Hello there.", 3)));
+    }
+}

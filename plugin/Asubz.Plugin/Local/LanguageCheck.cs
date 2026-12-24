@@ -51,6 +51,34 @@ public static class LanguageCheck
         return letters < MinLetters ? null : other / (double)letters;
     }
 
+    // the commonest English words, less those other languages use too ("in", "was", "so", "no", "a", "i", "die", "me")
+    private static readonly HashSet<string> Common = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "the", "you", "to", "and", "that", "it", "of", "what", "this", "for", "my", "your", "have", "be", "we", "do", "not",
+        "are", "he", "with", "on", "just", "all", "she", "they", "know", "but", "if", "get", "can", "don't", "it's", "i'm",
+        "him", "her", "there", "here", "like", "going", "right", "about", "would", "one", "out", "up", "now", "how", "why",
+        "who", "when", "well", "yeah", "okay", "oh", "got", "think", "want", "come", "go",
+    };
+
+    /// <summary>Share of the words that are the commonest English ones (null under <see cref="MinWords"/> words). Run 125
+    /// on subtitles: English 0.36-0.44 (four TV episodes, a Swedish show's English subtitles), Swedish and Spanish
+    /// 0.000-0.011, Parakeet v3's Swedish transcript 0.002.</summary>
+    public static double? EnglishShare(IReadOnlyList<Word> words)
+    {
+        int n = 0, common = 0;
+        foreach (var w in words)
+        {
+            var t = new string(w.Text.Where(c => char.IsLetter(c) || c == '\'').ToArray()).Trim('\'');
+            if (t.Length == 0) continue;
+            n++;
+            if (Common.Contains(t)) common++;
+        }
+        return n < MinWords ? null : common / (double)n;
+    }
+
+    /// <summary>At or over this the speech is English, whatever the audio's tag says.</summary>
+    public const double EnglishShareThreshold = 0.15;
+
     public const int MinLetters = 200;
     public const double NonLatinThreshold = 0.10;
 

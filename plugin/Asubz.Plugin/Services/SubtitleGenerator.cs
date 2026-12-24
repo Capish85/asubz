@@ -650,6 +650,14 @@ public sealed class SubtitleGenerator : IDisposable
                 hardsub = await HardsubAsync(item, video, threads, skip, ct).ConfigureAwait(false);
                 if (hardsub is null) throw;
             }
+            // audio tagged as another language that is English after all (a wrong tag, an English film from a Swedish
+            // release): the transcript is English, so it is treated as English from here (run 125)
+            if (spoken is not null && hardsub is null && LanguageCheck.EnglishShare(words) is { } share && share >= LanguageCheck.EnglishShareThreshold)
+            {
+                _log.LogWarning("Asubz: {Path}: the audio is tagged {Lang} but the speech is English ({Share:P0} common English words); treated as English",
+                    item.Path, spoken.Name, share);
+                spoken = null; needEnglish = false;
+            }
         }
         if (hardsub is not null)
         {
@@ -722,7 +730,12 @@ public sealed class SubtitleGenerator : IDisposable
             var from = 10 + asrShare + (85 - asrShare) * t / targets.Count;
             var span = (85 - asrShare) / targets.Count;
             var started = DateTime.UtcNow;
-            var mtDir = dirs[ModelStore.Translation(lang)];
+            if (!dirs.TryGetValue(ModelStore.Translation(lang), out var mtDir))   // the tagged language, when the speech was English
+                try { mtDir = dirs[ModelStore.Translation(lang)] = await Models.EnsureAsync(ModelStore.Translation(lang), null, ct).ConfigureAwait(false); }
+                catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or TimeoutException or TaskCanceledException && !ct.IsCancellationRequested)
+                {
+                    throw new EngineUnavailableException($"could not download a model: {e.Message}", e);
+                }
             var translated = await LowPriority.Run(() =>
             {
                 var mt = Loaded.Get("mt-" + lang, $"{mtDir}|{threads}", () => Load($"{lang} translation model", mtDir, ModelStore.Translation(lang), () => new OpusMt(mtDir, threads, ModelStore.TranslationToken(lang))));
@@ -736,7 +749,7 @@ public sealed class SubtitleGenerator : IDisposable
         Quality.Set(item.Path, new QualityStore.Entry
         {
             Name = DisplayName(item), Source = hardsub is not null ? "burned-in" : fromText is not null ? "subtitles" : "transcribed",
-            Model = transcribed ? (spoken is not null ? $"parakeet-v3 ({spoken.Code})" : cfg.SpeechModel) : null, Words = transcribed ? words.Count : 0,
+            Model = transcribed ? (speech == ModelStore.ParakeetV3 ? $"parakeet-v3 ({spoken?.Code ?? "en"})" : cfg.SpeechModel) : null, Words = transcribed ? words.Count : 0,
             UnsureShare = transcribed ? QualityStore.UnsureShareOf(words) : null, BurnedLines = burned.Count, WhenUtc = DateTime.UtcNow,
         });
         return srts;

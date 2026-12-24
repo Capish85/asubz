@@ -1694,3 +1694,14 @@ older than 0.6 (it accepts only Swedish and Spanish), ticking any of the new lan
 "stopped" notice every run. Now the refused languages are remembered for 6 hours per engine address, the job is sent
 again with the rest, and until then the engine isn't asked for them (no job only for a refused language); a video
 that needs nothing else waits. Test with a fake engine that refuses.
+
+## Run 125 — English speech under another language's tag (2026-12-24)
+
+The run 119 path trusted the audio's tag: an English film whose track is tagged "swe" (wrong tags, Swedish releases)
+would be transcribed by Parakeet v3 and then treated as Swedish. The "Swedish" subtitle would have been the English
+transcript and the English one Swedish→English output of English text. New check: the share of the commonest
+English words (less those other languages use too). Measured on subtitles: English 0.36-0.44, Swedish and Spanish
+0.000-0.011, Parakeet v3's Swedish transcript 0.002; threshold 0.15, at least 150 words. Over it, the transcript is
+handled as English (name fixes and burned-in reading too) and the tagged language is translated from it, its model
+fetched then. End to end: a 3-minute English clip tagged Swedish (Scarpetta) gives an English transcript and a real
+Swedish translation (26 s); the Swedish clip still goes the Swedish way (28 s).
