@@ -182,11 +182,21 @@ public sealed class LocalTranscriber : IDisposable
     /// <summary><see cref="LanguageCheck.NonLatinShare"/> of the words the last <see cref="TranscribeWords"/> returned.</summary>
     public double? LastNonLatin { get; private set; }
 
+    /// <summary>Clear speech in the last <see cref="TranscribeWords"/>'s audio (seconds; <see cref="Speech"/>).</summary>
+    public List<(double A, double B)> LastSpeech { get; private set; } = new();
+
+    /// <summary>Clear speech, as VAD spans in seconds: stricter than the transcriber's own threshold (which also lets
+    /// speech under music through), for finding stretches the speech model wrote nothing for.</summary>
+    public static List<(double A, double B)> Speech(float[] probs, int samples) =>
+        SileroVad.SpeechTimestamps(probs, samples, threshold: 0.5f, minSpeechMs: 500, minSilenceMs: 300, speechPadMs: 100)
+            .Select(s => (s.Start / (double)SampleRate, s.End / (double)SampleRate)).ToList();
+
     public List<Word> TranscribeWords(short[] pcm, IProgress<double>? progress, CancellationToken ct)
     {
         double probSum = 0; var probCount = 0;
         LastConfidence = null; LastHolesFilled = 0;
         var probs = _vad.Probabilities(pcm, ct);
+        LastSpeech = Speech(probs, pcm.Length);
         var spans = SileroVad.SpeechTimestamps(probs, pcm.Length, threshold: _o.VadThreshold, minSpeechMs: _o.MinSpeechMs,
             minSilenceMs: _o.MinSilenceMs, speechPadMs: _o.SpeechPadMs);
         if ((_o.CoverAll ?? _cohere is not null) && pcm.Length > 0) spans = new List<(int Start, int End)> { (0, pcm.Length) };

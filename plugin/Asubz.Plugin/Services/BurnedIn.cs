@@ -43,9 +43,39 @@ public static class BurnedIn
         return res;
     }
 
+    /// <summary>Clear speech the speech model wrote no word for, in pieces of a second or more (words padded by 0.2 s).
+    /// Cohere Transcribe often writes nothing at all for a language it doesn't know, where Parakeet guesses: measured on
+    /// Dune: Part Two, its unsure stretches alone reached 28 of the 64 burned-in lines.</summary>
+    public static List<(double A, double B)> Wordless(IEnumerable<(double A, double B)> speech, IReadOnlyList<Word> words, double minLen = 1.0)
+    {
+        var res = new List<(double, double)>();
+        var sorted = words.OrderBy(w => w.Start).ToList();
+        var k = 0;
+        foreach (var (a, b) in speech.OrderBy(s => s.A))
+        {
+            while (k < sorted.Count && sorted[k].End + 0.2 < a) k++;
+            var at = a;
+            for (var i = k; i < sorted.Count && sorted[i].Start - 0.2 < b; i++)
+            {
+                var ws = sorted[i].Start - 0.2;
+                if (ws - at >= minLen) res.Add((at, ws));
+                at = Math.Max(at, sorted[i].End + 0.2);
+            }
+            if (b - at >= minLen) res.Add((at, b));
+        }
+        return res;
+    }
+
+    /// <summary>Longest window read in one go: a window's frames are held in memory (~0.5 MB each, 2 a second).</summary>
+    public const double MaxWindow = 20;
+
     /// <summary>Windows grown by <paramref name="pad"/> on both sides, overlapping ones joined, the total capped at
-    /// <paramref name="max"/> seconds.</summary>
-    public static List<(double A, double B)> Merge(IEnumerable<(double A, double B)> spans, double pad = 0.5, double max = MaxSeconds)
+    /// <paramref name="max"/> seconds, and cut into pieces of at most <see cref="MaxWindow"/> seconds.</summary>
+    public static List<(double A, double B)> Merge(IEnumerable<(double A, double B)> spans, double pad = 0.5, double max = MaxSeconds) =>
+        Join(spans, pad, max).SelectMany(w => Enumerable.Range(0, (int)Math.Ceiling((w.B - w.A) / MaxWindow - 1e-9))
+            .Select(i => (w.A + i * MaxWindow, Math.Min(w.B, w.A + (i + 1) * MaxWindow)))).ToList();
+
+    private static List<(double A, double B)> Join(IEnumerable<(double A, double B)> spans, double pad, double max)
     {
         var res = new List<(double A, double B)>();
         foreach (var (a, b) in spans.OrderBy(s => s.A))
@@ -98,7 +128,24 @@ public static class BurnedIn
         // the next line replaces this one on screen
         for (var i = 0; i + 1 < res.Count; i++)
             if (res[i].End > res[i + 1].Start - CueBuilder.Gap) res[i].End = Math.Max(res[i].Start + 0.3, res[i + 1].Start - CueBuilder.Gap);
-        return res;
+        return Punctuate(res);
+    }
+
+    /// <summary>Burned-in subtitles often leave out the final full stop ("We bless our brother, Jamis"); the translator
+    /// joins cues into sentences until one ends, so such a line was translated together with whatever was said next.
+    /// A line gets a full stop unless it ends in other punctuation or the next line, right after it, goes on in lower case
+    /// ("His presence today, watching over" / "a spectacle of blood and honor").</summary>
+    public static List<Cue> Punctuate(List<Cue> lines)
+    {
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var t = lines[i].Text.TrimEnd();
+            if (t.Length == 0 || char.IsPunctuation(t[^1]) && t[^1] != '\'' && t[^1] != '-') continue;
+            var next = i + 1 < lines.Count && lines[i + 1].Start - lines[i].End < 1.0 ? lines[i + 1].Text.TrimStart() : "";
+            if (next.Length > 0 && char.IsLower(next[0])) continue;
+            lines[i].Text = t + ".";
+        }
+        return lines;
     }
 
     /// <summary>Two readings of the same subtitle: their letters, lower case, mostly alike (a misread letter or two, a
@@ -144,8 +191,9 @@ public static class BurnedIn
     };
 
     /// <summary>Reads the frames of each window and the text in them. Windows that ffmpeg can't read are skipped.</summary>
+    /// <param name="yieldWhen">Checked between windows: when true, <see cref="YieldException"/> (someone started watching).</param>
     public static async Task<List<Seen>> ReadAsync(string ffmpeg, string video, int width, int height, IReadOnlyList<(double A, double B)> windows,
-        ScreenText reader, CancellationToken ct)
+        ScreenText reader, CancellationToken ct, Func<bool>? yieldWhen = null)
     {
         var bh = BandHeight(width, height);
         var frameBytes = FrameWidth * bh * 3;
@@ -153,6 +201,7 @@ public static class BurnedIn
         foreach (var (a, b) in windows)
         {
             ct.ThrowIfCancellationRequested();
+            if (yieldWhen?.Invoke() == true) throw new YieldException("someone started watching");
             var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
             foreach (var arg in FrameArgs(video, a, b - a, bh)) psi.ArgumentList.Add(arg);
             byte[] raw;

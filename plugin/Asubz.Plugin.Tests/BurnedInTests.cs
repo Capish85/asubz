@@ -45,11 +45,48 @@ public class BurnedInTests
         };
         var c = BurnedIn.Lines(f);
         Assert.Equal(2, c.Count);
-        Assert.Equal("We bless our brother, Jamis", c[0].Text);
+        Assert.Equal("We bless our brother, Jamis.", c[0].Text);   // full stop added
         Assert.Equal(99.75, c[0].Start, 3);
         Assert.True(c[0].End <= c[1].Start);                    // the next line replaces it
-        Assert.Equal("To the well, our water we return", c[1].Text);
+        Assert.Equal("To the well, our water we return.", c[1].Text);
         Assert.Equal(103.5, c[1].End, 3);
+    }
+
+    [Fact]
+    public void Lines_without_an_end_get_a_full_stop_unless_the_next_goes_on()
+    {
+        var l = BurnedIn.Punctuate(new List<Cue>
+        {
+            new(1, 2, "His presence today, watching over"), new(2.1, 3, "a spectacle of blood and honor"),
+            new(5, 6, "He does!"), new(8, 9, "Muad'Dib"),
+        });
+        Assert.Equal(new[] { "His presence today, watching over", "a spectacle of blood and honor.", "He does!", "Muad'Dib." }, l.Select(c => c.Text));
+        // so the translator takes each line on its own, not with what is said next
+        Assert.Equal(2, CueTranslator.Units(new List<Cue> { new(1, 2, "We bless our brother, Jamis."), new(2.2, 3, "Thank you.") }).Count);
+    }
+
+    [Fact]
+    public void Wordless_finds_speech_the_model_wrote_nothing_for()
+    {
+        var words = new List<Word> { W(10.0, "Hello", 0.9), W(10.4, "there.", 0.9) };   // 10.0-10.7
+        var w = BurnedIn.Wordless(new[] { (8.0, 14.0), (20.0, 20.5) }, words);
+        Assert.Equal(2, w.Count);
+        Assert.Equal((8.0, 9.8), (w[0].A, Math.Round(w[0].B, 3)));
+        Assert.Equal((10.9, 14.0), (Math.Round(w[1].A, 3), w[1].B));
+    }
+
+    [Fact]
+    public void Long_windows_are_read_in_pieces()
+    {
+        var m = BurnedIn.Merge(new[] { (100.0, 145.0) }, pad: 0);
+        Assert.Equal(new[] { (100.0, 120.0), (120.0, 140.0), (140.0, 145.0) }, m);
+    }
+
+    [Fact]
+    public async Task Reading_stops_when_someone_starts_watching()
+    {
+        await Assert.ThrowsAsync<YieldException>(() => BurnedIn.ReadAsync("ffmpeg-not-run", "v.mkv", 1920, 1080, new[] { (1.0, 2.0) }, null!,
+            CancellationToken.None, () => true));
     }
 
     [Fact]

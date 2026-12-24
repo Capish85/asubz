@@ -1419,3 +1419,14 @@ windows (339 s of video), 64 lines in 36 s, 197 nonsense words dropped. Mission:
 (false-positive check): 12 lines, all real burned-in translations of French dialogue (frames checked), one misread
 ("Ihe blink of an eye"). Bug found by a test: (1 - 0.32) printed as 0.6799999999999999 in the ffmpeg crop. Tests added.
 Not yet run inside Jellyfin.
+
+## Run 103 — review of run 102: Cohere reached under half the lines; untranslatable joins (2026-12-24)
+
+(1) With Cohere as the speech model, unsure stretches reached only 28 of the 64 burned-in lines on Dune: Part Two:
+Cohere often writes nothing for a language it doesn't know. Now clear speech (VAD 0.5) that got no word is read too
+(BurnedIn.Wordless, LocalTranscriber.LastSpeech). Result: Cohere 148 lines, Parakeet 133 (was 64); none of them matches
+an official English line nearby, so all are foreign-dialogue translations. (2) Burned-in lines mostly lack a final full
+stop, and the translator joins cues into sentences until one ends: a line was translated together with what was said
+next. Lines now get a full stop unless the next goes on in lower case. (3) Windows joined without a length limit held
+all their frames in memory (a 10-minute stretch: ~600 MB); now read in pieces of 20 s. (4) Playback starting during the
+reading was swallowed as an error and the subtitles made without the lines; it now pauses the job like the rest.

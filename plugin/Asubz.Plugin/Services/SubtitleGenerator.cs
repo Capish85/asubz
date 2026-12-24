@@ -489,10 +489,10 @@ public sealed class SubtitleGenerator : IDisposable
         }
         else
         {
-            var words = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct).ConfigureAwait(false);
+            var (words, heard) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct).ConfigureAwait(false);
             burned = forced;
             if (cfg.ReadBurnedInSubtitles)
-                burned.AddRange(await BurnedAsync(item, video, BurnedIn.Outside(BurnedIn.Unsure(words), forced), threads, ct).ConfigureAwait(false));
+                burned.AddRange(await BurnedAsync(item, video, BurnedIn.Outside(BurnedIn.Unsure(words).Concat(BurnedIn.Wordless(heard, words)), forced), threads, ct).ConfigureAwait(false));
             if (burned.Count > 0)
             {
                 // the speech model's guesses where the picture shows the translation are left out of the English
@@ -538,13 +538,13 @@ public sealed class SubtitleGenerator : IDisposable
             var dir = await Models.EnsureAsync(ModelStore.ScreenText, null, ct).ConfigureAwait(false);
             var reader = Loaded.Get("ocr", $"{dir}|{threads}", () => Load("on-screen text reader", dir, ModelStore.ScreenText, () => new ScreenText(dir, threads)));
             var started = DateTime.UtcNow;
-            var seen = await BurnedIn.ReadAsync(_encoder.EncoderPath, item.Path, video?.Width ?? 0, video?.Height ?? 0, windows, reader, ct).ConfigureAwait(false);
+            var seen = await BurnedIn.ReadAsync(_encoder.EncoderPath, item.Path, video?.Width ?? 0, video?.Height ?? 0, windows, reader, ct, _yieldWhen).ConfigureAwait(false);
             var lines = BurnedIn.Lines(seen);
             _log.LogInformation("Asubz: {Path}: {Lines} burned-in subtitle lines in {Sec:F0} s of video where the speech isn't English (read in {Took:F0} s)",
                 item.Path, lines.Count, windows.Sum(w => w.B - w.A), (DateTime.UtcNow - started).TotalSeconds);
             return lines;
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is not OperationCanceledException and not YieldException)
         {
             _log.LogInformation("Asubz: {Path}: could not read burned-in subtitles ({Error}); made without them", item.Path, e.Message);
             return new List<Cue>();
@@ -567,8 +567,7 @@ public sealed class SubtitleGenerator : IDisposable
             {
                 using var vad = new SileroVad(Assets.Read("silero_vad_v6.onnx"));
                 var probs = vad.Probabilities(pcm, ct);
-                return SileroVad.SpeechTimestamps(probs, pcm.Length, threshold: 0.5f, minSpeechMs: 500, minSilenceMs: 300, speechPadMs: 100)
-                    .Select(s => (s.Start / (double)LocalTranscriber.SampleRate, s.End / (double)LocalTranscriber.SampleRate)).ToList();
+                return LocalTranscriber.Speech(probs, pcm.Length);
             }).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OperationCanceledException and not YieldException)
@@ -581,7 +580,7 @@ public sealed class SubtitleGenerator : IDisposable
 
     /// <summary>English words from the audio (built-in engine). Throws <see cref="SkipItemException"/> when there is no
     /// speech or it isn't English.</summary>
-    private async Task<List<Word>> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, ModelStore.ModelSet speech, int threads, double asrShare,
+    private async Task<(List<Word> Words, List<(double A, double B)> Speech)> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, ModelStore.ModelSet speech, int threads, double asrShare,
         Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
     {
         if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, audio.Channels > 2 ? 2 : 1) is { } full) throw new EngineUnavailableException(full);
@@ -610,7 +609,7 @@ public sealed class SubtitleGenerator : IDisposable
 
         var started = DateTime.UtcNow;
         // below normal priority (Local.LowPriority): playback and transcoding come first
-        var (words, confidence, foreign, tokens, nonLatin) = await LowPriority.Run(() =>
+        var (words, confidence, foreign, tokens, nonLatin, heard) = await LowPriority.Run(() =>
         {
             LocalTranscriber tr;
             try { tr = Loaded.Get("asr", asrKey, () => Load("speech model", modelDir, speech, () => new LocalTranscriber(modelDir, threads))); }
@@ -619,7 +618,7 @@ public sealed class SubtitleGenerator : IDisposable
                 throw new EngineUnavailableException($"the built-in speech engine cannot run on this platform ({Local.NativeLoader.Rid()}): {e.Message}", e);
             }
             var made = tr.TranscribeWords(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
-            return (made, tr.LastConfidence, tr.LastForeignScore, tr.LastTokenCount, tr.LastNonLatin);
+            return (made, tr.LastConfidence, tr.LastForeignScore, tr.LastTokenCount, tr.LastNonLatin, tr.LastSpeech);
         }).ConfigureAwait(false);
         var cues = CueBuilder.Build(words);
         _log.LogInformation("Asubz: {Path}: {Cues} English cues in {Sec:F0} s ({Threads} threads, confidence {Conf}, foreign score {Foreign})", item.Path, cues.Count,
@@ -628,7 +627,7 @@ public sealed class SubtitleGenerator : IDisposable
 
         if (cues.Count == 0) throw new SkipItemException("no speech found");
         if (LanguageCheck.NotEnglish(foreign, confidence, tokens, nonLatin) is { } why) throw new SkipItemException(why);
-        return words;
+        return (words, heard);
     }
 
     /// <summary>Why a video looks only partly downloaded, or null. ffmpeg reads such a file to where it ends ("File ended
