@@ -62,6 +62,23 @@ public sealed class SubtitleGenerator : IDisposable
     private readonly MediaBrowser.Controller.MediaSegments.IMediaSegmentManager? _segments;
     private readonly ILibraryManager? _library;
 
+    /// <summary>The character names of the video's cast (an episode's and its series'), for <see cref="Names.Fix"/>.</summary>
+    private List<string> CastNames(BaseItem item)
+    {
+        if (_library is null) return new();
+        try
+        {
+            var people = _library.GetPeople(item).ToList();
+            if (item is MediaBrowser.Controller.Entities.TV.Episode { Series: { } series }) people.AddRange(_library.GetPeople(series));
+            return Names.FromRoles(people.Select(p => p.Role));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log.LogDebug("Asubz: {Path}: no cast ({Error})", item.Path, e.Message);
+            return new();
+        }
+    }
+
     /// <summary>Intro and credits stretches (seconds) as Jellyfin's media segments mark them; empty when none are known.</summary>
     private async Task<List<(double A, double B)>> IntroCreditsAsync(BaseItem item, PluginConfiguration cfg)
     {
@@ -550,6 +567,13 @@ public sealed class SubtitleGenerator : IDisposable
             var before = words.Count;
             words = BurnedIn.OutsideOf(words, skip);
             if (words.Count < before) _log.LogInformation("Asubz: {Path}: {Words} words left out in the intro and credits", item.Path, before - words.Count);
+            if (cfg.FixCharacterNames && CastNames(item) is { Count: > 0 } cast)
+            {
+                var fixedNames = Names.Fix(words, cast);
+                var changed = fixedNames.Count(f => !words.Contains(f));
+                if (changed > 0) _log.LogInformation("Asubz: {Path}: {Count} misheard character names fixed", item.Path, changed);
+                words = fixedNames;
+            }
             burned = forced;
             if (cfg.ReadBurnedInSubtitles)
                 burned.AddRange(await BurnedAsync(item, video, BurnedIn.Outside(BurnedIn.Unsure(words).Concat(BurnedIn.Wordless(heard, words)), forced.Concat(skipCues).ToList()), threads, ct).ConfigureAwait(false));

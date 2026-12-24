@@ -29,6 +29,7 @@
     <EmbeddedResource Include="Configuration\config.html" />
     <EmbeddedResource Include="Local\Assets\*.onnx" />
     <EmbeddedResource Include="Local\Assets\*.json" />
+    <EmbeddedResource Include="Local\Assets\*.gz" />
   </ItemGroup>
 
 </Project>

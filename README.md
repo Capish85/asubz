@@ -17,6 +17,8 @@ the plugin catalog and it works, no other software needed.
   the picture (40 frames, about 10 s); when it has them, the whole film is read (about 4 min per hour) and translated.
 - **Intros and credits:** with Jellyfin's intro/credits markers (from an intro detection plugin), theme and credits
   songs are left out of the transcript and rolling credits are never read as subtitles.
+- **Character names:** names the speech model mishears ("Ejamis", "Stogar") are corrected to the character names in
+  Jellyfin's cast list. Translations keep names as they are.
 - **Image subtitles:** a video whose only English subtitles are Blu-ray images (PGS) gets its translations from those,
   read with the same text reader (Dune, 2021: 99.4% of the words of its text track, every line at the same time).
 - **Optional GPU engine:** a separate Python service with a Parakeet + Whisper ensemble, dialogue separation and the

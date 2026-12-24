@@ -45,6 +45,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// stretches (theme songs, credits songs) are left out of the transcript, and rolling credits are not read as subtitles.</summary>
     public bool SkipIntrosAndCredits { get; set; } = true;
 
+    /// <summary>Misheard character names ("Ejamis", "Stogar") are corrected to the cast's names from the metadata.</summary>
+    public bool FixCharacterNames { get; set; } = true;
+
     /// <summary>Generate subtitles for newly added movies/episodes automatically (in the background, one at a time).</summary>
     public bool AutoProcessNewItems { get; set; } = true;
 

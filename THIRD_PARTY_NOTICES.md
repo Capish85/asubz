@@ -29,3 +29,8 @@
 
 The license texts of everything shipped (and the notices of their own third-party code) are in the `licenses/`
 folder, in the repository and in the plugin zip. The models' licenses are at the linked pages.
+
+## Word list (plugin/Asubz.Plugin/Local/Assets/words.txt.gz)
+
+The 32,333 whole words of the Helsinki-NLP Opus-MT en-sv vocabulary (Xenova/opus-mt-en-sv, revision
+33d522d806c041cdebecd549c558d22a2b9b4ea4), Apache-2.0, used to tell common words from character names.

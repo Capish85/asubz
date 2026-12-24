@@ -1455,3 +1455,15 @@ model download (a test caught 220 MB of translation models being fetched first).
 version before 0.6.0.0 get one look. (2) Jellyfin's media segments (this server: 14,576 intros, 20,193 credits): words
 in intro/outro stretches are left out (markers that would take over half the words are ignored), burned-in windows
 and hardsub lines there are not read. Settings "Leave out intros and credits" (on).
+
+## Run 106 — character names from the cast (2026-12-24)
+
+Jellyfin's people carry each actor's role ("Paul Atreides", "Chani", "Feyd-Rautha"). Role words of 4+ letters that
+are not common words (a 32,333-word list from the Opus-MT vocabulary, 94 KB embedded) are the names; a heard word
+within 1 letter (2 for 7+ letters) of a name is changed when it isn't a common word, or is one heard with under 0.6
+confidence; two words are joined when together they spell a name; plurals ("Harkonnens") stay. Dune: Part Two,
+official-subtitle words matched: Parakeet 4,450 -> 4,461, Cohere 5,199 -> 5,210 (Ejamis/Ijamis -> Jamis, Stogar ->
+Stilgar, Raban -> Rabban, Shani -> Chani...); no wrong changes in the 14/15 made. Names the model hears as several
+common words ("still girl" for Stilgar) stay. Keeping names untranslated (item 8) was measured first: Opus-MT en-sv
+copies Will, Grace, Hunter, Faith, Jamis, Stilgar as they are, so no stand-in swap was added. Setting "Correct
+character names" (on).

@@ -234,3 +234,30 @@ public class HardsubAndCreditsTests
         Assert.True(new FailureStore(state, "0.6.1.0").ShouldSkip(film));       // looked at: skipped again
     }
 }
+
+public class NamesTests
+{
+    private static Asubz.Plugin.Local.Word W(double s, string t, double p) => new(s, s + 0.3, t, 1, p);
+
+    [Fact]
+    public void Role_words_that_are_names_are_kept()
+    {
+        var n = Asubz.Plugin.Local.Names.FromRoles(new[] { "Paul Atreides", "Princess Irulan", "Feyd-Rautha", "Baron Harkonnen", "Producer", null, "Jo" });
+        Assert.Equal(new[] { "Atreides", "Irulan", "Feyd-Rautha", "Harkonnen" }, n);
+    }
+
+    [Fact]
+    public void Misheard_names_are_fixed_but_words_plurals_and_neighbours_are_not()
+    {
+        var names = new List<string> { "Jamis", "Stilgar", "Rabban", "Chani", "Harkonnen", "Feyd-Rautha" };
+        var words = new List<Asubz.Plugin.Local.Word>
+        {
+            W(0, "Ejamis.", 0.5), W(1, "Stogar?", 0.88), W(2, "Raban's", 0.6), W(3, "the", 0.99), W(3.4, "Harkonnens", 0.9),
+            W(4, "Chani.", 0.9), W(4.4, "I", 0.9),                 // already right: the next word stays
+            W(5, "chain", 0.98),                                     // a confident common word
+            W(6, "Feyd", 0.5), W(6.35, "Rautha!", 0.5),              // two words that are one name
+        };
+        var f = Asubz.Plugin.Local.Names.Fix(words, names).Select(w => w.Text).ToList();
+        Assert.Equal(new[] { "Jamis.", "Stilgar?", "Rabban's", "the", "Harkonnens", "Chani.", "I", "chain", "Feyd-Rautha!" }, f);
+    }
+}
