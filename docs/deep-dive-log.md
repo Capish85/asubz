@@ -1715,3 +1715,12 @@ Norwegian tc-big model about 350 MB. With all nine languages ticked that is abou
 Turning ORT's memory arena off halves it but translates about 50% slower, so instead the first two translation models
 stay loaded between videos and any further language's model is released right after use (reloading takes 0.5 s;
 7 s for Norwegian).
+
+## Run 127 — the subtitle check and refused languages; tag-only endings (2026-12-24)
+
+CI on Linux: green for every commit since the release. Fixed: (1) the subtitle check (which removes damaged or old
+Asubz files so they are made again) only removes a file the Generate task would make; it still counted a language a
+GPU engine refused lately (run 124) as makeable, so such a file would have been removed and not made again until the
+engine was updated. Both now use the same list (MakeableLanguages). (2) Run 123 accepted an upper-case tag after the
+video's name; "It.Follows.No.srt" beside "It.mkv" starts with that name too and would have read as Norwegian. Upper
+case now counts only when everything after the name is a tag or flag.

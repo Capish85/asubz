@@ -294,6 +294,16 @@ public sealed class SubtitleGenerator : IDisposable
         return w;
     }
 
+    /// <summary>The wanted languages the engine in use can make now: a GPU engine that refused a newer language lately
+    /// isn't asked for it (run 124), and its files aren't removed for remaking (run 127).</summary>
+    public static List<string> MakeableLanguages(PluginConfiguration cfg)
+    {
+        var wanted = WantedLanguages(cfg);
+        if (cfg.UseRemoteEngine && EngineClient.Refused(cfg.EngineUrl) is { Count: > 0 } refused)
+            wanted.RemoveAll(l => refused.Contains(l, StringComparer.OrdinalIgnoreCase));
+        return wanted;
+    }
+
     public static int Threads(PluginConfiguration cfg) =>
         cfg.CpuThreads > 0 ? Math.Min(cfg.CpuThreads, Environment.ProcessorCount) : Math.Max(1, Environment.ProcessorCount / 2);
 
@@ -340,9 +350,7 @@ public sealed class SubtitleGenerator : IDisposable
             .Select(s => SubtitleNaming.Normalize(s.Language)
                          ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null))
             .OfType<string>().ToHashSet();
-        var wanted = WantedLanguages(cfg);
-        if (cfg.UseRemoteEngine && EngineClient.Refused(cfg.EngineUrl) is { Count: > 0 } refused)   // run 124
-            wanted.RemoveAll(l => refused.Contains(l, StringComparer.OrdinalIgnoreCase));
+        var wanted = MakeableLanguages(cfg);
         foreach (var l in wanted)
             foreach (var p in OurPaths(mediaPath, l, cfg, metadataFolder))
             {

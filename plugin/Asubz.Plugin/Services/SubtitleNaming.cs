@@ -45,6 +45,8 @@ public static partial class SubtitleNaming
         // the last language word: the tag follows the title, so a title word ("English.Teacher.S01E01.swe.srt" when the
         // names differ) mustn't win (run 63); flags after the tag (".hi", ".forced", ".sdh") aren't languages here
         var parts = name.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        // only tags follow: "It.Follows.No.srt" beside "It.mkv" is another title, not Norwegian (run 127)
+        afterStem &= parts.All(p => Flags.Contains(p.Trim()) || Normalize(p) is not null || LanguageCode().IsMatch(p.Trim()));
         for (var i = parts.Length - 1; i >= 0; i--)
         {
             var p = parts[i].Trim();

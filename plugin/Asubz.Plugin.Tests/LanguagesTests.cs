@@ -144,6 +144,8 @@ public class UpperCaseTagTests
     [InlineData("/m/Stephen.King.It.srt", "/m/Other.mkv", null)]
     [InlineData("/m/Stephen.King.It.srt", "/m/Stephen.King.It.mkv", null)]
     [InlineData("/m/Stephen.King.It.it.srt", "/m/Stephen.King.It.mkv", "it")]
+    [InlineData("/m/It.Follows.No.srt", "/m/It.mkv", null)]
+    [InlineData("/m/It.NO.srt", "/m/It.mkv", "no")]
     public void Upper_case_tags_after_the_video_name_are_languages(string sub, string media, string? expected) =>
         Assert.Equal(expected, Asubz.Plugin.Services.SubtitleNaming.FromFileName(sub, media));
 }
@@ -174,5 +176,21 @@ public class ModelCacheDropTests
         var a = c.Get("mt-sv", "k", () => new M()); var b = c.Get("mt-de", "k", () => new M());
         c.Drop("mt-de"); c.Drop("mt-xx");
         Assert.True(b.Gone); Assert.False(a.Gone); Assert.Equal(1, c.Count);
+    }
+}
+
+public class RefusedLanguageCheckTests
+{
+    [Fact]
+    public void A_file_the_engine_cannot_make_now_is_not_removed_for_remaking()
+    {
+        var url = $"http://old-{Guid.NewGuid():N}.test:8765";
+        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { UseRemoteEngine = true, EngineUrl = url, MoreLanguages = new[] { "de" } };
+        Assert.True(Asubz.Plugin.Services.SubtitleCheck.WouldBeRemade("de", cfg, true, true, false));
+        Asubz.Plugin.Services.EngineClient.Remember(url, new[] { "de" });
+        Assert.False(Asubz.Plugin.Services.SubtitleCheck.WouldBeRemade("de", cfg, true, true, false));
+        Assert.True(Asubz.Plugin.Services.SubtitleCheck.WouldBeRemade("sv", cfg, true, true, false));
+        cfg.UseRemoteEngine = false;                                                  // the built-in engine makes German
+        Assert.True(Asubz.Plugin.Services.SubtitleCheck.WouldBeRemade("de", cfg, true, true, false));
     }
 }

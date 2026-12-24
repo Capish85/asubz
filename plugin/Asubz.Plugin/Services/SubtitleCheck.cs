@@ -33,7 +33,7 @@ public static class SubtitleCheck
     /// <summary>Whether the Generate task would make a removed file again: a file it would skip (a language switched off,
     /// a library unticked, a video on the skip list or gone) must not be removed, or it would be lost for good.</summary>
     public static bool WouldBeRemade(string lang, Configuration.PluginConfiguration cfg, bool candidate, bool included, bool skipped) =>
-        candidate && included && !skipped && SubtitleGenerator.WantedLanguages(cfg).Contains(lang);
+        candidate && included && !skipped && SubtitleGenerator.MakeableLanguages(cfg).Contains(lang);
 
     /// <summary>The findings whose files the Generate task would make again (see <see cref="WouldBeRemade"/>).</summary>
     public static List<Finding> Remakeable(IEnumerable<Finding> found, Configuration.PluginConfiguration cfg,
