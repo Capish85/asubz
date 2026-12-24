@@ -111,6 +111,36 @@ public class PluginWiringTests
         Assert.False(await gen.ProcessAsync(item, gen.CreateEngine(cfg)!, null, CancellationToken.None));
     }
 
+    /// <summary>Run 137: the default "automatic" speech model on a machine with 8 GB or more is Cohere Transcribe 2 Nano,
+    /// end to end (ASUBZ_COHERE_OFFICIAL_DIR: the official files, with the rebuilt weights to skip the rebuild).</summary>
+    [EnvFact("ASUBZ_COHERE_OFFICIAL_DIR", "ASUBZ_TEST_MEDIA")]
+    public async Task Automatic_speech_model_uses_cohere_on_a_big_server()
+    {
+        if (!SubtitleGenerator.AutoPicksCohere(SubtitleGenerator.TotalMemoryBytes())) return;   // a small machine: Parakeet
+        var dir = Directory.CreateTempSubdirectory("asubz-auto").FullName;
+        var media = Path.Combine(dir, "Sample Film (2026).mkv");
+        File.Copy(Environment.GetEnvironmentVariable("ASUBZ_TEST_MEDIA")!, media);
+        var item = new Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Mock<IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaStream>
+        {
+            new() { Type = MediaStreamType.Audio, Index = 1, Channels = 1, IsDefault = true, Language = "eng" },
+        });
+        var cfg = new PluginConfiguration { GenerateSwedish = false, GenerateSpanish = false, SpeakerDashes = false };
+        Assert.Equal("auto", cfg.SpeechModel);
+        EnsurePlugin(cfg);
+        using var sp = Services(new Mock<ILibraryManager>(), src, "ffmpeg");
+        var gen = sp.GetRequiredService<SubtitleGenerator>();
+        var cohere = gen.Models.DirOf(CohereModel.Files);
+        Directory.CreateDirectory(cohere);
+        foreach (var f in Directory.GetFiles(Environment.GetEnvironmentVariable("ASUBZ_COHERE_OFFICIAL_DIR")!))
+            File.Copy(f, Path.Combine(cohere, Path.GetFileName(f)), overwrite: true);
+        Assert.True(gen.Models.IsReady(CohereModel.Files));
+        Assert.True(await gen.ProcessAsync(item, null, null, CancellationToken.None));
+        Assert.Contains("weather", File.ReadAllText(Path.Combine(dir, "Sample Film (2026).en.asubz.srt")), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("cohere", gen.Quality.Snapshot().Single(q => q.Key == media).Value.Model);
+    }
+
     /// <summary>Built-in engine end to end: real ffmpeg, real Parakeet on the CPU. The model files are copied from
     /// ASUBZ_PARAKEET_DIR into the plugin's model folder so nothing is downloaded.</summary>
     [EnvFact("ASUBZ_PARAKEET_DIR", "ASUBZ_TEST_MEDIA", "ASUBZ_OPUS_SV", "ASUBZ_OPUS_ES")]
@@ -133,7 +163,7 @@ public class PluginWiringTests
             new() { Type = MediaStreamType.Audio, Index = 1, Channels = 1, IsDefault = true, Language = "eng" },
             new() { Type = MediaStreamType.Audio, Index = 9, Channels = 6, IsExternal = true, Path = "/elsewhere/x.ac3" },   // must be ignored
         });
-        var cfg = new PluginConfiguration();   // defaults: built-in engine
+        var cfg = new PluginConfiguration { SpeechModel = "parakeet" };   // built-in engine with the model copied below
         EnsurePlugin(cfg);
         using var sp = Services(new Mock<ILibraryManager>(), src, "ffmpeg");
         var gen = sp.GetRequiredService<SubtitleGenerator>();

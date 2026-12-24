@@ -234,7 +234,7 @@ public class UnusedModelTests
         Put(Asubz.Plugin.Local.CohereModel.Files, 3000);            // tried once, switched back
         Put(Asubz.Plugin.Local.ModelStore.OpusEnDe, 400);           // German unticked
         Directory.CreateDirectory(Path.Combine(root, "left-over")); // an old folder
-        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { GenerateSpanish = false, SpeakerDashes = false, TranscribeOtherLanguages = false };
+        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { SpeechModel = "parakeet", GenerateSpanish = false, SpeakerDashes = false, TranscribeOtherLanguages = false };
         var keep = Asubz.Plugin.Services.SubtitleGenerator.NeededModels(cfg);
         Assert.Equal(4900, store.OnDisk().Sum(d => d.Bytes));
         Assert.Equal(3400, store.RemoveExcept(keep));
@@ -255,5 +255,39 @@ public class UnusedModelTests
         Assert.Contains(Asubz.Plugin.Local.ModelStore.OpusSvEn, keep);
         Assert.Contains(Asubz.Plugin.Local.ModelStore.Speaker, keep);
         Assert.Contains(Asubz.Plugin.Local.ModelStore.ScreenText, keep);
+    }
+}
+
+public class AutoSpeechModelTests
+{
+    private const long GB = 1024L * 1024 * 1024;
+
+    [Fact]
+    public void Automatic_picks_cohere_on_servers_with_8_gb_or_more()
+    {
+        Assert.False(Asubz.Plugin.Services.SubtitleGenerator.AutoPicksCohere(4 * GB));
+        Assert.False(Asubz.Plugin.Services.SubtitleGenerator.AutoPicksCohere(null));       // can't tell: the lighter one
+        Assert.True(Asubz.Plugin.Services.SubtitleGenerator.AutoPicksCohere(8 * GB - 300L * 1024 * 1024));   // "8 GB" as reported
+        Assert.True(Asubz.Plugin.Services.SubtitleGenerator.AutoPicksCohere(16 * GB));
+        Assert.Equal("auto", new Asubz.Plugin.Configuration.PluginConfiguration().SpeechModel);
+    }
+
+    [Fact]
+    public void A_video_gets_parakeet_when_memory_or_disk_is_short()
+    {
+        var hour = 3600L * 16000;
+        Assert.Null(Asubz.Plugin.Services.SubtitleGenerator.AutoFallback(6 * GB, hour, null));
+        Assert.Contains("memory", Asubz.Plugin.Services.SubtitleGenerator.AutoFallback(2 * GB, hour, null));
+        Assert.Contains("disk", Asubz.Plugin.Services.SubtitleGenerator.AutoFallback(6 * GB, hour, "not enough disk space"));
+        Assert.Null(Asubz.Plugin.Services.SubtitleGenerator.AutoFallback(null, hour, null));   // can't tell: try, the later check stops it
+    }
+
+    [Fact]
+    public void Explicit_choices_are_kept_and_automatic_keeps_parakeet_as_fallback()
+    {
+        Assert.False(Asubz.Plugin.Services.SubtitleGenerator.UsesCohere(new Asubz.Plugin.Configuration.PluginConfiguration { SpeechModel = "parakeet" }));
+        Assert.True(Asubz.Plugin.Services.SubtitleGenerator.UsesCohere(new Asubz.Plugin.Configuration.PluginConfiguration { SpeechModel = "cohere" }));
+        var auto = Asubz.Plugin.Services.SubtitleGenerator.NeededModels(new Asubz.Plugin.Configuration.PluginConfiguration());
+        Assert.Contains(Asubz.Plugin.Local.ModelStore.Parakeet, auto);
     }
 }

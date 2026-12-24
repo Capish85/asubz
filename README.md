@@ -7,9 +7,10 @@ the plugin catalog and it works, no other software needed.
   translated to Swedish and Spanish with Helsinki-NLP Opus-MT (all ONNX); Norwegian, Danish, Finnish, German, French,
   Dutch and Italian can be added under "More languages". Transcription runs about 45× faster than real
   time on 8 threads (roughly 3 minutes for a 2-hour film); each translation adds about a minute or two.
-  For more accuracy, the speech model can be switched to Cohere Transcribe 2 Nano (Engine tab): it finds more of the
-  dialogue, above all quiet, mumbled or shouted lines (95% of the official subtitles' words on our test episodes against
-  94%), at about twice the time and with about 1 GB more memory.
+  The speech model is chosen automatically (Engine tab): on a server with 8 GB of memory or more it is Cohere Transcribe
+  2 Nano, which finds more of the dialogue, above all quiet, mumbled or shouted lines (95% of the official subtitles'
+  words on our test episodes against 94%), at about 1.7× the time, ~1 GB more memory and 2.7 GB on disk; otherwise,
+  and for a video when memory or disk space is short at the time, Parakeet. Either can also be picked by hand.
 - **Invented and foreign languages:** where the speech isn't English (Dune's Chakobsa, the French scenes of a Mission:
   Impossible), the translations take the lines from the release's forced English subtitles or, when the film shows
   them only in the picture, read them from the video with PaddleOCR (a 10 MB download). The speech model's guesses at

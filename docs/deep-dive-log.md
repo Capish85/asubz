@@ -1806,3 +1806,17 @@ Engine tab now shows the disk the models use and how much of it the saved settin
 models" button (confirmed first). It takes the generator's lock, so a model being used or downloaded is never
 removed, and touches only folders directly under the models folder. Models fetched only when a video needs them
 (other languages) count as used while their setting is on.
+
+## Run 137 — the speech model chooses itself (2026-12-24)
+
+The user asked whether a much better model than Parakeet exists, then: skip Cohere's 2B model, do what is best. Of the
+two decoding tweaks the research ranked next, the length reward was already measured in run 94 (each found word
+cost a wrong one: recall 93.70 → 94.19, precision 94.78 → 92.61; not shipped), and name boosting during decoding adds
+at most a few tenths over the cast-name fixing done afterwards (run 107). The measured gain left unused was Cohere
+Transcribe 2 Nano itself: 95.0% of official-subtitle words against Parakeet's 93.7%, better on every clip, at ~1.7×
+the time and ~2.2 GB peak memory. New default for SpeechModel: "auto", Cohere on a server with 8 GB of memory or more
+(as the runtime sees it, so container limits count), Parakeet otherwise; with auto a video gets Parakeet when free
+memory or disk is short at the time, instead of a stopped run. Explicit "parakeet"/"cohere" stay; existing installs
+keep the value they saved. The quality list names the model actually used, the Engine tab says which one auto chose,
+and "Remove unused models" keeps Parakeet as auto's fallback. End to end: the default on this 16 GB machine
+transcribes the sample with Cohere (34 s); the Parakeet test, now pinned to Parakeet, still passes (20 s).

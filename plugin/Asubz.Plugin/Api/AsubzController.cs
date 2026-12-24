@@ -191,6 +191,7 @@ public sealed class AsubzController : ControllerBase
                 missingMB = (sets.Where(x => !_generator.Models.IsReady(x)).Sum(x => x.TotalBytes) + builtMissing) / 1048576,
                 threads = SubtitleGenerator.Threads(cfg),
                 otherLanguagesMB = other,
+                speech = cohere ? "cohere" : "parakeet", speechAuto = SubtitleGenerator.AutoSpeech(cfg),
             });
         }
         var (ok, problem) = await engine.CheckAsync(ct).ConfigureAwait(false);

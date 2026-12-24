@@ -174,11 +174,13 @@
                             <div class="selectContainer">
                                 <label class="selectLabel" for="SpeechModel">Speech model</label>
                                 <select is="emby-select" id="SpeechModel" class="emby-select-withcolor emby-select">
+                                    <option value="auto">Automatic (Cohere on a server with 8 GB of memory or more, otherwise Parakeet)</option>
                                     <option value="parakeet">Parakeet (faster, 610 MB)</option>
                                     <option value="cohere">Cohere Transcribe 2 Nano (more accurate, about 1.7× slower, 2.7 GB on disk)</option>
                                 </select>
                                 <div class="az-hint">Cohere finds more of the dialogue, most of all quiet or mumbled lines: on our test episodes 95% of the
-                                    official subtitles' words against 94%. It needs about 1 GB more memory. The model is downloaded on its first run.</div>
+                                    official subtitles' words against 94%. It needs about 1 GB more memory. The model is downloaded on its first run.
+                                    Automatic uses Parakeet for a video when memory or disk space is short at the time.</div>
                             </div>
                             <div class="inputContainer">
                                 <label class="inputLabel inputLabelUnfocused" for="CpuThreads">CPU threads</label>
@@ -486,7 +488,7 @@
         function engineText(r) {
             if (!r) return '';
             if (r.builtIn && !r.platformOk) return 'The built-in engine cannot run on this platform (' + r.platform + '); use a separate engine.';
-            if (r.builtIn) return 'Built-in engine, ' + r.threads + ' CPU threads; ' +
+            if (r.builtIn) return 'Built-in engine (' + (r.speech === 'cohere' ? 'Cohere Transcribe 2 Nano' : 'Parakeet') + (r.speechAuto ? ', chosen automatically' : '') + '), ' + r.threads + ' CPU threads; ' +
                 (r.modelReady ? 'models downloaded (' + r.modelMB + ' MB).' : r.missingMB + ' MB of models still to download (fetched on the first run).') +
                 (r.otherLanguagesMB ? ' The model for speech in other languages (' + r.otherLanguagesMB + ' MB) is fetched when a video needs it.' : '');
             return r.ok ? 'OK: ' + r.url : 'Problem with ' + r.url + ': ' + (r.problem || 'not reachable');
@@ -692,7 +694,7 @@
                 if (libsLoaded) c.ExcludedLibraries = Array.prototype.filter.call(page.querySelectorAll('.asubzLib'), function (x) { return !x.checked; })
                     .map(function (x) { return x.getAttribute('data-id'); });
                 c.CpuThreads = intOr0('#CpuThreads');
-                c.SpeechModel = q('#SpeechModel').value === 'cohere' ? 'cohere' : 'parakeet';
+                c.SpeechModel = ['auto', 'parakeet', 'cohere'].indexOf(q('#SpeechModel').value) >= 0 ? q('#SpeechModel').value : 'auto';
                 c.WindowStartHour = hour('#WindowStartHour');
                 c.WindowEndHour = hour('#WindowEndHour');
                 c.LogMaxSizeMb = Math.max(1, intOr0('#LogMaxSizeMb'));
@@ -731,7 +733,7 @@
                 q('#NotifyUrl').value = c.NotifyUrl || '';
                 loadLibraries(c.ExcludedLibraries || []);
                 q('#CpuThreads').value = c.CpuThreads;
-                q('#SpeechModel').value = c.SpeechModel === 'cohere' ? 'cohere' : 'parakeet';
+                q('#SpeechModel').value = ['auto', 'parakeet', 'cohere'].indexOf(c.SpeechModel) >= 0 ? c.SpeechModel : 'auto';
                 q('#WindowStartHour').value = c.WindowStartHour;
                 q('#WindowEndHour').value = c.WindowEndHour;
                 q('#LogMaxSizeMb').value = c.LogMaxSizeMb;

@@ -559,6 +559,7 @@ public sealed class SubtitleGenerator : IDisposable
     public static List<ModelStore.ModelSet> NeededModels(PluginConfiguration cfg)
     {
         var sets = new List<ModelStore.ModelSet> { SpeechSet(cfg) };
+        if (AutoSpeech(cfg)) sets.Add(ModelStore.Parakeet);   // the fallback when memory or disk is short
         sets.AddRange(WantedLanguages(cfg).Where(l => l != "en").Select(ModelStore.Translation));
         if (cfg.SpeakerDashes) sets.Add(ModelStore.Speaker);
         if (cfg.ReadBurnedInSubtitles || cfg.TranslateFromSubtitles) sets.Add(ModelStore.ScreenText);   // burned-in and image subtitles
@@ -586,7 +587,26 @@ public sealed class SubtitleGenerator : IDisposable
     public static Spoken.Language? SpokenLanguage(BaseItem item, AudioCandidate audio) =>
         Spoken.Find(StreamPicker.LanguageUnknown(audio) ? StreamPicker.ReleaseLanguage(item.Path) : audio.Language);
 
-    public static bool UsesCohere(PluginConfiguration cfg) => string.Equals(cfg.SpeechModel, "cohere", StringComparison.OrdinalIgnoreCase);
+    public static bool UsesCohere(PluginConfiguration cfg) =>
+        string.Equals(cfg.SpeechModel, "cohere", StringComparison.OrdinalIgnoreCase) || (AutoSpeech(cfg) && AutoPicksCohere(TotalMemoryBytes()));
+
+    /// <summary>"auto": the speech model chosen by the server's memory (run 137).</summary>
+    public static bool AutoSpeech(PluginConfiguration cfg) => string.Equals(cfg.SpeechModel, "auto", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Memory from which "auto" picks Cohere Transcribe 2 Nano (it peaks at ~2.2 GB, Parakeet at ~1.2 GB; Jellyfin
+    /// and transcoding need their share).</summary>
+    public const long AutoCohereMemory = 8L * 1024 * 1024 * 1024 - 512L * 1024 * 1024;   // "8 GB" machines report a little less
+
+    public static bool AutoPicksCohere(long? totalMemory) => totalMemory is long t && t >= AutoCohereMemory;
+
+    /// <summary>The memory the runtime may use (respects container limits); null when it can't tell.</summary>
+    public static long? TotalMemoryBytes() => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes is var t && t > 0 ? t : null;
+
+    /// <summary>With "auto", why this video can't have Cohere right now (memory or disk short), or null.</summary>
+    public static string? AutoFallback(long? freeMemory, long samples, string? diskShortfall) =>
+        diskShortfall is not null ? "not enough disk space for Cohere Transcribe 2's files"
+        : freeMemory is long f && f < SpeechMemoryNeeded(samples, cohere: true) ? $"only {f / 1048576} MB of memory free"
+        : null;
 
     private async Task<Dictionary<string, string>> BuiltInAsync(BaseItem item, AudioCandidate audio, PluginConfiguration cfg,
         List<string> missing, EnglishText? english, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct, string? notEnglish = null)
@@ -627,6 +647,13 @@ public sealed class SubtitleGenerator : IDisposable
         // English is always transcribed; Swedish/Spanish are translated from it
         var targets = missing.Where(l => l != "en").ToList();
         var speech = spoken is not null ? ModelStore.ParakeetV3 : SpeechSet(cfg);
+        // "auto" picked Cohere: when memory or disk is short right now, this video gets Parakeet instead of a stopped run
+        if (speech == CohereModel.Files && AutoSpeech(cfg) && fromText is null && notEnglish is null
+            && AutoFallback(FreeMemoryBytes(), (item.RunTimeTicks ?? 0) / TimeSpan.TicksPerSecond * 16000, CohereDiskShortfall(Models, FreeBytes)) is { } why)
+        {
+            _log.LogInformation("Asubz: {Path}: using Parakeet for this video ({Why})", item.Path, why);
+            speech = ModelStore.Parakeet;
+        }
         // a video whose audio isn't English (nor a language transcribed) is only read for burned-in English subtitles
         var transcribing = fromText is null && (notEnglish is null || spoken is not null);
         var sets = transcribing ? new List<ModelStore.ModelSet> { speech } : new List<ModelStore.ModelSet>();
@@ -788,7 +815,7 @@ public sealed class SubtitleGenerator : IDisposable
         Quality.Set(item.Path, new QualityStore.Entry
         {
             Name = DisplayName(item), Source = hardsub is not null ? "burned-in" : fromText is not null ? "subtitles" : "transcribed",
-            Model = transcribed ? (speech == ModelStore.ParakeetV3 ? $"parakeet-v3 ({spoken?.Code ?? "en"})" : cfg.SpeechModel) : null, Words = transcribed ? words.Count : 0,
+            Model = transcribed ? (speech == ModelStore.ParakeetV3 ? $"parakeet-v3 ({spoken?.Code ?? "en"})" : speech == CohereModel.Files ? "cohere" : "parakeet") : null, Words = transcribed ? words.Count : 0,
             UnsureShare = transcribed ? QualityStore.UnsureShareOf(words) : null, BurnedLines = burned.Count, WhenUtc = DateTime.UtcNow,
         });
         return srts;

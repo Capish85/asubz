@@ -8,10 +8,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// true: send audio to a separate Asubz engine (Python, GPU) at <see cref="EngineUrl"/>.</summary>
     public bool UseRemoteEngine { get; set; } = false;
 
-    /// <summary>The built-in engine's speech model: "parakeet" (NVIDIA Parakeet-TDT 0.6B v2, 610 MB, the faster) or "cohere"
+    /// <summary>The built-in engine's speech model: "parakeet" (NVIDIA Parakeet-TDT 0.6B v2, 610 MB, the faster), "cohere"
     /// (Cohere Transcribe 2 Nano: 95.1% of official-subtitle words found against 93.7% in deep-dive run 94, about 1.7×
-    /// the time, a 910 MB download plus 1.8 GB rebuilt from it on first use, ~1 GB more memory).</summary>
-    public string SpeechModel { get; set; } = "parakeet";
+    /// the time, a 910 MB download plus 1.8 GB rebuilt from it on first use, ~1 GB more memory) or "auto" (the default
+    /// since run 137: Cohere on a server with 8 GB of memory or more, Parakeet otherwise and for a video when memory or
+    /// disk is short at the time).</summary>
+    public string SpeechModel { get; set; } = "auto";
 
     /// <summary>CPU threads for the built-in engine; 0 = half of the machine's cores (leaves room for transcoding).</summary>
     public int CpuThreads { get; set; } = 0;
