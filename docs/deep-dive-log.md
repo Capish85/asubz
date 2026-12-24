@@ -1844,3 +1844,13 @@ the video Parakeet (unloading Cohere), and the next video, now with memory free,
 one model and loaded the other. The same mistake run 96 fixed for the load check. Now the check counts the loaded
 speech model as available (FreeForCohere): Cohere loaded means only the audio is new; Parakeet loaded adds its
 ~1.3 GB back. The pre-load check that follows was already right.
+
+## Run 141 — the automatic speech model: status, recorded model and quality labels (2026-12-24)
+
+Checked what "auto" touches beyond the choice itself. The Engine tab's counts leave out Parakeet as auto's fallback,
+which is right: like the other-language model it is fetched only when a video needs it. The model recorded per video
+is only displayed, and no code compares the setting with a model name. The quality labels (good under 4% unsure
+words, fair under 8%) were set on Parakeet; with Cohere far more servers now get Cohere's confidences. From the saved
+transcripts of the nine accuracy clips: Cohere marks 3.9% of words unsure (1.8-10.2% per clip), Parakeet 5.6%
+(2.2-12.1%), in step with their misses (5.0% and 6.3% of official-subtitle words), so the labels mean the same with
+either model. No bug found.
