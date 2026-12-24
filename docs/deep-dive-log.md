@@ -1467,3 +1467,15 @@ Stilgar, Raban -> Rabban, Shani -> Chani...); no wrong changes in the 14/15 made
 common words ("still girl" for Stilgar) stay. Keeping names untranslated (item 8) was measured first: Opus-MT en-sv
 copies Will, Grace, Hunter, Faith, Jamis, Stilgar as they are, so no stand-in swap was added. Setting "Correct
 character names" (on).
+
+## Run 107 — two-model vote and a second pass: measured, not built (2026-12-24)
+
+(1) Parakeet + Cohere word vote ("best quality"). TV (run 94, 9 clips): best of 72 merge rules 95.13% against Cohere
+alone 95.09%. Dune: Part Two, official words found: Parakeet 77.11%, Cohere 90.10%; Cohere with Parakeet's words put
+in where Cohere has none, 90.24-90.38% while adding 78-388 words, most of them not in the subtitles. Twice the time
+for +0.1-0.3%: not built. (2) Second pass on speech that gave nothing. Parakeet heard nothing on 220 official lines of
+Dune (603 words; Cohere 76 lines, 168 words). Those lines decoded on their own: 314 of the 603 words back (VAD 0.05:
+339), an upper bound, since the lines were picked from the official subtitles. The real version, the VAD's speech of
+1 s+ with no words (89 stretches, 197 s) decoded on its own: 1 official word gained, 302 others added (confidence 0.5:
+127; 0.7: 46 and none gained). The missed lines are where the VAD hears no speech, which Cohere's whole-audio mode
+already covers; holes inside chunks are already decoded again (run 52). Not built. Bench: SecondPassBench.
