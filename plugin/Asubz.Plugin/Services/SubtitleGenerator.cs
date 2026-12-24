@@ -602,6 +602,16 @@ public sealed class SubtitleGenerator : IDisposable
     /// <summary>The memory the runtime may use (respects container limits); null when it can't tell.</summary>
     public static long? TotalMemoryBytes() => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes is var t && t > 0 ? t : null;
 
+    /// <summary>Free memory as Cohere would find it: the speech model loaded now (asr cache key "dir|threads") is not
+    /// counted against it. Cohere already loaded: only the audio is new (null: no memory reason); Parakeet loaded: its
+    /// ~1.3 GB is released on the switch. Without this, a loaded Cohere made the next video fall back, and each video
+    /// unloaded one model to load the other (run 140).</summary>
+    public static long? FreeForCohere(long? free, string? loadedAsr, string cohereDir, string parakeetDir) =>
+        loadedAsr is null || free is null ? free
+        : loadedAsr.StartsWith(cohereDir + "|", StringComparison.Ordinal) ? null
+        : loadedAsr.StartsWith(parakeetDir + "|", StringComparison.Ordinal) ? free + 1300L * 1024 * 1024
+        : free;
+
     /// <summary>With "auto", why this video can't have Cohere right now (memory or disk short), or null.</summary>
     public static string? AutoFallback(long? freeMemory, long samples, string? diskShortfall) =>
         diskShortfall is not null ? "not enough disk space for Cohere Transcribe 2's files"
@@ -649,7 +659,7 @@ public sealed class SubtitleGenerator : IDisposable
         var speech = spoken is not null ? ModelStore.ParakeetV3 : SpeechSet(cfg);
         // "auto" picked Cohere: when memory or disk is short right now, this video gets Parakeet instead of a stopped run
         if (speech == CohereModel.Files && AutoSpeech(cfg) && fromText is null && notEnglish is null
-            && AutoFallback(FreeMemoryBytes(), (item.RunTimeTicks ?? 0) / TimeSpan.TicksPerSecond * 16000, CohereDiskShortfall(Models, FreeBytes)) is { } why)
+            && AutoFallback(FreeForCohere(FreeMemoryBytes(), Loaded.KeyOf("asr"), Models.DirOf(CohereModel.Files), Models.ParakeetDir), (item.RunTimeTicks ?? 0) / TimeSpan.TicksPerSecond * 16000, CohereDiskShortfall(Models, FreeBytes)) is { } why)
         {
             _log.LogInformation("Asubz: {Path}: using Parakeet for this video ({Why})", item.Path, why);
             speech = ModelStore.Parakeet;

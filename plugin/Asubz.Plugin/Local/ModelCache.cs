@@ -22,6 +22,9 @@ public sealed class ModelCache : IDisposable
     /// <summary>Number of loaded models (for tests and the log).</summary>
     public int Count { get { lock (_lock) return _items.Count; } }
 
+    /// <summary>The key of the loaded model of this kind, or null.</summary>
+    public string? KeyOf(string kind) { lock (_lock) return _items.TryGetValue(kind, out var e) ? e.Key : null; }
+
     public bool Has(string kind, string key) { lock (_lock) return _items.TryGetValue(kind, out var e) && e.Key == key; }
 
     /// <summary>Releases the model of <paramref name="kind"/> unless it has <paramref name="key"/>: before measuring free

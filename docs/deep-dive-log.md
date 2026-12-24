@@ -1835,3 +1835,12 @@ Run 138's check relies on how Jellyfin's BasePlugin creates the settings file. N
 Jellyfin's real BasePlugin and an XML serializer that works like Jellyfin's: a fresh install (no file) gets
 Automatic; a file from an older version (no SpeechModel) keeps Parakeet, its other values intact, and the choice is
 saved; a file that names a model keeps it. CI on Linux: green for every commit since the release. No bug found.
+
+## Run 140 — the automatic speech model no longer swaps models on every video (2026-12-24)
+
+With "auto", the check for whether this video can have Cohere measured free memory while the previous video's
+model was still loaded. With Cohere itself loaded (~2.2 GB), a server near the limit saw too little free memory, gave
+the video Parakeet (unloading Cohere), and the next video, now with memory free, Cohere again: every video unloaded
+one model and loaded the other. The same mistake run 96 fixed for the load check. Now the check counts the loaded
+speech model as available (FreeForCohere): Cohere loaded means only the audio is new; Parakeet loaded adds its
+~1.3 GB back. The pre-load check that follows was already right.

@@ -304,3 +304,20 @@ public class OlderSettingsTests
         Assert.False(Asubz.Plugin.Plugin.LacksSpeechModel(""));   // not a settings file: leave it
     }
 }
+
+public class AutoSpeechLoadedModelTests
+{
+    private const long MB = 1024L * 1024;
+
+    [Fact]
+    public void A_loaded_speech_model_does_not_count_against_cohere()
+    {
+        const string c = "/m/cohere", p = "/m/parakeet";
+        Assert.Null(Asubz.Plugin.Services.SubtitleGenerator.FreeForCohere(1500 * MB, c + "|6", c, p));   // already loaded: no memory reason
+        Assert.Equal(2800 * MB, Asubz.Plugin.Services.SubtitleGenerator.FreeForCohere(1500 * MB, p + "|6", c, p));
+        Assert.Equal(1500 * MB, Asubz.Plugin.Services.SubtitleGenerator.FreeForCohere(1500 * MB, null, c, p));
+        Assert.Equal(1500 * MB, Asubz.Plugin.Services.SubtitleGenerator.FreeForCohere(1500 * MB, "/m/parakeet-v3|6", c, p));
+        Assert.Null(Asubz.Plugin.Services.SubtitleGenerator.AutoFallback(
+            Asubz.Plugin.Services.SubtitleGenerator.FreeForCohere(1500 * MB, c + "|6", c, p), 2700L * 16000, null));
+    }
+}
