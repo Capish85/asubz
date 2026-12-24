@@ -21,7 +21,7 @@ using Xunit;
 [Collection("Plugin.Instance")]   // Plugin.Instance is global: tests that set it must not run in parallel
 public class PluginWiringTests
 {
-    private static readonly object PluginInitLock = new();
+    internal static readonly object PluginInitLock = new();
 
     internal static Plugin EnsurePlugin(PluginConfiguration cfg)
     {
@@ -398,5 +398,55 @@ public class OtherLanguageEndToEndTests
         Assert.Contains(" the ", Read("en"));
         Assert.DoesNotContain(" the ", Read("sv"));
         Assert.Contains(" och ", Read("sv") + " ");
+    }
+}
+
+/// <summary>Run 139: the speech-model migration (run 138) against Jellyfin's real BasePlugin, with an XML serializer that
+/// works like Jellyfin's (System.Xml.Serialization; a missing file fails to load).</summary>
+public class SettingsMigrationTests
+{
+    private sealed class RealXml : IXmlSerializer
+    {
+        public object? DeserializeFromStream(Type type, Stream stream) => new System.Xml.Serialization.XmlSerializer(type).Deserialize(stream);
+        public void SerializeToStream(object obj, Stream stream) => new System.Xml.Serialization.XmlSerializer(obj.GetType()).Serialize(stream, obj);
+        public void SerializeToFile(object obj, string file) { using var fs = File.Create(file); SerializeToStream(obj, fs); }
+        public object? DeserializeFromFile(Type type, string file) { using var fs = File.OpenRead(file); return DeserializeFromStream(type, fs); }
+        public object? DeserializeFromBytes(Type type, byte[] buffer) { using var ms = new MemoryStream(buffer); return DeserializeFromStream(type, ms); }
+    }
+
+    private static (Plugin P, string File) Start(string? existing)
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-settings").FullName;
+        var paths = new Mock<IApplicationPaths>();
+        paths.SetupGet(p => p.PluginConfigurationsPath).Returns(dir);
+        paths.SetupGet(p => p.PluginsPath).Returns(dir);
+        paths.SetupGet(p => p.DataPath).Returns(dir);
+        var file = Path.Combine(dir, "Asubz.Plugin.xml");
+        if (existing is not null) File.WriteAllText(file, existing);
+        lock (PluginWiringTests.PluginInitLock) return (new Plugin(paths.Object, new RealXml()), file);
+    }
+
+    [Fact]
+    public void A_fresh_install_gets_automatic()
+    {
+        var (p, file) = Start(null);
+        Assert.Equal("auto", p.Configuration.SpeechModel);
+        if (File.Exists(file)) Assert.Contains("<SpeechModel>auto</SpeechModel>", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void Settings_from_an_older_version_keep_parakeet()
+    {
+        var (p, file) = Start("<?xml version=\"1.0\"?>\n<PluginConfiguration xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">\n  <UseRemoteEngine>false</UseRemoteEngine>\n  <CpuThreads>4</CpuThreads>\n</PluginConfiguration>");
+        Assert.Equal("parakeet", p.Configuration.SpeechModel);
+        Assert.Equal(4, p.Configuration.CpuThreads);
+        Assert.Contains("<SpeechModel>parakeet</SpeechModel>", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void A_chosen_speech_model_is_kept()
+    {
+        var (p, _) = Start("<?xml version=\"1.0\"?>\n<PluginConfiguration>\n  <SpeechModel>auto</SpeechModel>\n</PluginConfiguration>");
+        Assert.Equal("auto", p.Configuration.SpeechModel);
     }
 }

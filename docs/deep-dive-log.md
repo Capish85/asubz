@@ -1828,3 +1828,10 @@ Run 137 said existing installs keep their speech model, but SpeechModel first sh
 update (910 MB download, 1.8 GB more on disk, slower runs) without anyone choosing it. This server's own settings
 file has 19 settings and no SpeechModel. Now at start-up a settings file without SpeechModel gets "parakeet" (saved,
 noted in asubz.log); a fresh install has no settings file yet and gets Automatic.
+
+## Run 139 — the settings migration against Jellyfin's own plugin base (2026-12-24)
+
+Run 138's check relies on how Jellyfin's BasePlugin creates the settings file. New tests construct the plugin with
+Jellyfin's real BasePlugin and an XML serializer that works like Jellyfin's: a fresh install (no file) gets
+Automatic; a file from an older version (no SpeechModel) keeps Parakeet, its other values intact, and the choice is
+saved; a file that names a model keeps it. CI on Linux: green for every commit since the release. No bug found.
