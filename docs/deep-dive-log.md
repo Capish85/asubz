@@ -1750,3 +1750,13 @@ requeued after the delay, at most NotReadyAttempts tries, no loop. On the retry 
 anything and was logged as "already has subtitles in all chosen languages"; the log line now names the languages the
 engine doesn't make and says to update it. Jellyfin's subtitle search doesn't offer a refused language (a request
 would fail).
+
+## Run 131 — the voice model's loading (2026-12-24)
+
+The CA1416 warning CI shows for LowPriority (a Windows-only thread call) is a false alarm: the call is behind
+OperatingSystem.IsWindows(); the helpers are now marked Windows-only, which silences it. Looking at every ONNX session
+for the same reason found a real gap: the voice model (run 118) was the only model not loaded through Load, so on
+Windows its ONNX threads ran at normal priority instead of below playback, and a damaged download was never removed:
+it would have meant "no speaker dashes" on every video for good. It now loads through Load; a failure still costs only
+the dashes. End to end on the Swedish clip with the voice model's header overwritten (size unchanged): the subtitles
+are made and the damaged file is removed, so the next transcription downloads it again (22 s).

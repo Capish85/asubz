@@ -307,6 +307,37 @@ public class OtherLanguageEndToEndTests
         Assert.Contains("perfect", Read("es"));   // "perfecto"
         Assert.InRange(Srt.Read(Read("en")).Count, Srt.Read(Read("sv")).Count / 2, Srt.Read(Read("sv")).Count + 5);
     }
+    /// <summary>Run 131: a damaged voice model costs the dashes only, and is removed so it is fetched again.</summary>
+    [EnvFact("ASUBZ_SV_CLIP", "ASUBZ_V3_DIR", "ASUBZ_MT_TO_EN", "ASUBZ_SPK_DIR")]
+    public async Task A_damaged_voice_model_is_removed_and_the_subtitles_still_made()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-spk").FullName;
+        var media = Path.Combine(dir, "Svensk Serie S01E02.mkv");
+        File.Copy(Environment.GetEnvironmentVariable("ASUBZ_SV_CLIP")!, media);
+        var item = new Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Mock<IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaStream>
+        {
+            new() { Type = MediaStreamType.Audio, Index = 0, Channels = 1, IsDefault = true, Language = "swe" },
+        });
+        var cfg = new PluginConfiguration { ReadBurnedInSubtitles = false, SpeakerDashes = true, GenerateSpanish = false };
+        PluginWiringTests.EnsurePlugin(cfg);
+        var enc = new Mock<IMediaEncoder>(); enc.SetupGet(e => e.EncoderPath).Returns("ffmpeg");
+        var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient());
+        var gen = new SubtitleGenerator(src.Object, enc.Object, http.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<SubtitleGenerator>.Instance);
+        foreach (var (set, from) in new[] { (ModelStore.ParakeetV3, "ASUBZ_V3_DIR"), (ModelStore.OpusSvEn, "ASUBZ_MT_TO_EN"), (ModelStore.Speaker, "ASUBZ_SPK_DIR") })
+        {
+            Directory.CreateDirectory(gen.Models.DirOf(set));
+            foreach (var f in set.Files)
+                File.Copy(Path.Combine(Environment.GetEnvironmentVariable(from)!, f.Remote ?? f.Name), Path.Combine(gen.Models.DirOf(set), f.Name), overwrite: true);
+        }
+        var voice = Path.Combine(gen.Models.DirOf(ModelStore.Speaker), ModelStore.Speaker.Files[0].Name);
+        using (var fs = File.OpenWrite(voice)) fs.Write(new byte[4096]);   // header gone, size unchanged
+        Assert.True(await gen.ProcessAsync(item, null, null, CancellationToken.None));
+        Assert.Contains("perfekt", File.ReadAllText(Path.Combine(dir, "Svensk Serie S01E02.sv.asubz.srt")));
+        Assert.False(File.Exists(voice));
+    }
+
     /// <summary>Run 125: audio tagged Swedish whose speech is English is treated as English: the English subtitle is
     /// the transcript and the Swedish one a translation of it (not the English transcript under a Swedish name).</summary>
     [EnvFact("ASUBZ_EN_CLIP", "ASUBZ_V3_DIR", "ASUBZ_MT_TO_EN", "ASUBZ_OPUS_SV")]

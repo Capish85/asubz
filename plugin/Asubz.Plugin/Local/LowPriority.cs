@@ -53,6 +53,7 @@ public static class LowPriority
         return false;   // macOS: setpriority(0) would lower the whole Jellyfin process
     }
 
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static HashSet<int> ThreadIds()
     {
         using var p = Process.GetCurrentProcess();
@@ -61,6 +62,7 @@ public static class LowPriority
 
     /// <summary>Windows: new threads that .NET did not start (their start address is outside coreclr.dll) are the
     /// session's ONNX Runtime pool threads.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]   // only called behind OperatingSystem.IsWindows()
     private static void LowerNativeThreadsExcept(HashSet<int> before)
     {
         using var p = Process.GetCurrentProcess();

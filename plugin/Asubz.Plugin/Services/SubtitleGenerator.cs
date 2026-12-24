@@ -935,7 +935,9 @@ public sealed class SubtitleGenerator : IDisposable
             if (voices is not null)
                 try
                 {
-                    var spk = Loaded.Get("speaker", $"{voices}|{threads}", () => new SpeakerTurns(voices, threads));
+                    // through Load (run 131): its ONNX threads below normal on Windows too, and a damaged file is removed
+                    // so it is fetched again (a failure here costs the dashes only: caught below)
+                    var spk = Loaded.Get("speaker", $"{voices}|{threads}", () => Load(ModelStore.Speaker.What, Path.GetDirectoryName(voices)!, ModelStore.Speaker, () => new SpeakerTurns(voices, threads)));
                     changes = spk.Changes(CueBuilder.Build(made), made, pcm, ct);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
