@@ -66,6 +66,7 @@ public sealed class FailureStore
     /// English-sounding nonsense): the separate GPU engine transcribes those videos.</summary>
     public static bool BuiltInOnly(string error) =>
         error.Contains("the built-in engine only transcribes English", StringComparison.Ordinal)
+        || error.Contains("the built-in engine doesn't transcribe this language", StringComparison.Ordinal)
         || error.Contains("doesn't sound like English", StringComparison.Ordinal)
         || error.Contains("read like another language spelled as English", StringComparison.Ordinal);
 
@@ -73,12 +74,16 @@ public sealed class FailureStore
     /// <param name="remoteEngine">The separate engine is in use: skips that only hold for the built-in engine don't apply.
     /// They are kept, so switching back skips them again (run 70: 135 videos were skipped as not English while the
     /// settings pointed at the GPU engine).</param>
-    public bool ShouldSkip(string mediaPath, bool remoteEngine = false)
+    /// <param name="otherLanguages">"Transcribe other European languages" is on: a skip recorded while it was off ("only
+    /// transcribes English") is looked at again (run 119); one it can't help is then recorded as "doesn't transcribe this
+    /// language", which stays.</param>
+    public bool ShouldSkip(string mediaPath, bool remoteEngine = false, bool otherLanguages = false)
     {
         lock (_lock)
         {
             if (!_entries.TryGetValue(mediaPath, out var e)) return false;
             if (remoteEngine && BuiltInOnly(e.LastError)) return false;
+            if (otherLanguages && e.LastError.Contains("the built-in engine only transcribes English", StringComparison.Ordinal)) return false;
             var (size, mtime) = Stamp(mediaPath);
             if (size < 0) return e.Attempts >= MaxAttempts;   // unreachable right now (NAS offline): keep the record
             if (e.Size != size || e.MTimeTicks != mtime) { _entries.Remove(mediaPath); Save(); return false; }

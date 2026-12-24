@@ -1651,3 +1651,13 @@ foreign-dialogue merging are left out for such speech; lyrics, dashes and shot c
 European languages" (on). Audio in other languages (Japanese...) is still skipped, now saying the engine "doesn't
 transcribe this language". This server's library: 25 videos with known non-English audio and no English subtitles
 (13 Swedish, 10 Japanese, 2 Russian); it uses the GPU engine, which already handles them.
+
+## Run 120 — bug pass over runs 116-119 (2026-12-24)
+
+Found and fixed: (1) the new skip for a language the built-in engine doesn't transcribe ("doesn't transcribe this
+language") wasn't recognised as a built-in-only reason, so switching to the GPU engine or adding subtitle files beside
+the video wouldn't have lifted it; (2) a video skipped as "only transcribes English" while "Transcribe other European
+languages" was off stayed skipped after turning it on; it now gets another look (a language still not transcribed is
+then recorded with the new reason, which stays). The early skip names the right reason from the start. Checked and
+fine: settings page script, the order of lyrics and dashes, dashes on translated dash cues, old engines refusing new
+languages (an outage, retried), the Norwegian model's renamed files, and a Swedish clip end to end.

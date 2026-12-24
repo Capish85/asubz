@@ -376,7 +376,7 @@ public sealed class SubtitleGenerator : IDisposable
         Func<bool>? yieldWhen = null)
     {
         var cfg = Plugin.Instance?.Configuration ?? throw new InvalidOperationException("Asubz is not initialised");
-        if (!IsCandidate(item) || Failures.ShouldSkip(item.Path, engine is not null)) return false;
+        if (!IsCandidate(item) || Failures.ShouldSkip(item.Path, engine is not null, cfg.TranscribeOtherLanguages)) return false;
 
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         _current = item.Path;
@@ -407,7 +407,9 @@ public sealed class SubtitleGenerator : IDisposable
             if (engine is null && (released is not null || (!StreamPicker.LanguageUnknown(audio) && !StreamPicker.IsLanguage(audio, "en"))))
             {
                 var what = released is not null ? $"untagged audio, {released} by the release name" : $"audio is in '{audio.Language}'";
-                notEnglish = $"{what}; the built-in engine only transcribes English (the GPU engine handles other languages)";
+                notEnglish = cfg.TranscribeOtherLanguages && SpokenLanguage(item, audio) is null
+                    ? $"{what}; the built-in engine doesn't transcribe this language (the GPU engine handles every language)"
+                    : $"{what}; the built-in engine only transcribes English (the GPU engine handles other languages)";
                 // a foreign film's own English subtitles are translated without any speech (550 videos here, run 113)
                 // and speech in a European language the multilingual model knows is transcribed (run 119)
                 if (!cfg.ReadBurnedInSubtitles && !(english is not null && cfg.TranslateFromSubtitles && !missing.Contains("en"))
@@ -570,7 +572,7 @@ public sealed class SubtitleGenerator : IDisposable
                 using (Loaded.Use())
                     hardsub = await HardsubAsync(item, video, Threads(cfg), skip, ct).ConfigureAwait(false);
             if (hardsub is null && other is null)
-                throw new SkipItemException(cfg.TranscribeOtherLanguages ? notEnglish.Replace("only transcribes English", "doesn't transcribe this language") : notEnglish);
+                throw new SkipItemException(notEnglish);
             if (hardsub is null)
             {
                 spoken = other;

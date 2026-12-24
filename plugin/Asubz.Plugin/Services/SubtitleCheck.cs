@@ -45,7 +45,7 @@ public static class SubtitleCheck
             var item = library.FindByPath(f.Media, false);
             var candidate = item is not null && SubtitleGenerator.IsCandidate(item);
             if (WouldBeRemade(f.Lang, cfg, candidate, candidate && Libraries.Included(item!, library, cfg.ExcludedLibraries),
-                    generator.Failures.ShouldSkip(f.Media, cfg.UseRemoteEngine)))
+                    generator.Failures.ShouldSkip(f.Media, cfg.UseRemoteEngine, cfg.TranscribeOtherLanguages)))
                 res.Add(f);
         }
         return res;

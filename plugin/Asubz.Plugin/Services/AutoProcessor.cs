@@ -100,7 +100,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
             var cfg = Plugin.Instance?.Configuration;
             if (!WantsNextEpisode(cfg) || e.Item is not MediaBrowser.Controller.Entities.TV.Episode ep) return;
             if (NextEpisode(ep) is not { } next || !SubtitleGenerator.IsCandidate(next)) return;
-            if (!Libraries.Included(next, _library, cfg.ExcludedLibraries) || _generator.Failures.ShouldSkip(next.Path, cfg.UseRemoteEngine)) return;
+            if (!Libraries.Included(next, _library, cfg.ExcludedLibraries) || _generator.Failures.ShouldSkip(next.Path, cfg.UseRemoteEngine, cfg.TranscribeOtherLanguages)) return;
             if (_generator.Missing(next, cfg).Count == 0) return;
             if (Requeue(next.Id, DateTime.UtcNow - Settle))   // no settle wait: the file is already there
                 _log.LogInformation("Asubz: {Path}: queued, the episode before it started playing", next.Path);

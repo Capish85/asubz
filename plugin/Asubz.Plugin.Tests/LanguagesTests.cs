@@ -105,3 +105,23 @@ public class SpokenTests
         Assert.Contains("/resolve/", ModelStore.ParakeetV3.BaseUrl);
     }
 }
+
+public class OtherLanguageSkipTests
+{
+    [Fact]
+    public void Turning_other_languages_on_lifts_the_old_skips_only()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var state = Path.Combine(dir, "state");
+        var sv = Path.Combine(dir, "Svensk.mkv"); File.WriteAllText(sv, "x");
+        var ja = Path.Combine(dir, "Anime.mkv"); File.WriteAllText(ja, "y");
+        var f = new FailureStore(state, "0.6.0.0");
+        f.RecordPermanent(sv, "audio is in 'swe'; the built-in engine only transcribes English (the GPU engine handles other languages)");
+        f.RecordPermanent(ja, "audio is in 'jpn'; the built-in engine doesn't transcribe this language (the GPU engine handles every language)");
+        Assert.True(f.ShouldSkip(sv));
+        Assert.False(f.ShouldSkip(sv, otherLanguages: true));
+        Assert.True(f.ShouldSkip(ja, otherLanguages: true));
+        Assert.False(f.ShouldSkip(ja, remoteEngine: true));   // built-in only: the GPU engine takes it
+        Assert.True(FailureStore.BuiltInOnly("audio is in 'jpn'; the built-in engine doesn't transcribe this language (the GPU engine handles every language)"));
+    }
+}
