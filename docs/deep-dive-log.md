@@ -1760,3 +1760,11 @@ Windows its ONNX threads ran at normal priority instead of below playback, and a
 it would have meant "no speaker dashes" on every video for good. It now loads through Load; a failure still costs only
 the dashes. End to end on the Swedish clip with the voice model's header overwritten (size unchanged): the subtitles
 are made and the damaged file is removed, so the next transcription downloads it again (22 s).
+
+## Run 132 — the speech detector's priority (2026-12-24)
+
+Following run 131 through the other ONNX users: the speech detector (Silero) has a single thread (no pool to lower),
+so its priority is the caller's. Burned-in reading runs it on the low-priority worker; the English .srt timing check
+(run 110) ran it on a thread-pool thread at normal priority, over 12 minutes of audio per video, during playback too.
+It now runs on the low-priority worker. The text reader (burned-in and image subtitles), transcription and translation
+all run there already. New test runs the timing check's sampling on a generated tone (no test ran it before).

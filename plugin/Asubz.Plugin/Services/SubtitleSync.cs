@@ -169,7 +169,8 @@ public static class SubtitleSync
                 if (p.ExitCode != 0 || !File.Exists(wav)) continue;
                 var pcm = Wav.ReadMono16k(wav);
                 if (pcm.Length < LocalTranscriber.SampleRate * 10) continue;
-                res.Add(new Sample(start, vad.Probabilities(pcm, ct)));
+                // below normal like the other model work (run 132: it ran on a thread-pool thread at normal priority)
+                res.Add(new Sample(start, await Local.LowPriority.Run(() => vad.Probabilities(pcm, ct)).ConfigureAwait(false)));
             }
             finally { SubtitleGenerator.TryDelete(wav); }
         }

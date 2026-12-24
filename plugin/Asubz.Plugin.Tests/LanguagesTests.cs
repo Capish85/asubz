@@ -194,3 +194,25 @@ public class RefusedLanguageCheckTests
         Assert.True(Asubz.Plugin.Services.SubtitleCheck.WouldBeRemade("de", cfg, true, true, false));
     }
 }
+
+public class SyncSamplesTests
+{
+    /// <summary>Run 132: the timing check's speech detector runs on the low-priority worker; the samples still come.</summary>
+    [FfmpegFact]
+    public async Task Samples_are_read_and_scored()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-sync").FullName;
+        var video = Path.Combine(dir, "tone.mka");
+        using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ffmpeg",
+                   $"-v error -y -f lavfi -i sine=frequency=440:duration=300 -c:a flac \"{video}\"") { UseShellExecute = false })!)
+            await p.WaitForExitAsync();
+        var asm = typeof(Asubz.Plugin.Local.SileroVad).Assembly;
+        using var ms = new MemoryStream();
+        asm.GetManifestResourceStream(asm.GetManifestResourceNames().First(n => n.EndsWith(".silero_vad_v6.onnx")))!.CopyTo(ms);
+        using var vad = new Asubz.Plugin.Local.SileroVad(ms.ToArray());
+        var s = await Asubz.Plugin.Services.SubtitleSync.SamplesAsync("ffmpeg", dir, video, 0, 1, 300, vad, CancellationToken.None, count: 2, length: 30);
+        Assert.Equal(2, s.Count);
+        Assert.All(s, x => Assert.InRange(x.Probs.Length, 900, 960));   // 30 s in 32 ms windows
+        Assert.Empty(Directory.GetFiles(dir, "asubz-sync-*.wav"));
+    }
+}
