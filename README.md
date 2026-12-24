@@ -22,6 +22,8 @@ the plugin catalog and it works, no other software needed.
 - **Character names:** names the speech model mishears ("Ejamis", "Stogar") are corrected to the character names in
   Jellyfin's cast list. Translations keep names as they are.
 - **Song lyrics:** lines sung over music are shown between ♪ marks and translated as lyrics.
+- **Speaker dashes:** a subtitle holding two sentences said by different voices gets a dash before each, where a
+  small voice model is sure (about half of such lines; built-in engine).
 - **Shot changes:** transcribed subtitles end on nearby cuts in the picture, as subtitlers time them.
 - **Subtitles from elsewhere:** a video's English subtitles are checked against the speech before they are translated;
   early, late or wrong-frame-rate ones are corrected in the translations, and, if you tick the box, in the .srt itself

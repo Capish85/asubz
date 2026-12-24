@@ -118,6 +118,14 @@ public sealed class ModelStore
             new("decoder_model_merged_int8.onnx", 214875925, "fd7bfa9bf232d43509d399998ba3ce270ece26f5601b4f062618ee46a3cffcbf", "onnx/decoder_model_merged_quantized.onnx"),
         });
 
+    // WeSpeaker ResNet34-LM speaker embedding trained on VoxCeleb (WeSpeaker, Apache-2.0 code; the VoxCeleb-trained model
+    // CC-BY-4.0), ONNX export by the sherpa-onnx project, for speaker dashes (run 118)
+    public static readonly ModelSet Speaker = new("wespeaker-resnet34-lm", "voice model for speaker dashes",
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/", new ModelFile[]
+        {
+            new("wespeaker_en_voxceleb_resnet34_LM.onnx", 26530589, "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"),
+        });
+
     // PaddleOCR (Apache-2.0): PP-OCRv3 mobile text detector and PP-OCRv5 English recogniser, ONNX export by monkt
     public static readonly ModelSet ScreenText = new("ppocr-en", "on-screen text reader",
         "https://huggingface.co/monkt/paddleocr-onnx/resolve/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/", new ModelFile[]

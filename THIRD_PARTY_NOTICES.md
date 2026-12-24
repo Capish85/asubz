@@ -27,6 +27,10 @@
   Attribution 4.0 (CC-BY-4.0), Jörg Tiedemann and the Language Technology Research Group at the University of Helsinki
   (Tiedemann & Thottingal, "OPUS-MT — Building open translation services for the World", EAMT 2020).
   https://huggingface.co/Helsinki-NLP/opus-mt-tc-big-en-gmq
+- **WeSpeaker ResNet34-LM** speaker embedding (VoxCeleb), for speaker dashes, ONNX export from the sherpa-onnx
+  project's release `speaker-recongition-models` (pinned by SHA-256). WeSpeaker code Apache License 2.0; the
+  VoxCeleb-trained model Creative Commons Attribution 4.0 (Wang et al., "WeSpeaker: A research and production oriented
+  speaker embedding learning toolkit", ICASSP 2023). https://github.com/wenet-e2e/wespeaker
 - **Cohere Transcribe 2 Nano** (optional speech model), `CohereLabs/cohere-transcribe-2.0-nano` (pinned revision),
   Apache License 2.0, Cohere. The plugin downloads the official files; it ships ONNX graphs exported from the model
   (with 1.4 MB of its weights, modified: folded into the graph by the export) and rebuilds the rest of the weights from

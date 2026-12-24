@@ -1610,3 +1610,25 @@ them, which the plugin now reports as "update the engine" (an engine outage, ret
 Tests: the codes, file names, the wanted list, a pinned model per language, the settings page, and each downloaded
 model translating "My house is very old." into its language (the Nordic model gives different text for >>nob<< and
 >>dan<<; a token a model lacks is refused).
+
+## Run 118 — sound tags measured; speaker dashes built (2026-12-24)
+
+Item 12, measured, not built: an English track with sound tags needs a sound classifier. CED (Apache-2.0, AudioSet's
+527 classes; ONNX by sherpa-onnx, features checked on its test sounds: cat, whistling, a cappella, smoke alarm) run on
+Scarpetta S01E03 in 2 s windows (base 24 s, tiny 3 s for 49 min), against the 104 sound tags of its SDH subtitles:
+music 22 of 34 found (and long stretches the SDH names once), but laughs 1 of 22, sighs 1 of 14, doors 0 of 5,
+breathing 1 of 13: SDH mostly tags sounds made while people talk, which a classifier over the mix misses. A track
+that is mostly "[music]" is not worth a setting.
+
+Item 11, built: speaker dashes. The pitch test of run 109 was unusable; a speaker embedding is not. On 253 two-sentence
+official cues of the nine bench clips (65 with a dash), the cosine of the two sentences' voices separated changes from
+same-speaker pairs with AUC 0.85 (WeSpeaker ResNet34-LM; 3D-Speaker CAM++ 0.82; both averaged no better); below 0.075
+it catches 46% of changes at 5% of same-speaker pairs. On Asubz's own cues of the clips (108 min of audio, 7 s): 398
+cues hold two sentences, 67 got dashes; where the official text decides (leaving out Family Guy, whose official
+subtitles never use dashes): 10 right, 4 wrong, the rest split into two official cues (the usual sign of a change).
+Only cues with exactly one inner sentence end and at least 0.5 s of each voice; not lyrics, not text the cue builder
+already dashed. Computed while the audio is in memory, applied after names and lyrics; a voice model that can't be
+downloaded or run costs the dashes only. The C# Kaldi fbank matches the Python reference (embedding cosine > 0.999).
+Setting "Dashes for two speakers" (on); the voice model is 26 MB from the sherpa-onnx release, pinned by SHA-256. The
+GPU engine doesn't do this yet. Also: the "Time subtitles to shot changes" text said starts move to cuts; only ends do
+(run 109).

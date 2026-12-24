@@ -615,9 +615,11 @@ public sealed class SubtitleGenerator : IDisposable
         }
         var burned = new List<Cue>();
         List<Word> words = new(); List<(double A, double B)> heard = new(), sung = new();
+        List<double> turns = new();
         if (hardsub is null && fromText is null)
         {
-            try { (words, heard, sung) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct).ConfigureAwait(false); }
+            var voices = cfg.SpeakerDashes ? await SpeakerModelAsync(item, ct).ConfigureAwait(false) : null;
+            try { (words, heard, sung, turns) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct, voices).ConfigureAwait(false); }
             catch (NotEnglishException) when (cfg.ReadBurnedInSubtitles)
             {
                 hardsub = await HardsubAsync(item, video, threads, skip, ct).ConfigureAwait(false);
@@ -663,6 +665,8 @@ public sealed class SubtitleGenerator : IDisposable
             cues = CueBuilder.Build(words);
             if (cfg.MarkSongLyrics && Lyrics.Mark(cues, sung) is var marked and > 0)
                 _log.LogInformation("Asubz: {Path}: {Count} lines marked as song lyrics", item.Path, marked);
+            if (SpeakerTurns.Mark(cues, words, turns) is var dashed and > 0)
+                _log.LogInformation("Asubz: {Path}: {Count} lines given speaker dashes", item.Path, dashed);
             if (cfg.TimeToShotChanges && video is not null)
             {
                 if (ShotChangeReader.TooBig(video.Width, video.Height))
@@ -805,8 +809,26 @@ public sealed class SubtitleGenerator : IDisposable
 
     /// <summary>English words from the audio (built-in engine). Throws <see cref="SkipItemException"/> when there is no
     /// speech or it isn't English.</summary>
-    private async Task<(List<Word> Words, List<(double A, double B)> Speech, List<(double A, double B)> Sung)> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, ModelStore.ModelSet speech, int threads, double asrShare,
-        Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
+    /// <summary>The voice model's file, downloaded the first time; null when it can't be had (the subtitles are made
+    /// without dashes then, not held up).</summary>
+    private async Task<string?> SpeakerModelAsync(BaseItem item, CancellationToken ct)
+    {
+        try
+        {
+            if (!Models.IsReady(ModelStore.Speaker))
+                _log.LogInformation("Asubz: downloading the {What} ({MB} MB), only needed once", ModelStore.Speaker.What, ModelStore.Speaker.TotalBytes / 1048576);
+            var dir = await Models.EnsureAsync(ModelStore.Speaker, null, ct).ConfigureAwait(false);
+            return Path.Combine(dir, ModelStore.Speaker.Files[0].Name);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or TimeoutException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            _log.LogWarning("Asubz: {Path}: no speaker dashes: could not download the {What} ({Error})", item.Path, ModelStore.Speaker.What, e.Message);
+            return null;
+        }
+    }
+
+    private async Task<(List<Word> Words, List<(double A, double B)> Speech, List<(double A, double B)> Sung, List<double> Turns)> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, ModelStore.ModelSet speech, int threads, double asrShare,
+        Action<string> setTmp, IProgress<double>? progress, CancellationToken ct, string? voices = null)
     {
         if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, audio.Channels > 2 ? 2 : 1) is { } full) throw new EngineUnavailableException(full);
         var wav = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.wav");
@@ -834,7 +856,7 @@ public sealed class SubtitleGenerator : IDisposable
 
         var started = DateTime.UtcNow;
         // below normal priority (Local.LowPriority): playback and transcoding come first
-        var (words, confidence, foreign, tokens, nonLatin, heard) = await LowPriority.Run(() =>
+        var (words, confidence, foreign, tokens, nonLatin, heard, turns) = await LowPriority.Run(() =>
         {
             LocalTranscriber tr;
             try { tr = Loaded.Get("asr", asrKey, () => Load("speech model", modelDir, speech, () => new LocalTranscriber(modelDir, threads))); }
@@ -843,7 +865,19 @@ public sealed class SubtitleGenerator : IDisposable
                 throw new EngineUnavailableException($"the built-in speech engine cannot run on this platform ({Local.NativeLoader.Rid()}): {e.Message}", e);
             }
             var made = tr.TranscribeWords(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
-            return (made, tr.LastConfidence, tr.LastForeignScore, tr.LastTokenCount, tr.LastNonLatin, (tr.LastSpeech, tr.LastSung));
+            // speaker changes inside cues, while the audio is still here (run 118); a broken voice model costs the dashes only
+            var changes = new List<double>();
+            if (voices is not null)
+                try
+                {
+                    var spk = Loaded.Get("speaker", $"{voices}|{threads}", () => new SpeakerTurns(voices, threads));
+                    changes = spk.Changes(CueBuilder.Build(made), made, pcm, ct);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    _log.LogWarning("Asubz: {Path}: no speaker dashes ({Error})", item.Path, e.Message);
+                }
+            return (made, tr.LastConfidence, tr.LastForeignScore, tr.LastTokenCount, tr.LastNonLatin, (tr.LastSpeech, tr.LastSung), changes);
         }).ConfigureAwait(false);
         var cues = CueBuilder.Build(words);
         _log.LogInformation("Asubz: {Path}: {Cues} English cues in {Sec:F0} s ({Threads} threads, confidence {Conf}, foreign score {Foreign})", item.Path, cues.Count,
@@ -852,7 +886,7 @@ public sealed class SubtitleGenerator : IDisposable
 
         if (cues.Count == 0) throw new SkipItemException("no speech found");
         if (LanguageCheck.NotEnglish(foreign, confidence, tokens, nonLatin) is { } why) throw new NotEnglishException(why);
-        return (words, heard.LastSpeech, heard.LastSung);
+        return (words, heard.LastSpeech, heard.LastSung, turns);
     }
 
     /// <summary>Why a video looks only partly downloaded, or null. ffmpeg reads such a file to where it ends ("File ended

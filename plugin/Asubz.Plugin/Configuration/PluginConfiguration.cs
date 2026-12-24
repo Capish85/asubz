@@ -54,6 +54,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Sung lines are shown as "♪ … ♪" (<see cref="Local.Lyrics"/>).</summary>
     public bool MarkSongLyrics { get; set; } = true;
 
+    /// <summary>Two sentences of one cue spoken by different voices get a dash each (<see cref="Local.SpeakerTurns"/>).</summary>
+    public bool SpeakerDashes { get; set; } = true;
+
     /// <summary>Transcribed cues start and end on nearby shot changes (<see cref="Local.ShotChanges"/>); about a second per
     /// minute of video.</summary>
     public bool TimeToShotChanges { get; set; } = true;
