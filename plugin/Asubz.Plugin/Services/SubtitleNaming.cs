@@ -40,7 +40,8 @@ public static partial class SubtitleNaming
         if (string.IsNullOrEmpty(subtitlePath)) return null;
         var name = Path.GetFileNameWithoutExtension(subtitlePath);
         var stem = Path.GetFileNameWithoutExtension(mediaPath);
-        if (name.StartsWith(stem, StringComparison.OrdinalIgnoreCase)) name = name[stem.Length..];
+        var afterStem = name.StartsWith(stem, StringComparison.OrdinalIgnoreCase);
+        if (afterStem) name = name[stem.Length..];
         // the last language word: the tag follows the title, so a title word ("English.Teacher.S01E01.swe.srt" when the
         // names differ) mustn't win (run 63); flags after the tag (".hi", ".forced", ".sdh") aren't languages here
         var parts = name.Split('.', StringSplitOptions.RemoveEmptyEntries);
@@ -49,8 +50,10 @@ public static partial class SubtitleNaming
             var p = parts[i].Trim();
             if (Flags.Contains(p)) continue;
             // "It", "No", "De" as the last title word ("Stephen.King.It.srt"): not Italian, Norwegian, German; a tag is
-            // written in lower case (run 117)
-            if (Normalize(p) is { } lang) return lang is "en" or "sv" or "es" || p.Length > 2 || p == p.ToLowerInvariant() ? lang : null;
+            // written in lower case (run 117). After the video's own name nothing but tags follow, so "Film.DE.srt" is
+            // German (run 123)
+            if (Normalize(p) is { } lang)
+                return afterStem || lang is "en" or "sv" or "es" || p.Length > 2 || p == p.ToLowerInvariant() ? lang : null;
             if (LanguageCode().IsMatch(p)) return null;   // another language's tag ("fr", "pt-BR"): not one of ours
         }
         return null;

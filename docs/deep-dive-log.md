@@ -1677,3 +1677,10 @@ its own and keeps the dashes (new test through the real splitter). Found and fix
 initials ("Mr. Smith", "Dr. Kay", "the U.S. Army") counted as a sentence end, so a cue like "I met Mr. Smith." was
 a two-sentence candidate and could get a dash in the middle of one speaker's line. Titles (English and the common
 European ones) and dotted initials no longer end a sentence.
+
+## Run 123 — upper-case language tags (2026-12-24)
+
+Run 117 stopped a title word ("Stephen.King.It.srt") from reading as Italian by accepting two-letter codes for the new
+languages only in lower case. That also rejected "Film.DE.srt" or "Film.NO.forced.srt" beside "Film.mkv", so Asubz
+would have made a German or Norwegian subtitle the video already has. After the video's own name only tags follow, so
+there any case counts; the lower-case rule now applies only when the subtitle's name differs from the video's.

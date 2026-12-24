@@ -134,3 +134,16 @@ public class RequestedLanguageTests
     public void Jellyfin_language_requests_map_to_our_codes(string? two, string? three, string? expected) =>
         Assert.Equal(expected, Asubz.Plugin.Providers.AsubzSubtitleProvider.RequestedLanguage(two, three));
 }
+
+public class UpperCaseTagTests
+{
+    [Theory]
+    [InlineData("/m/Film.DE.srt", "/m/Film.mkv", "de")]
+    [InlineData("/m/Film.NO.forced.srt", "/m/Film.mkv", "no")]
+    [InlineData("/m/Film.It.srt", "/m/Film.mkv", "it")]
+    [InlineData("/m/Stephen.King.It.srt", "/m/Other.mkv", null)]
+    [InlineData("/m/Stephen.King.It.srt", "/m/Stephen.King.It.mkv", null)]
+    [InlineData("/m/Stephen.King.It.it.srt", "/m/Stephen.King.It.mkv", "it")]
+    public void Upper_case_tags_after_the_video_name_are_languages(string sub, string media, string? expected) =>
+        Assert.Equal(expected, Asubz.Plugin.Services.SubtitleNaming.FromFileName(sub, media));
+}
