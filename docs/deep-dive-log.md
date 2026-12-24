@@ -1543,3 +1543,16 @@ The built-in end-to-end test (real ffmpeg, Parakeet, both translations) passes w
   writer does, run 55); now reported like the writer's, and a failed write leaves no temporary file.
 - VobSub (DVD image subtitles), the rest of item 1: 178 videos here have them, none without English text or Blu-ray
   subtitles too, so not built.
+
+## Run 113 — bug deep dive 2 of 3: the whole flow, foreign films with English subtitles (2026-12-24)
+
+Bug (since the built-in engine began skipping non-English audio): a film whose speech isn't English was skipped
+even when it has English subtitles, though translating them needs no speech at all; the English track was only
+offered for English audio. The test server's database: 550 videos with non-English audio and English subtitles, 403
+of them without Swedish. Now the English track is offered whatever the audio; a non-English video is skipped only when
+there are no usable English subtitles to translate and no English burned into the picture (looked for only then).
+Their old "not English" skips are retried once by 0.6.0.0 (run 105's rule). New end-to-end test: Korean audio with an
+English .srt gives Swedish and Spanish with no speech model and no English file. Also checked: nothing else filters
+by audio language (the queue leaves it to the generator); the subtitle checker only flags overlaps and order, which
+shot-change timing never makes; long ffmpeg runs added this batch (cut finding, burned-in reading, speech for the
+burned-in gaps) all stop for playback.

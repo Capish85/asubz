@@ -164,6 +164,46 @@ public class PluginWiringTests
         Assert.False(await gen.ProcessAsync(item, null, null, CancellationToken.None));
     }
 
+    /// <summary>A film whose speech isn't English but which has English subtitles: translated from them, with no speech
+    /// model (run 113: 550 such videos on the test server were skipped as "not English").</summary>
+    [EnvFact("ASUBZ_TEST_MEDIA", "ASUBZ_OPUS_SV", "ASUBZ_OPUS_ES")]
+    public async Task Foreign_film_with_english_subtitles_is_translated_from_them()
+    {
+        var sample = Environment.GetEnvironmentVariable("ASUBZ_TEST_MEDIA")!;
+        var dir = Directory.CreateTempSubdirectory("asubz-foreign").FullName;
+        var media = Path.Combine(dir, "Foreign Film (2026).mkv");
+        File.Copy(sample, media);
+        var srt = Path.Combine(dir, "Foreign Film (2026).en.srt");
+        // 40 lines: fewer are taken for a forced or partial track
+        var lines = new[] { "Tonight we are going to talk about the weather.", "It has been raining for three days.", "Nobody in town seems to mind.", "Where are you going?" };
+        File.WriteAllText(srt, Asubz.Plugin.Local.Srt.Write(Enumerable.Range(0, 40).Select(i => new Asubz.Plugin.Local.Cue(i * 3.0, i * 3.0 + 2.5, lines[i % lines.Length])).ToList()));
+        var item = new Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Mock<IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaStream>
+        {
+            new() { Type = MediaStreamType.Video, Index = 0 },
+            new() { Type = MediaStreamType.Audio, Index = 1, Channels = 1, IsDefault = true, Language = "kor" },
+            new() { Type = MediaStreamType.Subtitle, Index = 2, IsExternal = true, Path = srt, Language = "eng", Codec = "subrip" },
+        });
+        var cfg = new PluginConfiguration();
+        EnsurePlugin(cfg);
+        using var sp = Services(new Mock<ILibraryManager>(), src, "ffmpeg");
+        var gen = sp.GetRequiredService<SubtitleGenerator>();
+        foreach (var (set, from) in new[] { (ModelStore.OpusEnSv, Environment.GetEnvironmentVariable("ASUBZ_OPUS_SV")!), (ModelStore.OpusEnEs, Environment.GetEnvironmentVariable("ASUBZ_OPUS_ES")!) })
+        {
+            Directory.CreateDirectory(gen.Models.DirOf(set));
+            foreach (var f in set.Files)
+                File.Copy(Path.Combine(from, f.Remote ?? f.Name), Path.Combine(gen.Models.DirOf(set), f.Name), overwrite: true);
+        }
+        var made = await gen.ProcessAsync(item, null, null, CancellationToken.None);
+        Assert.True(made, gen.Failures.Snapshot().TryGetValue(media, out var why) ? why.LastError : "no failure recorded");
+        Assert.Contains("vädret", File.ReadAllText(Path.Combine(dir, "Foreign Film (2026).sv.asubz.srt")), StringComparison.OrdinalIgnoreCase);
+        Assert.True(File.Exists(Path.Combine(dir, "Foreign Film (2026).es.asubz.srt")));
+        Assert.False(File.Exists(Path.Combine(dir, "Foreign Film (2026).en.asubz.srt")));
+        Assert.False(gen.Failures.ShouldSkip(media));
+        Assert.Equal("subtitles", gen.Quality.Snapshot()[media].Source);
+    }
+
     private sealed class SyncProgress(Action<double> f) : IProgress<double> { public void Report(double v) => f(v); }
 }
 

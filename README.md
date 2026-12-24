@@ -13,6 +13,7 @@ the plugin catalog and it works, no other software needed.
   Impossible), the translations take the lines from the release's forced English subtitles or, when the film shows
   them only in the picture, read them from the video with PaddleOCR (a 10 MB download). The speech model's guesses at
   those lines are left out. On Dune: Part Two this found 133 lines that its English subtitle file doesn't have.
+- **Foreign films with English subtitles:** a film whose speech isn't English is translated from its English subtitles.
 - **Foreign films with English burned in:** a film whose speech isn't English is checked for English subtitles in
   the picture (40 frames, about 10 s); when it has them, the whole film is read (about 4 min per hour) and translated.
 - **Intros and credits:** with Jellyfin's intro/credits markers (from an intro detection plugin), theme and credits

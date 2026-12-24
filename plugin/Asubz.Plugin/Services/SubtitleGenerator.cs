@@ -368,11 +368,13 @@ public sealed class SubtitleGenerator : IDisposable
             // speech into English-sounding nonsense, which would then be translated)
             var released = engine is null && StreamPicker.LanguageUnknown(audio) ? StreamPicker.ReleaseLanguage(item.Path) : null;
             string? notEnglish = null;
+            var english = EnglishText.Pick(streams, item.Path, Generated);
             if (engine is null && (released is not null || (!StreamPicker.LanguageUnknown(audio) && !StreamPicker.IsLanguage(audio, "en"))))
             {
                 var what = released is not null ? $"untagged audio, {released} by the release name" : $"audio is in '{audio.Language}'";
                 notEnglish = $"{what}; the built-in engine only transcribes English (the GPU engine handles other languages)";
-                if (!cfg.ReadBurnedInSubtitles)
+                // a foreign film's own English subtitles are translated without any speech (550 videos here, run 113)
+                if (!cfg.ReadBurnedInSubtitles && !(english is not null && cfg.TranslateFromSubtitles && !missing.Contains("en")))
                 {
                     Failures.RecordPermanent(item.Path, notEnglish);
                     _log.LogInformation("Asubz: {Path}: skipped, {Reason}", item.Path, notEnglish);
@@ -392,7 +394,7 @@ public sealed class SubtitleGenerator : IDisposable
                     foreach (var p in OurPaths(item.Path, lang, cfg, MetadataFolder(item)))
                         if (Generated.RemoveStale(p)) _log.LogInformation("Asubz: removed {Path}, made for an earlier version of the video", p);
                 var srts = engine is null
-                    ? await BuiltInAsync(item, audio, cfg, missing, notEnglish is null ? EnglishText.Pick(streams, item.Path, Generated) : null, f => tmp = f, progress, ct, notEnglish).ConfigureAwait(false)
+                    ? await BuiltInAsync(item, audio, cfg, missing, english, f => tmp = f, progress, ct, notEnglish).ConfigureAwait(false)
                     : await RemoteAsync(item, audio, engine, cfg, missing, f => tmp = f, progress, ct).ConfigureAwait(false);
 
                 foreach (var lang in missing)
@@ -508,12 +510,6 @@ public sealed class SubtitleGenerator : IDisposable
         var skip = await IntroCreditsAsync(item, cfg).ConfigureAwait(false);
         var skipCues = skip.Select(s => new Cue(s.A, s.B, "")).ToList();
         List<Cue>? hardsub = null;
-        // speech that isn't English: only English subtitles burned into the picture can be used, looked for before any
-        // model is downloaded
-        if (notEnglish is not null)
-            using (Loaded.Use())
-                hardsub = await HardsubAsync(item, video, Threads(cfg), skip, ct).ConfigureAwait(false) ?? throw new SkipItemException(notEnglish);
-
         // the video's own English subtitles, when only translations are missing: written by people, so a better source
         // than a transcript, and no speech model needed
         List<Cue>? fromText = null;
@@ -544,7 +540,17 @@ public sealed class SubtitleGenerator : IDisposable
                     }
                 }
             }
-            else _log.LogInformation("Asubz: {Path}: not using the English subtitles ({Which}): {Why}; transcribing", item.Path, english.Label, why);
+            else _log.LogInformation("Asubz: {Path}: not using the English subtitles ({Which}): {Why}{Then}", item.Path, english.Label, why,
+                notEnglish is null ? "; transcribing" : "");
+        }
+
+        // speech that isn't English, and no English subtitles to translate: only English subtitles burned into the
+        // picture can be used, looked for before any model is downloaded
+        if (notEnglish is not null && fromText is null)
+        {
+            if (!cfg.ReadBurnedInSubtitles) throw new SkipItemException(notEnglish);
+            using (Loaded.Use())
+                hardsub = await HardsubAsync(item, video, Threads(cfg), skip, ct).ConfigureAwait(false) ?? throw new SkipItemException(notEnglish);
         }
 
         // check the platform before downloading 650 MB that could never be used
