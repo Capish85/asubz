@@ -185,7 +185,7 @@ public static class BurnedIn
     public static IReadOnlyList<string> FrameArgs(string video, double start, double length, int bandHeight) => new[]
     {
         "-v", "error", "-nostdin", "-ss", start.ToString("F2", CultureInfo.InvariantCulture), "-i", video,
-        "-t", length.ToString("F2", CultureInfo.InvariantCulture), "-map", "0:v:0", "-an", "-sn", "-dn",
+        "-t", length.ToString("F2", CultureInfo.InvariantCulture), "-map", "0:V:0", "-an", "-sn", "-dn",
         "-vf", $"fps={Fps.ToString(CultureInfo.InvariantCulture)},crop=iw:ih*{Band.ToString("0.###", CultureInfo.InvariantCulture)}:0:ih*{(1 - Band).ToString("0.###", CultureInfo.InvariantCulture)},scale={FrameWidth}:{bandHeight}",
         "-f", "rawvideo", "-pix_fmt", "bgr24", "-",
     };

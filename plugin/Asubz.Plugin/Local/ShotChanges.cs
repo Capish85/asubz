@@ -35,8 +35,10 @@ public static class ShotChanges
         {
             var c = res[n];
             var nextStart = n + 1 < res.Count ? res[n + 1].Start : double.PositiveInfinity;
-            if (Last(Math.Max(c.End - Near, c.Start), c.End - 1e-6) is { } e && e - c.Start >= CueBuilder.MinDur) c.End = e;
-            else if (First(c.End + 1e-6, c.End + hold) is { } later && later < nextStart - CueBuilder.Gap) c.End = later;
+            // never faster to read than CueBuilder allows, never longer than its longest cue
+            var chars = c.Text.Replace("\n", "").Length;
+            if (Last(Math.Max(c.End - Near, c.Start), c.End - 1e-6) is { } e && e - c.Start >= CueBuilder.MinDur && chars / (e - c.Start) <= CueBuilder.MaxCps) c.End = e;
+            else if (First(c.End + 1e-6, c.End + hold) is { } later && later < nextStart - CueBuilder.Gap && later - c.Start <= CueBuilder.MaxDur) c.End = later;
         }
         return res;
     }

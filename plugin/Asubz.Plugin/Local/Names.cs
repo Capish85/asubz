@@ -122,5 +122,6 @@ public static partial class Names
         return m.Success ? (m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value) : ("", text, "");
     }
 
-    [GeneratedRegex(@"^([^\p{L}]*)([\p{L}][\p{L}\-]*?)((?:'s|s')?[^\p{L}]*)$")] private static partial Regex WordParts();
+    // "Raban's" → Raban + 's; "Jamis'" → Jamis + ' (a lazy word with "s'" split it as "Jami" + "s'")
+    [GeneratedRegex(@"^([^\p{L}]*)([\p{L}][\p{L}\-]*?)((?:'s)?[^\p{L}]*)$")] private static partial Regex WordParts();
 }

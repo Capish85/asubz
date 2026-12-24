@@ -9,11 +9,16 @@ namespace Asubz.Plugin.Services;
 public static partial class ShotChangeReader
 {
     public const double SceneScore = 0.3;
+
+    /// <summary>Every frame is decoded (only 16 of 152 cuts in 10 minutes of Dune: Part Two are keyframes): 1080p H.264
+    /// about 1 s per minute of video, 1080p HEVC 2.8 s, 4K about four times that (some 20 minutes for a film). Videos
+    /// over 1080p (2.2 megapixels) are left with the speech timing.</summary>
+    public static bool TooBig(int? width, int? height) => (long)(width ?? 0) * (height ?? 0) > 2_200_000;
     public static readonly TimeSpan StallTimeout = TimeSpan.FromMinutes(5);
 
     public static IReadOnlyList<string> Args(string video) => new[]
     {
-        "-v", "info", "-nostdin", "-i", video, "-map", "0:v:0", "-an", "-sn", "-dn",
+        "-v", "info", "-nostdin", "-i", video, "-map", "0:V:0", "-an", "-sn", "-dn",
         "-vf", $"scale=160:-2,select='gt(scene,{SceneScore.ToString(CultureInfo.InvariantCulture)})',showinfo", "-f", "null", "-",
     };
 

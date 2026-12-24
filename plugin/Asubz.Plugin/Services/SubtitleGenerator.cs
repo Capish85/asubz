@@ -66,13 +66,15 @@ public sealed class SubtitleGenerator : IDisposable
     /// Never fails the video: the translations are made from the corrected copy either way.</summary>
     private void FixEnglishFile(BaseItem item, string file, SubtitleSync.Result r)
     {
+        var tmp = file + ".asubz-tmp";
+        var original = SubtitleSync.OriginalPath(file);
+        foreach (var p in new[] { tmp, original, file }) _monitor?.ReportFileSystemChangeBeginning(p);
         try
         {
             var before = File.ReadAllBytes(file);
             var after = SubtitleSync.Retime(before, r);
             if (after.AsSpan().SequenceEqual(before)) return;
-            File.WriteAllBytes(SubtitleSync.OriginalPath(file), before);
-            var tmp = file + ".asubz-tmp";
+            File.WriteAllBytes(original, before);
             File.WriteAllBytes(tmp, after);
             File.Move(tmp, file, overwrite: true);
             _log.LogInformation("Asubz: {Path}: timing of {File} corrected in the file (the file as it was: {Original})", item.Path, Path.GetFileName(file), Path.GetFileName(SubtitleSync.OriginalPath(file)));
@@ -80,6 +82,11 @@ public sealed class SubtitleGenerator : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             _log.LogInformation("Asubz: {Path}: could not correct {File} ({Error}); the translations are timed right", item.Path, Path.GetFileName(file), e.Message);
+            try { File.Delete(tmp); } catch (Exception) { /* nothing written */ }
+        }
+        finally
+        {
+            foreach (var p in new[] { tmp, original, file }) QuietPaths.Done(_monitor, p);
         }
     }
 
@@ -103,15 +110,22 @@ public sealed class SubtitleGenerator : IDisposable
         }
     }
 
+    private const int MaxRoles = 60;
+
     /// <summary>The character names of the video's cast (an episode's and its series'), for <see cref="Names.Fix"/>.</summary>
     private List<string> CastNames(BaseItem item)
     {
         if (_library is null) return new();
         try
         {
-            var people = _library.GetPeople(item).ToList();
-            if (item is MediaBrowser.Controller.Entities.TV.Episode { Series: { } series }) people.AddRange(_library.GetPeople(series));
-            return Names.FromRoles(people.Select(p => p.Role));
+            // actors only (a writer's "role" is "Teleplay"), the episode's own first, then the series' main cast: a long
+            // series lists hundreds of guest roles, and every name is a word that could be changed
+            static IEnumerable<string?> Roles(IEnumerable<MediaBrowser.Controller.Entities.PersonInfo> people) => people
+                .Where(p => p.Type is Jellyfin.Data.Enums.PersonKind.Actor or Jellyfin.Data.Enums.PersonKind.GuestStar)
+                .Select(p => p.Role);
+            var roles = Roles(_library.GetPeople(item)).ToList();
+            if (item is MediaBrowser.Controller.Entities.TV.Episode { Series: { } series }) roles.AddRange(Roles(_library.GetPeople(series)).Take(30));
+            return Names.FromRoles(roles.Take(MaxRoles));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -635,7 +649,12 @@ public sealed class SubtitleGenerator : IDisposable
             cues = CueBuilder.Build(words);
             if (cfg.MarkSongLyrics && Lyrics.Mark(cues, sung) is var marked and > 0)
                 _log.LogInformation("Asubz: {Path}: {Count} lines marked as song lyrics", item.Path, marked);
-            if (cfg.TimeToShotChanges && video is not null) cues = await ShotChangesAsync(item, cues, ct).ConfigureAwait(false);
+            if (cfg.TimeToShotChanges && video is not null)
+            {
+                if (ShotChangeReader.TooBig(video.Width, video.Height))
+                    _log.LogInformation("Asubz: {Path}: shot changes not looked for ({W}×{H}: too slow to decode on the CPU)", item.Path, video.Width, video.Height);
+                else cues = await ShotChangesAsync(item, cues, ct).ConfigureAwait(false);
+            }
         }
         var srts = new Dictionary<string, string>();
         if (missing.Contains("en")) srts["en"] = Srt.Write(cues);   // burned-in lines are on screen in English already

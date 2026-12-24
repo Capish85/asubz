@@ -1522,3 +1522,24 @@ The share under 0.6 is kept per video (quality.json, 2,000 newest) with the sour
 subtitles, burned-in), model, words and lines read from the picture, and listed on the Maintenance tab least sure
 first: "good" under 4 % (Landman 2 %: 94-96 % found), "fair" under 8 %, "check" above (Slow Horses' chase 10-13 %:
 69-80 %). API: GET Asubz/Quality.
+
+## Run 112 — bug deep dive 1 of 3: this batch's features together (2026-12-24)
+
+The built-in end-to-end test (real ffmpeg, Parakeet, both translations) passes with every new setting on. Found:
+- Name fixing split "Jamis'" (as in "Jamis' water") as "Jami" + "s'", so a misheard "Ejamis'" would have become
+  "Jamiss'". The possessive is now "'s" or a bare "'"; test added.
+- A series' cast was taken whole: Jellyfin's people include crew "roles" ("Teleplay", "Screenplay": not common words,
+  so they passed as names) and hundreds of guest roles over a long series. Now actors and guest stars only, the
+  episode's own first, then 30 of the series', 60 at most.
+- Burned-in reading and the new cut finder took the video as `-map 0:v:0`, which is the cover image in a file with
+  embedded cover art (it comes first in many MKV/MP4 files): no burned-in lines, no cuts. Now `0:V:0`, ffmpeg's video
+  streams that aren't attached pictures.
+- Moving a cue end back to a cut could make a long line faster to read than CueBuilder allows (17 characters a
+  second), and holding it to a later cut could pass the 7 s longest cue. Both are now limits (Dune: 16 → 14 ends on cuts).
+- Cut finding decodes every frame: only 16 of 152 cuts in 10 minutes of Dune were keyframes, so keyframe-only decoding
+  doesn't work. 1080p HEVC measured at 2.8 s per minute; 4K would take some 20 minutes per film. Videos over 1080p
+  keep the speech timing (logged).
+- The .srt timing fix wrote two files into the media folder without telling Jellyfin's file watcher (the subtitle
+  writer does, run 55); now reported like the writer's, and a failed write leaves no temporary file.
+- VobSub (DVD image subtitles), the rest of item 1: 178 videos here have them, none without English text or Blu-ray
+  subtitles too, so not built.

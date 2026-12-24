@@ -256,9 +256,10 @@ public class NamesTests
             W(4, "Chani.", 0.9), W(4.4, "I", 0.9),                 // already right: the next word stays
             W(5, "chain", 0.98),                                     // a confident common word
             W(6, "Feyd", 0.5), W(6.35, "Rautha!", 0.5),              // two words that are one name
+            W(7, "Ejamis'", 0.5), W(7.4, "Jamis'", 0.5),              // possessive
         };
         var f = Asubz.Plugin.Local.Names.Fix(words, names).Select(w => w.Text).ToList();
-        Assert.Equal(new[] { "Jamis.", "Stilgar?", "Rabban's", "the", "Harkonnens", "Chani.", "I", "chain", "Feyd-Rautha!" }, f);
+        Assert.Equal(new[] { "Jamis.", "Stilgar?", "Rabban's", "the", "Harkonnens", "Chani.", "I", "chain", "Feyd-Rautha!", "Jamis'", "Jamis'" }, f);
     }
 }
 
@@ -317,6 +318,9 @@ public class ShotChangeTests
         Assert.Equal((15.0, 16.2), (s[2].Start, s[2].End));
         Assert.Equal((17.0, 19.0), (s[3].Start, s[3].End));
         Assert.Equal(12.5, cues[0].End);   // the input is left as it was
+        // a long line is not moved back to a cut that would make it too fast to read
+        var fast = Asubz.Plugin.Local.ShotChanges.Snap(new[] { new Asubz.Plugin.Local.Cue(0, 2.4, new string('x', 40)) }, new[] { 2.1 });
+        Assert.Equal(2.4, fast[0].End);
     }
 
     [Fact]
@@ -325,6 +329,9 @@ public class ShotChangeTests
         Assert.Equal(12.345, Asubz.Plugin.Services.ShotChangeReader.Time("[Parsed_showinfo_2 @ 0x1] n:  3 pts: 1 pts_time:12.345  duration: 1"));
         Assert.Null(Asubz.Plugin.Services.ShotChangeReader.Time("frame=  100 fps= 50 time=00:00:04.00"));
         Assert.Contains("scale=160:-2,select='gt(scene,0.3)',showinfo", Asubz.Plugin.Services.ShotChangeReader.Args("v.mkv"));
+        Assert.False(Asubz.Plugin.Services.ShotChangeReader.TooBig(1920, 1080));
+        Assert.False(Asubz.Plugin.Services.ShotChangeReader.TooBig(null, null));
+        Assert.True(Asubz.Plugin.Services.ShotChangeReader.TooBig(3840, 1606));
     }
 }
 
