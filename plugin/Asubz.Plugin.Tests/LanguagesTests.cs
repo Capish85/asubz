@@ -125,3 +125,12 @@ public class OtherLanguageSkipTests
         Assert.True(FailureStore.BuiltInOnly("audio is in 'jpn'; the built-in engine doesn't transcribe this language (the GPU engine handles every language)"));
     }
 }
+
+public class RequestedLanguageTests
+{
+    [Theory]
+    [InlineData("nb", "nob", "no")] [InlineData("no", "nor", "no")] [InlineData(null, "nob", "no")] [InlineData("sv", "swe", "sv")]
+    [InlineData("de", "ger", "de")] [InlineData("pt", "por", "pt")] [InlineData(null, null, null)]
+    public void Jellyfin_language_requests_map_to_our_codes(string? two, string? three, string? expected) =>
+        Assert.Equal(expected, Asubz.Plugin.Providers.AsubzSubtitleProvider.RequestedLanguage(two, three));
+}

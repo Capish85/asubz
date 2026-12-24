@@ -34,6 +34,11 @@ public sealed class AsubzSubtitleProvider : ISubtitleProvider
 
     public static string LanguageName(string lang) => Local.Languages.Name(lang);
 
+    /// <summary>Our code for the language Jellyfin asks for: its two-letter code isn't always ours (Norwegian Bokmål is
+    /// "nb", our files say "no"; run 121), so both codes go through the same table as the subtitle tags.</summary>
+    public static string? RequestedLanguage(string? twoLetter, string? threeLetter) =>
+        Services.SubtitleNaming.Normalize(twoLetter) ?? Services.SubtitleNaming.Normalize(threeLetter) ?? twoLetter?.ToLowerInvariant();
+
     /// <summary>The one result for <paramref name="lang"/>, or none.</summary>
     public static RemoteSubtitleInfo[] Offer(bool automated, string? lang, Guid itemId, IReadOnlyCollection<string> missing, string? threeLetter, bool remote)
     {
@@ -61,7 +66,7 @@ public sealed class AsubzSubtitleProvider : ISubtitleProvider
         {
             if (request.IsAutomated || Plugin.Instance?.Configuration is not { } cfg || string.IsNullOrEmpty(request.MediaPath)) return Task.FromResult(none);
             if (_library.FindByPath(request.MediaPath, false) is not { } item || !SubtitleGenerator.IsCandidate(item)) return Task.FromResult(none);
-            var lang = request.TwoLetterISOLanguageName?.ToLowerInvariant();
+            var lang = RequestedLanguage(request.TwoLetterISOLanguageName, request.Language);
             return Task.FromResult<IEnumerable<RemoteSubtitleInfo>>(Offer(false, lang, item.Id, _generator.Missing(item, cfg), request.Language, cfg.UseRemoteEngine));
         }
         catch (Exception e) when (e is not OperationCanceledException)

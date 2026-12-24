@@ -1661,3 +1661,11 @@ languages" was off stayed skipped after turning it on; it now gets another look 
 then recorded with the new reason, which stays). The early skip names the right reason from the start. Checked and
 fine: settings page script, the order of lyrics and dashes, dashes on translated dash cues, old engines refusing new
 languages (an outage, retried), the Norwegian model's renamed files, and a Swedish clip end to end.
+
+## Run 121 — Norwegian in Jellyfin's subtitle search (2026-12-24)
+
+Jellyfin's "search for subtitles" asks for a language by its own codes; for Norwegian Bokmål those are "nb"/"nob",
+while Asubz's Norwegian subtitle is "no" (the code Jellyfin's table gives Norwegian, so the written
+Name.no.asubz.srt is read as Norwegian). The provider compared the two-letter code as it came, so it never offered to
+make Norwegian. The requested codes now go through the same alias table as subtitle tags ("nb", "nob", "nor" → no;
+also a request with only the three-letter code). Tests for the mapping.
