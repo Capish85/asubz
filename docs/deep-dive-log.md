@@ -1441,3 +1441,17 @@ first, then image tracks; PickForced likewise (forced PGS is common on Blu-rays)
 its own text track: 1703 pictures parsed in 0.8 s and read in 33 s; 99.4 % of the text track's words found; all 1285
 lines start within 0.15 s. DVD VobSub (dvd_subtitle) is still not read. Without ONNX Runtime for the platform the
 image track is passed over (transcribed instead). Tests: a hand-built PGS stream, damage, a missing end, track choice.
+
+## Run 105 — foreign films with English burned in; intro and credits markers (2026-12-24)
+
+(1) A video whose speech isn't English (audio tagged so, or the language check after transcribing) was skipped. Now it
+is probed for English subtitles burned in: 40 frames from 8 to 88 %; 15 % of them with a centred line of 2+ words that
+reads as English (share of the commonest English words, ~0.3 in English, a few % in Swedish/Spanish) means the whole
+video is read (20 s pieces, 2 frames/s) and used as the English source. Measured: Train to Busan and Your Heart Will Be
+Broken (Korean, Russian): 0 of 40, ~8 s each. A Train to Busan clip with 54 English lines burned in (on screen 31 % of
+the time): 9 of 40, then 53 of 54 lines read at their time, 19 s for 5 minutes. (The clip's own subtitles were burned
+1.984 s late, its video stream starting there; the reader's times match the stream's timestamps.) Looked for before any
+model download (a test caught 220 MB of translation models being fetched first). Videos skipped as not English by a
+version before 0.6.0.0 get one look. (2) Jellyfin's media segments (this server: 14,576 intros, 20,193 credits): words
+in intro/outro stretches are left out (markers that would take over half the words are ignored), burned-in windows
+and hardsub lines there are not read. Settings "Leave out intros and credits" (on).

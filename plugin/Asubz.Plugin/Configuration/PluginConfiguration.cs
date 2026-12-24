@@ -41,6 +41,10 @@ public class PluginConfiguration : BasePluginConfiguration
     /// are read and put into the translations; the speech model's guesses there are left out (built-in engine).</summary>
     public bool ReadBurnedInSubtitles { get; set; } = true;
 
+    /// <summary>Jellyfin's intro and credits markers (media segments, from intro detection plugins): words in those
+    /// stretches (theme songs, credits songs) are left out of the transcript, and rolling credits are not read as subtitles.</summary>
+    public bool SkipIntrosAndCredits { get; set; } = true;
+
     /// <summary>Generate subtitles for newly added movies/episodes automatically (in the background, one at a time).</summary>
     public bool AutoProcessNewItems { get; set; } = true;
 

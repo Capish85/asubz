@@ -85,7 +85,17 @@ public sealed class FailureStore
     /// <summary>A video that failed under an older plugin version gets one more attempt with this one: an update often
     /// fixes the cause (0.5.5's audio-track fix needed a one-off migration for this). Failing again records this version,
     /// so it is tried once per version, not every run.</summary>
-    private bool RetryAfterUpdate(Entry e) => !e.Permanent && e.Version is not null && e.Version != _version;
+    private bool RetryAfterUpdate(Entry e) =>
+        (!e.Permanent && e.Version is not null && e.Version != _version) || NewForLanguage(e);
+
+    /// <summary>The first version that reads English subtitles burned into a video whose speech isn't English.</summary>
+    public static readonly Version HardsubSince = new(0, 6, 0, 0);
+
+    /// <summary>A video skipped as not English by a version before <see cref="HardsubSince"/> (or one that kept no version)
+    /// gets one more look: it may have English subtitles burned in. Looked at again, it records this version.</summary>
+    private bool NewForLanguage(Entry e) =>
+        BuiltInOnly(e.LastError) && (e.Version is null || (Version.TryParse(e.Version, out var v) && v < HardsubSince))
+        && Version.TryParse(_version, out var now) && now >= HardsubSince;
 
     public void RecordFailure(string mediaPath, string error)
     {

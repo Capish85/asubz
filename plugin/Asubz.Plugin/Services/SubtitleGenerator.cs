@@ -10,7 +10,11 @@ namespace Asubz.Plugin.Services;
 
 /// <summary>The item can't be processed as it is (wrong language for the built-in engine, no speech): not an error,
 /// remembered so it isn't retried until the file changes.</summary>
-public sealed class SkipItemException(string reason) : Exception(reason);
+public class SkipItemException(string reason) : Exception(reason);
+
+/// <summary>The speech isn't English (the built-in engine's language check): subtitles burned into the picture may still
+/// be read.</summary>
+public sealed class NotEnglishException(string reason) : SkipItemException(reason);
 
 /// <summary>Jellyfin hasn't read the file's streams yet (a video just added): try again later, not a failure.</summary>
 public sealed class ItemNotReadyException(string reason) : Exception(reason);
@@ -48,10 +52,32 @@ public sealed class SubtitleGenerator : IDisposable
     /// <param name="monitor">Jellyfin's folder watcher. Told about each subtitle file Asubz writes, so it doesn't react:
     /// a new file in a movie's folder made it re-scan the whole movie library a minute later (run 36: ~690 films over
     /// the network share per subtitle written). The item itself is refreshed by <see cref="ItemRefresher"/>.</param>
+    /// <param name="segments">Jellyfin's intro and credits markers (media segments), for <see cref="PluginConfiguration.SkipIntrosAndCredits"/>.</param>
     public SubtitleGenerator(IMediaSourceManager sources, IMediaEncoder encoder, IHttpClientFactory http, ILogger<SubtitleGenerator> log,
-        ILibraryMonitor? monitor = null)
+        ILibraryMonitor? monitor = null, MediaBrowser.Controller.MediaSegments.IMediaSegmentManager? segments = null, ILibraryManager? library = null)
     {
-        _sources = sources; _encoder = encoder; _http = http; _log = log; _monitor = monitor;
+        _sources = sources; _encoder = encoder; _http = http; _log = log; _monitor = monitor; _segments = segments; _library = library;
+    }
+
+    private readonly MediaBrowser.Controller.MediaSegments.IMediaSegmentManager? _segments;
+    private readonly ILibraryManager? _library;
+
+    /// <summary>Intro and credits stretches (seconds) as Jellyfin's media segments mark them; empty when none are known.</summary>
+    private async Task<List<(double A, double B)>> IntroCreditsAsync(BaseItem item, PluginConfiguration cfg)
+    {
+        if (!cfg.SkipIntrosAndCredits || _segments is null || _library is null) return new();
+        try
+        {
+            var segs = await _segments.GetSegmentsAsync(item, new[] { Jellyfin.Database.Implementations.Enums.MediaSegmentType.Intro,
+                Jellyfin.Database.Implementations.Enums.MediaSegmentType.Outro }, _library.GetLibraryOptions(item), true).ConfigureAwait(false);
+            return segs.Select(s => (TimeSpan.FromTicks(s.StartTicks).TotalSeconds, TimeSpan.FromTicks(s.EndTicks).TotalSeconds))
+                .Where(s => s.Item2 > s.Item1).ToList();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _log.LogDebug("Asubz: {Path}: no intro/credits markers ({Error})", item.Path, e.Message);
+            return new();
+        }
     }
 
     private readonly ILibraryMonitor? _monitor;
@@ -265,13 +291,18 @@ public sealed class SubtitleGenerator : IDisposable
             // untagged audio is taken as English, unless the release name says otherwise (Parakeet turns Swedish
             // speech into English-sounding nonsense, which would then be translated)
             var released = engine is null && StreamPicker.LanguageUnknown(audio) ? StreamPicker.ReleaseLanguage(item.Path) : null;
+            string? notEnglish = null;
             if (engine is null && (released is not null || (!StreamPicker.LanguageUnknown(audio) && !StreamPicker.IsLanguage(audio, "en"))))
             {
                 var what = released is not null ? $"untagged audio, {released} by the release name" : $"audio is in '{audio.Language}'";
-                var reason = $"{what}; the built-in engine only transcribes English (the GPU engine handles other languages)";
-                Failures.RecordPermanent(item.Path, reason);
-                _log.LogInformation("Asubz: {Path}: skipped, {Reason}", item.Path, reason);
-                return false;
+                notEnglish = $"{what}; the built-in engine only transcribes English (the GPU engine handles other languages)";
+                if (!cfg.ReadBurnedInSubtitles)
+                {
+                    Failures.RecordPermanent(item.Path, notEnglish);
+                    _log.LogInformation("Asubz: {Path}: skipped, {Reason}", item.Path, notEnglish);
+                    return false;
+                }
+                // English subtitles burned into the picture can still be read (BuiltInAsync); else skipped as before
             }
 
             string? tmp = null;
@@ -285,7 +316,7 @@ public sealed class SubtitleGenerator : IDisposable
                     foreach (var p in OurPaths(item.Path, lang, cfg, MetadataFolder(item)))
                         if (Generated.RemoveStale(p)) _log.LogInformation("Asubz: removed {Path}, made for an earlier version of the video", p);
                 var srts = engine is null
-                    ? await BuiltInAsync(item, audio, cfg, missing, EnglishText.Pick(streams, item.Path, Generated), f => tmp = f, progress, ct).ConfigureAwait(false)
+                    ? await BuiltInAsync(item, audio, cfg, missing, notEnglish is null ? EnglishText.Pick(streams, item.Path, Generated) : null, f => tmp = f, progress, ct, notEnglish).ConfigureAwait(false)
                     : await RemoteAsync(item, audio, engine, cfg, missing, f => tmp = f, progress, ct).ConfigureAwait(false);
 
                 foreach (var lang in missing)
@@ -393,8 +424,20 @@ public sealed class SubtitleGenerator : IDisposable
     public static bool UsesCohere(PluginConfiguration cfg) => string.Equals(cfg.SpeechModel, "cohere", StringComparison.OrdinalIgnoreCase);
 
     private async Task<Dictionary<string, string>> BuiltInAsync(BaseItem item, AudioCandidate audio, PluginConfiguration cfg,
-        List<string> missing, EnglishText? english, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
+        List<string> missing, EnglishText? english, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct, string? notEnglish = null)
     {
+        var streams = _sources.GetMediaStreams(item.Id);
+        var video = streams.FirstOrDefault(s => s.Type == MediaStreamType.Video && !s.IsExternal);
+        // intros and credits (Jellyfin's markers): theme songs and rolling credits are not dialogue
+        var skip = await IntroCreditsAsync(item, cfg).ConfigureAwait(false);
+        var skipCues = skip.Select(s => new Cue(s.A, s.B, "")).ToList();
+        List<Cue>? hardsub = null;
+        // speech that isn't English: only English subtitles burned into the picture can be used, looked for before any
+        // model is downloaded
+        if (notEnglish is not null)
+            using (Loaded.Use())
+                hardsub = await HardsubAsync(item, video, Threads(cfg), skip, ct).ConfigureAwait(false) ?? throw new SkipItemException(notEnglish);
+
         // the video's own English subtitles, when only translations are missing: written by people, so a better source
         // than a transcript, and no speech model needed
         List<Cue>? fromText = null;
@@ -432,10 +475,11 @@ public sealed class SubtitleGenerator : IDisposable
         // English is always transcribed; Swedish/Spanish are translated from it
         var targets = missing.Where(l => l != "en").ToList();
         var speech = SpeechSet(cfg);
-        var sets = fromText is null ? new List<ModelStore.ModelSet> { speech } : new List<ModelStore.ModelSet>();
+        // a video whose audio isn't English is only read for burned-in English subtitles: no speech model
+        var sets = fromText is null && notEnglish is null ? new List<ModelStore.ModelSet> { speech } : new List<ModelStore.ModelSet>();
         sets.AddRange(targets.Select(ModelStore.Translation));
         var dirs = new Dictionary<ModelStore.ModelSet, string>();
-        if (fromText is null && speech == CohereModel.Files && CohereDiskShortfall(Models, FreeBytes) is { } shortfall)
+        if (fromText is null && notEnglish is null && speech == CohereModel.Files && CohereDiskShortfall(Models, FreeBytes) is { } shortfall)
             throw new EngineUnavailableException(shortfall);   // before downloading 910 MB that could not be used
         try
         {
@@ -449,7 +493,7 @@ public sealed class SubtitleGenerator : IDisposable
                     : await Models.EnsureAsync(set, new SyncProgress(p => progress?.Report(5 * (start + p * set.TotalBytes) / total)), ct).ConfigureAwait(false);
                 before += set.TotalBytes;
             }
-            if (fromText is null && speech == CohereModel.Files)
+            if (fromText is null && notEnglish is null && speech == CohereModel.Files)
             {
                 var dir = dirs[speech];
                 try { await LowPriority.Run(() => { CohereModel.Prepare(dir, m => _log.LogInformation("Asubz: speech model: {What}", m), ct); return 0; }).ConfigureAwait(false); }
@@ -468,8 +512,6 @@ public sealed class SubtitleGenerator : IDisposable
         var threads = Threads(cfg);
         var asrShare = targets.Count == 0 ? 85.0 : 60.0;   // progress: 10..95, transcription then translation
         List<Cue> cues;
-        var streams = _sources.GetMediaStreams(item.Id);
-        var video = streams.FirstOrDefault(s => s.Type == MediaStreamType.Video && !s.IsExternal);
         // the foreign-language lines, as the release's forced English track has them
         var forced = new List<Cue>();
         if (targets.Count > 0 && EnglishText.PickForced(streams, item.Path, Generated) is { } ft
@@ -479,22 +521,38 @@ public sealed class SubtitleGenerator : IDisposable
             _log.LogInformation("Asubz: {Path}: {Cues} lines of foreign dialogue from the forced English subtitles ({Which})", item.Path, forcedLines.Count, ft.Label);
         }
         var burned = new List<Cue>();
-        if (fromText is not null)
+        List<Word> words = new(); List<(double A, double B)> heard = new();
+        if (hardsub is null && fromText is null)
+        {
+            try { (words, heard) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct).ConfigureAwait(false); }
+            catch (NotEnglishException) when (cfg.ReadBurnedInSubtitles)
+            {
+                hardsub = await HardsubAsync(item, video, threads, skip, ct).ConfigureAwait(false);
+                if (hardsub is null) throw;
+            }
+        }
+        if (hardsub is not null)
+        {
+            cues = hardsub; asrShare = 0; progress?.Report(10);
+        }
+        else if (fromText is not null)
         {
             cues = fromText; asrShare = 0; progress?.Report(10);
             burned = BurnedIn.Between(forced, cues);
             if (cfg.ReadBurnedInSubtitles && targets.Count > 0)
             {
                 var speechSpans = await SpeechSpansAsync(item, audio, setTmp, ct).ConfigureAwait(false);
-                burned.AddRange(await BurnedAsync(item, video, BurnedIn.Uncovered(speechSpans, cues.Concat(burned).ToList()), threads, ct).ConfigureAwait(false));
+                burned.AddRange(await BurnedAsync(item, video, BurnedIn.Outside(BurnedIn.Uncovered(speechSpans, cues.Concat(burned).ToList()), skipCues), threads, ct).ConfigureAwait(false));
             }
         }
         else
         {
-            var (words, heard) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct).ConfigureAwait(false);
+            var before = words.Count;
+            words = BurnedIn.OutsideOf(words, skip);
+            if (words.Count < before) _log.LogInformation("Asubz: {Path}: {Words} words left out in the intro and credits", item.Path, before - words.Count);
             burned = forced;
             if (cfg.ReadBurnedInSubtitles)
-                burned.AddRange(await BurnedAsync(item, video, BurnedIn.Outside(BurnedIn.Unsure(words).Concat(BurnedIn.Wordless(heard, words)), forced), threads, ct).ConfigureAwait(false));
+                burned.AddRange(await BurnedAsync(item, video, BurnedIn.Outside(BurnedIn.Unsure(words).Concat(BurnedIn.Wordless(heard, words)), forced.Concat(skipCues).ToList()), threads, ct).ConfigureAwait(false));
             if (burned.Count > 0)
             {
                 // the speech model's guesses where the picture shows the translation are left out of the English
@@ -547,6 +605,43 @@ public sealed class SubtitleGenerator : IDisposable
         {
             _log.LogInformation("Asubz: {Path}: could not read burned-in subtitles ({Error}); made without them", item.Path, e.Message);
             return new List<Cue>();
+        }
+    }
+
+    /// <summary>A video with English subtitles burned in throughout (a foreign film with English hardsubs): 40 frames
+    /// from 8 to 88 % of the way through are read, and when 15 % or more show a centred line of English, the whole video is
+    /// read. Null when it isn't such a video, or what was read doesn't cover it like subtitles would.</summary>
+    private async Task<List<Cue>?> HardsubAsync(BaseItem item, MediaStream? video, int threads, List<(double A, double B)> skip, CancellationToken ct)
+    {
+        if (item.RunTimeTicks is not > 0 || Local.NativeLoader.NativePath() is null) return null;
+        var seconds = TimeSpan.FromTicks(item.RunTimeTicks.Value).TotalSeconds;
+        try
+        {
+            var reader = await ScreenTextAsync(threads, ct).ConfigureAwait(false);
+            var probe = BurnedIn.ProbeTimes(seconds).Select(t => (t, t + 0.4)).ToList();
+            var seen = await BurnedIn.ReadAsync(_encoder.EncoderPath, item.Path, video?.Width ?? 0, video?.Height ?? 0, probe, reader, ct, _yieldWhen).ConfigureAwait(false);
+            var hits = BurnedIn.HardsubHits(seen);
+            if (hits < probe.Count * BurnedIn.HardsubMinShare)
+            {
+                _log.LogInformation("Asubz: {Path}: no English subtitles burned in ({Hits} of {Frames} frames)", item.Path, hits, probe.Count);
+                return null;
+            }
+            var started = DateTime.UtcNow;
+            var all = BurnedIn.Merge(new[] { (0.0, seconds) }, pad: 0, max: seconds + 1);
+            var lines = BurnedIn.Lines(await BurnedIn.ReadAsync(_encoder.EncoderPath, item.Path, video?.Width ?? 0, video?.Height ?? 0, all, reader, ct, _yieldWhen).ConfigureAwait(false));
+            lines = lines.Where(l => !skip.Any(s => s.A < l.End && l.Start < s.B)).ToList();   // rolling credits
+            if (EnglishText.Unusable(lines, item.RunTimeTicks) is { } why)
+            {
+                _log.LogInformation("Asubz: {Path}: the burned-in subtitles read are not usable ({Why})", item.Path, why);
+                return null;
+            }
+            _log.LogInformation("Asubz: {Path}: {Lines} lines of English subtitles burned into the picture, read in {Min:F0} min", item.Path, lines.Count, (DateTime.UtcNow - started).TotalMinutes);
+            return lines;
+        }
+        catch (Exception e) when (e is not OperationCanceledException and not YieldException)
+        {
+            _log.LogInformation("Asubz: {Path}: could not look for burned-in subtitles ({Error})", item.Path, e.Message);
+            return null;
         }
     }
 
@@ -637,7 +732,7 @@ public sealed class SubtitleGenerator : IDisposable
             foreign is { } f ? f.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "-");
 
         if (cues.Count == 0) throw new SkipItemException("no speech found");
-        if (LanguageCheck.NotEnglish(foreign, confidence, tokens, nonLatin) is { } why) throw new SkipItemException(why);
+        if (LanguageCheck.NotEnglish(foreign, confidence, tokens, nonLatin) is { } why) throw new NotEnglishException(why);
         return (words, heard);
     }
 

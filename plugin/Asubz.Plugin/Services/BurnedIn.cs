@@ -307,6 +307,46 @@ public static class BurnedIn
     public static List<(double A, double B)> Outside(IEnumerable<(double A, double B)> spans, IReadOnlyList<Cue> cues) =>
         spans.Where(s => !cues.Any(c => c.Start < s.B && s.A < c.End)).ToList();
 
+    /// <summary>Words outside the given stretches (intro, credits). Markers that would take away more than half of the
+    /// words are taken as wrong and ignored.</summary>
+    public static List<Word> OutsideOf(IReadOnlyList<Word> words, IReadOnlyList<(double A, double B)> spans)
+    {
+        if (spans.Count == 0) return words.ToList();
+        var kept = words.Where(w => !spans.Any(s => s.A <= (w.Start + w.End) / 2 && (w.Start + w.End) / 2 < s.B)).ToList();
+        return kept.Count * 2 < words.Count ? words.ToList() : kept;
+    }
+
+    /// <summary>Where a video is probed for English subtitles burned in throughout: <paramref name="count"/> moments from
+    /// 8 to 88 % of the way through (past the opening titles, before the credits).</summary>
+    /// <summary>Share of probe frames that must show English. A test clip with English on screen 31 % of the time gave 9 of
+    /// 40; two Korean and Russian films without burned-in text gave 0.</summary>
+    public const double HardsubMinShare = 0.15;
+
+    public static List<double> ProbeTimes(double seconds, int count = 40) =>
+        Enumerable.Range(0, count).Select(i => seconds * (0.08 + 0.8 * i / (count - 1))).ToList();
+
+    private static readonly HashSet<string> Common = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "the", "you", "i", "to", "a", "and", "is", "it", "of", "that", "what", "in", "me", "my", "we", "this", "not", "no",
+        "don't", "be", "are", "your", "have", "do", "for", "on", "he", "she", "was", "with", "i'm", "it's", "can", "will", "just",
+    };
+
+    /// <summary>Share of a text's words that are among the commonest English words: about a third in English dialogue,
+    /// a few percent in Swedish, Spanish or French (where "a", "i", "no" still occur).</summary>
+    public static double EnglishShare(IEnumerable<string> texts)
+    {
+        var words = texts.SelectMany(t => t.Split(' ', '\n')).Select(w => w.Trim('.', ',', '!', '?', '"', '-', ':', ';')).Where(w => w.Length > 0).ToList();
+        return words.Count == 0 ? 0 : words.Count(Common.Contains) / (double)words.Count;
+    }
+
+    /// <summary>Probe frames showing a centred English line of two words or more (<see cref="HardsubAsync"/>): counted only
+    /// when the lines together read as English.</summary>
+    public static int HardsubHits(IReadOnlyList<Seen> frames)
+    {
+        var good = frames.Where(f => f.Confidence >= MinConfidence && f.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2).ToList();
+        return EnglishShare(good.Select(f => f.Text)) >= 0.15 ? good.Select(f => Math.Round(f.Time)).Distinct().Count() : 0;
+    }
+
     /// <summary>The cues to translate: the English ones and the burned-in lines, in time order.</summary>
     public static List<Cue> WithBurned(IReadOnlyList<Cue> english, IReadOnlyList<Cue> burned) =>
         english.Concat(burned).OrderBy(c => c.Start).ThenBy(c => c.End).ToList();

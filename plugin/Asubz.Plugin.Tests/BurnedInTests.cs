@@ -182,3 +182,55 @@ public class ForcedTrackTests
         Assert.Equal(new[] { (30.0, 32.0) }, BurnedIn.Outside(new[] { (20.5, 21.0), (30.0, 32.0) }, forced));
     }
 }
+
+public class HardsubAndCreditsTests
+{
+    private static Asubz.Plugin.Local.Word W(double s, string t) => new(s, s + 0.4, t, 1, 0.95);
+
+    [Fact]
+    public void Words_in_the_intro_and_credits_are_left_out_unless_the_markers_look_wrong()
+    {
+        var words = Enumerable.Range(0, 10).Select(i => W(i * 10, "w" + i)).ToList();   // 0..90 s
+        Assert.Equal(8, BurnedIn.OutsideOf(words, new[] { (0.0, 15.0) }).Count);
+        Assert.Equal(10, BurnedIn.OutsideOf(words, new[] { (0.0, 75.0) }).Count);       // would take 8 of 10: ignored
+        Assert.Equal(10, BurnedIn.OutsideOf(words, Array.Empty<(double, double)>()).Count);
+    }
+
+    [Fact]
+    public void Probes_skip_the_opening_titles_and_the_credits()
+    {
+        var t = BurnedIn.ProbeTimes(1000);
+        Assert.Equal(40, t.Count);
+        Assert.Equal(80, t[0], 3); Assert.Equal(880, t[^1], 3);
+    }
+
+    [Fact]
+    public void English_lines_are_told_from_other_languages()
+    {
+        Assert.True(BurnedIn.EnglishShare(new[] { "I don't know what you want from me", "Where is the car?" }) > 0.25);
+        Assert.True(BurnedIn.EnglishShare(new[] { "Jag vet inte vad du vill", "Var är bilen?" }) < 0.1);
+        Assert.True(BurnedIn.EnglishShare(new[] { "No sé lo que quieres de mí", "¿Dónde está el coche?" }) < 0.15);
+        var english = Enumerable.Range(0, 5).Select(i => new BurnedIn.Seen(i * 10, "I told you it was not me", 0.97)).ToList();
+        Assert.Equal(5, BurnedIn.HardsubHits(english));
+        var swedish = english.Select(f => f with { Text = "Jag sa ju att det inte var jag" }).ToList();
+        Assert.Equal(0, BurnedIn.HardsubHits(swedish));
+    }
+
+    [Fact]
+    public void Videos_skipped_as_not_english_get_one_look_from_the_version_that_reads_hardsubs()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
+        var state = Path.Combine(dir, "state");
+        var film = Path.Combine(dir, "Parasite.mkv"); File.WriteAllText(film, "x");
+        var other = Path.Combine(dir, "Silent.mkv"); File.WriteAllText(other, "y");
+        var old = new FailureStore(state, "0.5.23.0");
+        old.RecordPermanent(film, "audio is in 'kor'; the built-in engine only transcribes English (the GPU engine handles other languages)");
+        old.RecordPermanent(other, "no speech found");
+        Assert.True(new FailureStore(state, "0.5.24.0").ShouldSkip(film));      // not yet the version that reads hardsubs
+        var now = new FailureStore(state, "0.6.0.0");
+        Assert.False(now.ShouldSkip(film));                                     // one more look
+        Assert.True(now.ShouldSkip(other));
+        now.RecordPermanent(film, "audio is in 'kor'; the built-in engine only transcribes English (the GPU engine handles other languages)");
+        Assert.True(new FailureStore(state, "0.6.1.0").ShouldSkip(film));       // looked at: skipped again
+    }
+}
