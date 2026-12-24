@@ -1776,3 +1776,12 @@ inside LowPriority.Run. The on-screen text reader (burned-in and image subtitles
 thread instead, so on Linux (most Jellyfin servers) its threads ran at normal priority for as long as it stayed
 loaded. (On Windows CreateLowered lowers them either way.) It is now made on the low-priority worker; the other five
 models already were. End to end: the Korean clip with English burned in is read and translated as before (44 s).
+
+## Run 134 — places that only knew three languages (2026-12-24)
+
+Searched the plugin and engine for spots written when only English, Swedish and Spanish existed. Notifications carry
+language codes (no name table); the remaining sv/es checks are deliberate (what an old engine knows; the case rule in
+file names). The GPU engine's own-language subtitle (speech in a wanted language is transcribed in it, not via
+English) is generic, so a German film with German wanted gets German straight from the speech. Release names with
+"GERMAN.DL" (German and English tracks, untagged): the German track is usually first and is transcribed as German;
+if the English one is picked, run 125's check handles it as English. No bug found.
