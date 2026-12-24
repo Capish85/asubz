@@ -1742,3 +1742,11 @@ penalise other languages; the Swedish clip run with speaker dashes on gives no f
 kept through the English and Spanish translations. No bug found. README: the GPU engine section now says it handles
 every language and what an engine older than 0.6 does with the newer languages (run 124); known limits mention
 English speech under another tag (run 125).
+
+## Run 130 — videos that wait on a refused language (2026-12-24)
+
+Checked: a new video that needs only languages a GPU engine refused (run 124) waits through the usual not-ready path:
+requeued after the delay, at most NotReadyAttempts tries, no loop. On the retry it no longer counts as missing
+anything and was logged as "already has subtitles in all chosen languages"; the log line now names the languages the
+engine doesn't make and says to update it. Jellyfin's subtitle search doesn't offer a refused language (a request
+would fail).

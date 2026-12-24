@@ -258,7 +258,12 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                     {
                         // said out loud: a new video passed over in silence looks like a stuck queue (run 66: Ray Gunn and
                         // A Deadly Affair came with English, Swedish and Spanish built in)
-                        _log.LogInformation("Asubz: {Path}: new, already has subtitles in all chosen languages", item.Path);
+                        var left = cfg.UseRemoteEngine ? SubtitleGenerator.WantedLanguages(cfg).Intersect(EngineClient.Refused(cfg.EngineUrl)).ToList() : new();
+                        if (left.Count > 0)   // run 130: not "all chosen languages" when the engine refused some
+                            _log.LogInformation("Asubz: {Path}: new, has subtitles in every language the engine makes now (it doesn't make {Langs}; update it to 0.6)",
+                                item.Path, string.Join(", ", left.Select(Local.Languages.Name)));
+                        else
+                            _log.LogInformation("Asubz: {Path}: new, already has subtitles in all chosen languages", item.Path);
                         continue;
                     }
                     var engine = _generator.CreateEngine(cfg);
