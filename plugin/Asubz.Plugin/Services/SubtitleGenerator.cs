@@ -376,7 +376,7 @@ public sealed class SubtitleGenerator : IDisposable
                 // a foreign film's own English subtitles are translated without any speech (550 videos here, run 113)
                 if (!cfg.ReadBurnedInSubtitles && !(english is not null && cfg.TranslateFromSubtitles && !missing.Contains("en")))
                 {
-                    Failures.RecordPermanent(item.Path, notEnglish);
+                    Failures.RecordPermanent(item.Path, notEnglish, ListedSubtitleFiles(streams));
                     _log.LogInformation("Asubz: {Path}: skipped, {Reason}", item.Path, notEnglish);
                     return false;
                 }
@@ -411,7 +411,7 @@ public sealed class SubtitleGenerator : IDisposable
             }
             catch (SkipItemException e)
             {
-                Failures.RecordPermanent(item.Path, e.Message);
+                Failures.RecordPermanent(item.Path, e.Message, ListedSubtitleFiles(streams));
                 _log.LogInformation("Asubz: {Path}: skipped, {Reason}", item.Path, e.Message);
                 return false;
             }
@@ -435,6 +435,9 @@ public sealed class SubtitleGenerator : IDisposable
         }
         finally { _current = null; _yieldWhen = null; _gate.Release(); }
     }
+
+    private static IEnumerable<string> ListedSubtitleFiles(IEnumerable<MediaStream> streams) =>
+        streams.Where(s => s.Type == MediaStreamType.Subtitle && s.IsExternal && !string.IsNullOrEmpty(s.Path)).Select(s => s.Path!);
 
     /// <summary>Writes next to the video, or into Jellyfin's metadata folder for the item when the media folder is
     /// read-only (NAS mounts, read-only Docker volumes). Never replaces an existing file. Returns the path or null.</summary>

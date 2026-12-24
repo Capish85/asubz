@@ -21,6 +21,10 @@ public sealed class FailureStore
 
         /// <summary>A skip that a new version would decide the same way (no English speech, nothing to transcribe).</summary>
         public bool Permanent { get; set; }
+
+        /// <summary>For a "not English" skip: the subtitle files beside the video then (<see cref="Sidecars"/>). English
+        /// subtitles added later (Bazarr, a download) can be translated, so a change lifts the skip.</summary>
+        public string? Sidecars { get; set; }
     }
 
     private readonly string _version;
@@ -78,6 +82,7 @@ public sealed class FailureStore
             var (size, mtime) = Stamp(mediaPath);
             if (size < 0) return e.Attempts >= MaxAttempts;   // unreachable right now (NAS offline): keep the record
             if (e.Size != size || e.MTimeTicks != mtime) { _entries.Remove(mediaPath); Save(); return false; }
+            if (e.Sidecars is not null && BuiltInOnly(e.LastError) && Sidecars(mediaPath) != e.Sidecars) { _entries.Remove(mediaPath); Save(); return false; }
             return e.Attempts >= MaxAttempts && !RetryAfterUpdate(e);
         }
     }
@@ -114,15 +119,37 @@ public sealed class FailureStore
 
     /// <summary>The item cannot be done as it is (e.g. not English for the built-in engine, no speech): skip it until the
     /// file changes or someone clears it, without spending further attempts.</summary>
-    public void RecordPermanent(string mediaPath, string reason)
+    /// <param name="listed">The subtitle files Jellyfin lists for the video: only those count in <see cref="Entry.Sidecars"/>,
+    /// so one Jellyfin hasn't noticed yet lifts the skip again later instead of being part of it.</param>
+    public void RecordPermanent(string mediaPath, string reason, IEnumerable<string>? listed = null)
     {
         lock (_lock)
         {
             var (size, mtime) = Stamp(mediaPath);
             _entries[mediaPath] = new Entry { Size = size, MTimeTicks = mtime, Attempts = MaxAttempts, LastError = reason, LastAttemptUtc = DateTime.UtcNow,
-                Version = _version, Permanent = true };
+                Version = _version, Permanent = true, Sidecars = BuiltInOnly(reason) ? Sidecars(mediaPath, listed) : null };
             Save();
         }
+    }
+
+    private static readonly string[] SubtitleExtensions = { ".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx", ".sup", ".smi" };
+
+    /// <summary>The subtitle files beside a video (its name followed by anything, Asubz's own left out), as names and sizes;
+    /// "" when there are none or the folder can't be read.</summary>
+    public static string Sidecars(string mediaPath, IEnumerable<string>? onlyThese = null)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(mediaPath);
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return "";
+            var stem = Path.GetFileNameWithoutExtension(mediaPath);
+            var only = onlyThese?.Select(Path.GetFileName).ToHashSet(PathCompare.Comparer);
+            return string.Join("|", new DirectoryInfo(dir).EnumerateFiles(stem + "*")
+                .Where(f => SubtitleExtensions.Contains(f.Extension.ToLowerInvariant()) && !f.Name.Contains(".asubz.", StringComparison.OrdinalIgnoreCase)
+                            && (only is null || only.Contains(f.Name)))
+                .Select(f => $"{f.Name}:{f.Length}").OrderBy(x => x, StringComparer.Ordinal));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return ""; }
     }
 
     public void RecordSuccess(string mediaPath)

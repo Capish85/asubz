@@ -1565,3 +1565,12 @@ quality list says "burned-in". Checked: a video whose size Jellyfin doesn't list
 the aspect is off, the text is still read). Fixed: the cut finder, stopped for playback or a stall, disposed ffmpeg
 while its stderr reader could still be reading; it now waits for ffmpeg to exit and observes the reader (test with a
 real film: playback stops it with YieldException).
+
+## Run 115 — a "not English" skip is lifted when subtitles are added (2026-12-24)
+
+A video skipped as not English (no English subtitles to translate, none burned in) stayed skipped until the video
+file itself changed, so English subtitles added later (Bazarr, a download) were never translated, now that run 113
+translates foreign films from them. Such a skip now records the subtitle files beside the video (names and sizes,
+Asubz's own left out), and only those Jellyfin lists: a change lifts the skip. A file Jellyfin hasn't noticed yet isn't
+in the record, so the skip keeps lifting (one probe of the picture, ~10 s) until Jellyfin lists it, instead of being
+recorded as part of the skip. Other permanent skips ("no speech found") are unaffected. Test added.

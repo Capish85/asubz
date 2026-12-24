@@ -383,3 +383,36 @@ public class ShotChangeReaderStopTests
             Asubz.Plugin.Services.ShotChangeReader.ReadAsync("ffmpeg", Environment.GetEnvironmentVariable("ASUBZ_CUTS_VIDEO")!, CancellationToken.None, () => ++calls >= 1));
     }
 }
+
+public class NotEnglishSidecarTests
+{
+    [Fact]
+    public void English_subtitles_added_later_lift_a_not_english_skip()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "asubz-side-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var media = Path.Combine(dir, "Film (2020).mkv");
+            File.WriteAllText(media, "video");
+            File.WriteAllText(Path.Combine(dir, "Film (2020).sv.asubz.srt"), "ours");   // Asubz's own: not counted
+            var store = new Asubz.Plugin.Services.FailureStore(Path.Combine(dir, "data"), "0.6.0.0");
+            store.RecordPermanent(media, "audio is in 'kor'; the built-in engine only transcribes English (the GPU engine handles other languages)");
+            Assert.True(store.ShouldSkip(media));
+            File.WriteAllText(Path.Combine(dir, "Other film.en.srt"), "x");                // another video's: not counted
+            Assert.True(store.ShouldSkip(media));
+            File.WriteAllText(Path.Combine(dir, "Film (2020).en.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHi\n");
+            Assert.False(store.ShouldSkip(media));
+            // a file Jellyfin doesn't list yet is left out of the record, so it lifts the skip again later
+            store.RecordPermanent(media, "audio is in 'kor'; the built-in engine only transcribes English (the GPU engine handles other languages)", Array.Empty<string>());
+            Assert.False(store.ShouldSkip(media));
+            store.RecordPermanent(media, "audio is in 'kor'; the built-in engine only transcribes English (the GPU engine handles other languages)", new[] { Path.Combine(dir, "Film (2020).en.srt") });
+            Assert.True(store.ShouldSkip(media));
+            // other permanent skips stay
+            store.RecordPermanent(media, "no speech found");
+            File.WriteAllText(Path.Combine(dir, "Film (2020).es.srt"), "x");
+            Assert.True(store.ShouldSkip(media));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+}
