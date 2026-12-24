@@ -1513,3 +1513,12 @@ Asubz doesn't change files it didn't make): when the check corrects an external 
 "-->" lines are rewritten, byte for byte otherwise (read as Latin-1, so a non-UTF-8 file, its tags and its line ends
 stay as they were), through a temporary file; the file as it was before is kept as name.srt.asubz-original (not a
 subtitle extension, so Jellyfin doesn't list it). An I/O failure is logged and the translations are still timed right.
+
+## Run 111 — transcription quality per video (2026-12-24)
+
+Which of the model's own numbers follow real accuracy (share of official-subtitle words found), nine clips × Parakeet
+and Cohere: mean word confidence correlates 0.75, the share of words under 0.6 confidence -0.78, under 0.9 -0.73.
+The share under 0.6 is kept per video (quality.json, 2,000 newest) with the source (transcribed, the video's own
+subtitles, burned-in), model, words and lines read from the picture, and listed on the Maintenance tab least sure
+first: "good" under 4 % (Landman 2 %: 94-96 % found), "fair" under 8 %, "check" above (Slow Horses' chase 10-13 %:
+69-80 %). API: GET Asubz/Quality.

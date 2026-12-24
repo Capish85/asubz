@@ -346,6 +346,12 @@
                 <!-- ══ MAINTENANCE ══ -->
                 <div class="az-tab" data-tab="maintenance">
                     <fieldset class="az-section">
+                        <legend><i class="material-icons">insights</i>Transcription quality</legend>
+                        <div class="az-hint">How sure the speech model was, least sure first: the share of words it heard with low confidence.
+                            Under 4 % is usually very good; over 8 % (loud music, shouting, another language) is worth a look.</div>
+                        <div class="az-list" id="AsubzQuality"></div>
+                    </fieldset>
+                    <fieldset class="az-section">
                         <legend><i class="material-icons">error_outline</i>Failed items</legend>
                         <div class="az-hint">Items that failed 3 times are skipped until the file changes. Clear them to retry on the next run.</div>
                         <div class="az-list" id="AsubzFailures"></div>
@@ -429,7 +435,7 @@
             Array.prototype.forEach.call(page.querySelectorAll('.az-tab-btn'), function (x) { x.classList.toggle('az-active', x === b); });
             Array.prototype.forEach.call(page.querySelectorAll('.az-tab'), function (p) { p.classList.toggle('az-active', p.getAttribute('data-tab') === tab); });
             try { sessionStorage.setItem('asubz.tab', tab); } catch (x) { }
-            if (tab === 'maintenance') loadFailures();
+            if (tab === 'maintenance') { loadFailures(); loadQuality(); }
         });
         function showTab(tab) { var b = q('.az-tab-btn[data-tab="' + tab + '"]'); if (b) b.click(); }
         function setDesc(on) { page.classList.toggle('az-nodesc', !on); q('#AzDescToggle').textContent = 'Descriptions: ' + (on ? 'on' : 'off'); }
@@ -525,6 +531,19 @@
         });
 
         // ── maintenance ──
+        function loadQuality() {
+            ApiClient.getJSON(ApiClient.getUrl('Asubz/Quality')).then(function (list) {
+                var shown = list.slice(0, 40);
+                q('#AsubzQuality').innerHTML = shown.length ? shown.map(function (v) {
+                    var what = v.Source === 'transcribed'
+                        ? (v.UnsureShare * 100).toFixed(1) + ' % unsure words (' + esc(v.Label) + ') · ' + esc(v.Words) + ' words · ' + esc(v.Model)
+                        : v.Source === 'subtitles' ? 'translated from the video\'s own English subtitles' : 'read from English subtitles in the picture';
+                    if (v.BurnedLines > 0) what += ' · ' + esc(v.BurnedLines) + ' lines from the picture';
+                    return '<div class="az-row"><div class="az-row-main">' + esc(v.Name) + '<div class="az-row-sub">' + what + '</div></div></div>';
+                }).join('') + (list.length > shown.length ? '<div class="az-row"><div class="az-row-main az-row-sub">and ' + (list.length - shown.length) + ' more</div></div>' : '')
+                    : '<div class="az-row"><div class="az-row-main">Nothing transcribed yet</div></div>';
+            });
+        }
         function loadFailures() {
             ApiClient.getJSON(ApiClient.getUrl('Asubz/Failures')).then(function (list) {
                 q('#AsubzFailures').innerHTML = list.length ? list.map(function (f) {

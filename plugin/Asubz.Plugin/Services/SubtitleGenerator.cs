@@ -144,6 +144,10 @@ public sealed class SubtitleGenerator : IDisposable
 
     public FailureStore Failures => _failures ??= new FailureStore(DataFolder);
 
+    /// <summary>How sure the speech model was, per video (the plugin page).</summary>
+    public QualityStore Quality => _quality ??= new QualityStore(DataFolder);
+    private QualityStore? _quality;
+
     /// <summary>The subtitle files this plugin wrote (replaced videos, deleted subtitles, orphans).</summary>
     public GeneratedStore Generated => _generated ??= new GeneratedStore(DataFolder) { Monitor = _monitor };
 
@@ -653,8 +657,19 @@ public sealed class SubtitleGenerator : IDisposable
             _log.LogInformation("Asubz: {Path}: translated to {Lang} in {Sec:F0} s", item.Path, lang, (DateTime.UtcNow - started).TotalSeconds);
             srts[lang] = Srt.Write(translated);
         }
+        var transcribed = hardsub is null && fromText is null;
+        Quality.Set(item.Path, new QualityStore.Entry
+        {
+            Name = DisplayName(item), Source = hardsub is not null ? "burned-in" : fromText is not null ? "subtitles" : "transcribed",
+            Model = transcribed ? cfg.SpeechModel : null, Words = transcribed ? words.Count : 0,
+            UnsureShare = transcribed ? QualityStore.UnsureShareOf(words) : null, BurnedLines = burned.Count, WhenUtc = DateTime.UtcNow,
+        });
         return srts;
     }
+
+    private static string DisplayName(BaseItem item) => item is MediaBrowser.Controller.Entities.TV.Episode e
+        ? $"{e.SeriesName} S{e.ParentIndexNumber ?? 0:00}E{e.IndexNumber ?? 0:00} {e.Name}".Trim()
+        : item.ProductionYear is { } y ? $"{item.Name} ({y})" : item.Name ?? Path.GetFileName(item.Path);
 
     /// <summary>Burned-in subtitle lines in <paramref name="spans"/> (<see cref="BurnedIn"/>). Never fails the video:
     /// without the text reader, or when the frames can't be read, the subtitles are made without those lines.</summary>

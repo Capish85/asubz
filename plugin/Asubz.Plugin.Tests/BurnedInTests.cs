@@ -343,3 +343,25 @@ public class RetimeTests
         Assert.StartsWith("1\r\n00:00:00,000 --> 00:00:00,000", latin1.GetString(Asubz.Plugin.Services.SubtitleSync.Retime(bytes, early)));
     }
 }
+
+public class QualityStoreTests
+{
+    [Fact]
+    public void Entries_are_kept_and_labelled()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "asubz-q-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var words = Enumerable.Range(0, 100).Select(i => new Asubz.Plugin.Local.Word(i, i + 0.5, "w", 1, i < 5 ? 0.3 : 0.95)).ToList();
+            Assert.Equal(0.05, Asubz.Plugin.Services.QualityStore.UnsureShareOf(words)!.Value, 6);
+            Assert.Equal("fair", Asubz.Plugin.Services.QualityStore.Label(0.05));
+            Assert.Equal("good", Asubz.Plugin.Services.QualityStore.Label(0.02));
+            Assert.Equal("check", Asubz.Plugin.Services.QualityStore.Label(0.12));
+            Assert.Equal("", Asubz.Plugin.Services.QualityStore.Label(null));
+            new Asubz.Plugin.Services.QualityStore(dir).Set("/m/a.mkv", new() { Name = "A", Source = "transcribed", UnsureShare = 0.05, WhenUtc = DateTime.UtcNow });
+            var again = new Asubz.Plugin.Services.QualityStore(dir).Snapshot();
+            Assert.Equal("A", again["/m/a.mkv"].Name);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+}

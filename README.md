@@ -24,6 +24,7 @@ the plugin catalog and it works, no other software needed.
 - **Subtitles from elsewhere:** a video's English subtitles are checked against the speech before they are translated;
   early, late or wrong-frame-rate ones are corrected in the translations, and, if you tick the box, in the .srt itself
   (the file as it was is kept as name.srt.asubz-original).
+- **Quality list:** the plugin page lists how sure the speech model was per video, least sure first.
 - **Image subtitles:** a video whose only English subtitles are Blu-ray images (PGS) gets its translations from those,
   read with the same text reader (Dune, 2021: 99.4% of the words of its text track, every line at the same time).
 - **Optional GPU engine:** a separate Python service with a Parakeet + Whisper ensemble, dialogue separation and the

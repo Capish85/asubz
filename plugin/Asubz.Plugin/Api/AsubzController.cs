@@ -92,6 +92,16 @@ public sealed class AsubzController : ControllerBase
                 && !(Plugin.Instance?.Configuration.UseRemoteEngine == true && FailureStore.BuiltInOnly(kv.Value.LastError)), kv.Value.LastError, kv.Value.LastAttemptUtc))
             .OrderByDescending(f => f.LastAttemptUtc));
 
+    public sealed record QualityDto(string Path, string Name, string Source, string? Model, int Words, double? UnsureShare, string Label, int BurnedLines, DateTime WhenUtc);
+
+    /// <summary>Per video, how sure the speech model was: least sure first.</summary>
+    [HttpGet("Quality")]
+    public ActionResult<IEnumerable<QualityDto>> GetQuality() =>
+        Ok(_generator.Quality.Snapshot()
+            .Select(kv => new QualityDto(kv.Key, kv.Value.Name, kv.Value.Source, kv.Value.Model, kv.Value.Words, kv.Value.UnsureShare,
+                QualityStore.Label(kv.Value.UnsureShare), kv.Value.BurnedLines, kv.Value.WhenUtc))
+            .OrderByDescending(q => q.UnsureShare ?? -1).ThenByDescending(q => q.WhenUtc));
+
     /// <summary>Clear one item (?path=...) or all, so they are retried on the next run.</summary>
     [HttpDelete("Failures")]
     public ActionResult<int> ClearFailures([FromQuery] string? path) => Ok(_generator.Failures.Clear(path));
