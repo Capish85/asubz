@@ -1724,3 +1724,12 @@ GPU engine refused lately (run 124) as makeable, so such a file would have been 
 engine was updated. Both now use the same list (MakeableLanguages). (2) Run 123 accepted an upper-case tag after the
 video's name; "It.Follows.No.srt" beside "It.mkv" starts with that name too and would have read as Norwegian. Upper
 case now counts only when everything after the name is a tag or flag.
+
+## Run 128 — the GPU engine's subtitle translation; the settings page (2026-12-24)
+
+Checked: the engine translates uploaded English subtitles with the same guards as the plugin (dash turns on their
+own, ♪ lines without the marks and marked again); the plugin uploads text already cleaned of <i> and {\an8}; engine
+tests pass; the line wrapper puts two dashed turns on their own lines. Fixed on the settings page: the language tile
+showed only en / sv / es, so subtitles in the newer languages never appeared there; it now lists every language that
+has subtitles (English, Swedish, Spanish first). The model estimate now counts the voice model (speaker dashes) and
+says when the 650 MB model for other languages is still to come (fetched only when a video needs it).

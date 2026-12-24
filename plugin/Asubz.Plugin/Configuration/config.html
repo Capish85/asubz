@@ -482,8 +482,17 @@
             if (!r) return '';
             if (r.builtIn && !r.platformOk) return 'The built-in engine cannot run on this platform (' + r.platform + '); use a separate engine.';
             if (r.builtIn) return 'Built-in engine, ' + r.threads + ' CPU threads; ' +
-                (r.modelReady ? 'models downloaded (' + r.modelMB + ' MB).' : r.missingMB + ' MB of models still to download (fetched on the first run).');
+                (r.modelReady ? 'models downloaded (' + r.modelMB + ' MB).' : r.missingMB + ' MB of models still to download (fetched on the first run).') +
+                (r.otherLanguagesMB ? ' The model for speech in other languages (' + r.otherLanguagesMB + ' MB) is fetched when a video needs it.' : '');
             return r.ok ? 'OK: ' + r.url : 'Problem with ' + r.url + ': ' + (r.problem || 'not reachable');
+        }
+        // every language with subtitles, English, Swedish and Spanish first (run 128: the newer ones never showed)
+        function langTile(langs) {
+            var order = ['en', 'sv', 'es', 'no', 'da', 'fi', 'de', 'fr', 'nl', 'it'];
+            var codes = Object.keys(langs).filter(function (l) { return langs[l] > 0; })
+                .sort(function (a, b) { return (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99); });
+            if (codes.length === 0) codes = ['en', 'sv', 'es'];
+            return tile(codes.map(function (l) { return langs[l] || 0; }).join(' / '), codes.join(' / '));
         }
         function loadHealth() {
             return ApiClient.getJSON(ApiClient.getUrl('Asubz/Engine/Health')).then(function (r) { health = r; return r; }, function () { health = null; });
@@ -500,7 +509,7 @@
                 q('#AzTiles').innerHTML =
                     tile(s.subtitles, 'Subtitles made') +
                     tile(s.videos, 'Videos covered') +
-                    tile((langs.en || 0) + ' / ' + (langs.sv || 0) + ' / ' + (langs.es || 0), 'en / sv / es') +
+                    langTile(langs) +
                     tile(models, health && health.builtIn && !health.modelReady ? 'Models to download' : 'Models') +
                     tile(s.failed + (s.skipped ? ' (' + s.skipped + ' skipped)' : ''), 'Failed items');
             }, function () { banner('error', 'error_outline', 'Could not load the status.'); });

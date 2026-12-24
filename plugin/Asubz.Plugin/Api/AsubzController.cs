@@ -150,6 +150,9 @@ public sealed class AsubzController : ControllerBase
             // the speech model plus a translation model for each wanted translation
             var sets = SubtitleGenerator.WantedLanguages(cfg).Where(l => l != "en").Select(Local.ModelStore.Translation)
                 .Prepend(SubtitleGenerator.SpeechSet(cfg)).ToList();
+            if (cfg.SpeakerDashes) sets.Add(Local.ModelStore.Speaker);   // fetched with the first transcription (run 128)
+            // fetched only when a video in another language comes (run 119), so not counted as needed
+            var other = cfg.TranscribeOtherLanguages && !_generator.Models.IsReady(Local.ModelStore.ParakeetV3) ? Local.ModelStore.ParakeetV3.TotalBytes / 1048576 : 0;
             var cohere = SubtitleGenerator.UsesCohere(cfg);
             var builtMissing = cohere ? Local.CohereModel.MissingBuiltBytes(_generator.Models.DirOf(Local.CohereModel.Files)) : 0;
             return Ok(new
@@ -160,6 +163,7 @@ public sealed class AsubzController : ControllerBase
                 modelMB = (sets.Sum(x => x.TotalBytes) + (cohere ? Local.CohereModel.BuiltBytes : 0)) / 1048576,
                 missingMB = (sets.Where(x => !_generator.Models.IsReady(x)).Sum(x => x.TotalBytes) + builtMissing) / 1048576,
                 threads = SubtitleGenerator.Threads(cfg),
+                otherLanguagesMB = other,
             });
         }
         var (ok, problem) = await engine.CheckAsync(ct).ConfigureAwait(false);
