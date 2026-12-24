@@ -839,7 +839,9 @@ public sealed class SubtitleGenerator : IDisposable
         if (!Models.IsReady(ModelStore.ScreenText))
             _log.LogInformation("Asubz: downloading the {What} ({MB} MB), only needed once", ModelStore.ScreenText.What, ModelStore.ScreenText.TotalBytes / 1048576);
         var dir = await Models.EnsureAsync(ModelStore.ScreenText, null, ct).ConfigureAwait(false);
-        return Loaded.Get("ocr", $"{dir}|{threads}", () => Load("on-screen text reader", dir, ModelStore.ScreenText, () => new ScreenText(dir, threads)));
+        // made on the low-priority worker (run 133): on Linux ONNX's pool threads take the creating thread's priority, and
+        // this one was made on a thread-pool thread, so its threads ran at normal priority for as long as it stayed loaded
+        return await LowPriority.Run(() => Loaded.Get("ocr", $"{dir}|{threads}", () => Load("on-screen text reader", dir, ModelStore.ScreenText, () => new ScreenText(dir, threads)))).ConfigureAwait(false);
     }
 
     /// <summary>Reads a video's own subtitles; image subtitles with the on-screen text reader.</summary>

@@ -1768,3 +1768,11 @@ so its priority is the caller's. Burned-in reading runs it on the low-priority w
 (run 110) ran it on a thread-pool thread at normal priority, over 12 minutes of audio per video, during playback too.
 It now runs on the low-priority worker. The text reader (burned-in and image subtitles), transcription and translation
 all run there already. New test runs the timing check's sampling on a generated tone (no test ran it before).
+
+## Run 133 — where the text reader is loaded (2026-12-24)
+
+On Linux ONNX Runtime's pool threads take the priority of the thread that creates the session, so every model is made
+inside LowPriority.Run. The on-screen text reader (burned-in and image subtitles, run 105) was made on a thread-pool
+thread instead, so on Linux (most Jellyfin servers) its threads ran at normal priority for as long as it stayed
+loaded. (On Windows CreateLowered lowers them either way.) It is now made on the low-priority worker; the other five
+models already were. End to end: the Korean clip with English burned in is read and translated as before (44 s).
