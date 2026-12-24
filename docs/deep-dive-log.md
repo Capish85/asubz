@@ -1705,3 +1705,13 @@ English words (less those other languages use too). Measured on subtitles: Engli
 handled as English (name fixes and burned-in reading too) and the tagged language is translated from it, its model
 fetched then. End to end: a 3-minute English clip tagged Swedish (Scarpetta) gives an English transcript and a real
 Swedish translation (26 s); the Swedish clip still goes the Swedish way (28 s).
+
+## Run 126 — memory with many subtitle languages (2026-12-24)
+
+The speech model has one slot (a switch frees the old one first, and free memory is checked before loading). The
+translation models each had their own slot and stayed loaded for 2 idle minutes, with no memory check. Measured
+here: a loaded Opus-MT model takes about 450 MB (int8 files of 100 MB; ORT's arena and optimised graph), the
+Norwegian tc-big model about 350 MB. With all nine languages ticked that is about 4 GB beside the speech model.
+Turning ORT's memory arena off halves it but translates about 50% slower, so instead the first two translation models
+stay loaded between videos and any further language's model is released right after use (reloading takes 0.5 s;
+7 s for Norwegian).

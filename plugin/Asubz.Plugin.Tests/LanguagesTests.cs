@@ -162,3 +162,17 @@ public class EnglishShareTests
         Assert.Null(Asubz.Plugin.Local.LanguageCheck.EnglishShare(Ws("Hello there.", 3)));
     }
 }
+
+public class ModelCacheDropTests
+{
+    private sealed class M : IDisposable { public bool Gone; public void Dispose() => Gone = true; }
+
+    [Fact]
+    public void Drop_releases_one_kind_only()
+    {
+        using var c = new Asubz.Plugin.Local.ModelCache(TimeSpan.FromMinutes(2));
+        var a = c.Get("mt-sv", "k", () => new M()); var b = c.Get("mt-de", "k", () => new M());
+        c.Drop("mt-de"); c.Drop("mt-xx");
+        Assert.True(b.Gone); Assert.False(a.Gone); Assert.Equal(1, c.Count);
+    }
+}

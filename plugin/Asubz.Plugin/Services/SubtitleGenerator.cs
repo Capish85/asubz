@@ -44,6 +44,11 @@ public sealed class SubtitleGenerator : IDisposable
     private FailureStore? _failures;
     private GeneratedStore? _generated;
     private ModelStore? _models;
+    /// <summary>Translation models kept loaded between videos; any further language's model is released right after
+    /// use. Run 126: each takes about 450 MB once loaded (the Norwegian one 350 MB), so all nine languages would hold
+    /// about 4 GB beside the speech model; reloading takes 0.5 s (7 s for Norwegian).</summary>
+    public const int KeptTranslations = 2;
+
     /// <summary>Loaded models, kept between the videos of a batch and released after 2 idle minutes.</summary>
     public ModelCache Loaded { get; } = new(TimeSpan.FromMinutes(2));
 
@@ -744,6 +749,7 @@ public sealed class SubtitleGenerator : IDisposable
             }).ConfigureAwait(false);
             _log.LogInformation("Asubz: {Path}: translated to {Lang} in {Sec:F0} s", item.Path, lang, (DateTime.UtcNow - started).TotalSeconds);
             srts[lang] = Srt.Write(translated);
+            if (t >= KeptTranslations) Loaded.Drop("mt-" + lang);   // run 126: ~450 MB each, loaded again in 0.5 s
         }
         var transcribed = hardsub is null && fromText is null;
         Quality.Set(item.Path, new QualityStore.Entry

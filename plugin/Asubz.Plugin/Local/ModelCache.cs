@@ -34,6 +34,15 @@ public sealed class ModelCache : IDisposable
         old?.Dispose();
     }
 
+    /// <summary>Releases the model of <paramref name="kind"/> now (one not worth keeping between videos).</summary>
+    public void Drop(string kind)
+    {
+        IDisposable? old = null;
+        lock (_lock)
+            if (_items.Remove(kind, out var e)) old = e.Value;
+        old?.Dispose();
+    }
+
     /// <summary>Marks a batch step as using the cache: nothing is released until every user is done (+ <see cref="Idle"/>).</summary>
     public IDisposable Use()
     {
