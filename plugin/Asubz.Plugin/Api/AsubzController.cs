@@ -136,6 +136,33 @@ public sealed class AsubzController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Disk used by the downloaded models, and how much of it the current settings don't use (run 136).</summary>
+    [HttpGet("Models")]
+    public ActionResult<object> ModelsOnDisk()
+    {
+        var cfg = Plugin.Instance?.Configuration;
+        if (cfg is null) return Problem("plugin not initialised");
+        var keep = SubtitleGenerator.NeededModels(cfg).Select(s => s.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var disk = _generator.Models.OnDisk();
+        return Ok(new
+        {
+            totalMB = disk.Sum(d => d.Bytes) / 1048576,
+            unusedMB = disk.Where(d => !keep.Contains(d.Key)).Sum(d => d.Bytes) / 1048576,
+            unused = disk.Where(d => !keep.Contains(d.Key)).Select(d => d.Key).ToList(),
+        });
+    }
+
+    [HttpPost("Models/RemoveUnused")]
+    public async Task<ActionResult<object>> RemoveUnusedModels()
+    {
+        var cfg = Plugin.Instance?.Configuration;
+        if (cfg is null) return Problem("plugin not initialised");
+        var freed = await _generator.RemoveUnusedModelsAsync(cfg).ConfigureAwait(false);
+        if (freed is null) return Conflict(new { problem = "subtitles are being made right now; try again when it is idle" });
+        Logging.AsubzLog.Instance?.Info($"Removed unused models from the settings page ({freed / 1048576} MB)");
+        return Ok(new { freedMB = freed / 1048576 });
+    }
+
     [HttpGet("Engine/Health")]
     public async Task<ActionResult<object>> EngineHealth(CancellationToken ct)
     {

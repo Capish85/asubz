@@ -205,6 +205,11 @@
                             <span id="AsubzTestResult" class="az-result"></span>
                         </div>
                         <div class="az-hint">Checks the saved settings: save first after changing them (or use <strong>Save &amp; check engine</strong> below).</div>
+                        <div class="az-actions">
+                            <span id="AsubzModels" class="az-result"></span>
+                            <button is="emby-button" type="button" id="AsubzRemoveModels" class="raised az-hide"><span>Remove unused models</span></button>
+                        </div>
+                        <div class="az-hint">Models are downloaded once and kept. Ones the saved settings no longer use (a speech model switched away from, languages turned off) can be removed; turning the setting back on downloads them again.</div>
                     </fieldset>
                 </div>
 
@@ -612,6 +617,23 @@
             });
         });
 
+        // downloaded models on disk, and the ones the saved settings don't use (run 136)
+        function loadModels(note) {
+            ApiClient.getJSON(ApiClient.getUrl('Asubz/Models')).then(function (m) {
+                q('#AsubzModels').textContent = (note || '') + (m.totalMB === 0 ? 'No models downloaded yet.'
+                    : 'Models on disk: ' + m.totalMB + ' MB' + (m.unusedMB > 0 ? ', ' + m.unusedMB + ' MB of them not used by these settings.' : '.'));
+                q('#AsubzRemoveModels').classList.toggle('az-hide', !(m.unusedMB > 0));
+            }, function () { q('#AsubzModels').textContent = ''; });
+        }
+        q('#AsubzRemoveModels').addEventListener('click', function () {
+            Dashboard.confirm('Remove the downloaded models the saved settings don\'t use? Turning those settings back on downloads them again.', 'Remove unused models', function (ok) {
+                if (!ok) return;
+                ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Models/RemoveUnused'), dataType: 'json' }).then(function (r) {
+                    loadModels('Removed ' + r.freedMB + ' MB. ');
+                }, function () { q('#AsubzModels').textContent = 'Not removed: subtitles are being made right now; try again when idle.'; });
+            });
+        });
+
         q('#AsubzNotifyTest').addEventListener('click', function () {
             var out = q('#AsubzNotifyResult'); out.textContent = 'Sending…';
             ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Notify/Test', { url: q('#NotifyUrl').value.trim() }) }).then(function () {
@@ -720,6 +742,7 @@
                 dependents(); dirty(false);
             });
             loadHealth().then(refresh);
+            loadModels();
             clearInterval(timer); timer = setInterval(refresh, 5000);
         });
         page.addEventListener('pagehide', function () { clearInterval(timer); timer = null; });

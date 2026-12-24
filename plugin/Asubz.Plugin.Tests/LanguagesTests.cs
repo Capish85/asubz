@@ -216,3 +216,44 @@ public class SyncSamplesTests
         Assert.Empty(Directory.GetFiles(dir, "asubz-sync-*.wav"));
     }
 }
+
+public class UnusedModelTests
+{
+    [Fact]
+    public void Only_model_folders_the_settings_do_not_use_are_removed()
+    {
+        var root = Path.Combine(Directory.CreateTempSubdirectory("asubz-models").FullName, "models");
+        var store = new Asubz.Plugin.Local.ModelStore(root, new HttpClient(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        void Put(Asubz.Plugin.Local.ModelStore.ModelSet set, int bytes)
+        {
+            Directory.CreateDirectory(store.DirOf(set));
+            File.WriteAllBytes(Path.Combine(store.DirOf(set), "x.onnx"), new byte[bytes]);
+        }
+        Put(Asubz.Plugin.Local.ModelStore.Parakeet, 1000);
+        Put(Asubz.Plugin.Local.ModelStore.OpusEnSv, 500);
+        Put(Asubz.Plugin.Local.CohereModel.Files, 3000);            // tried once, switched back
+        Put(Asubz.Plugin.Local.ModelStore.OpusEnDe, 400);           // German unticked
+        Directory.CreateDirectory(Path.Combine(root, "left-over")); // an old folder
+        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { GenerateSpanish = false, SpeakerDashes = false, TranscribeOtherLanguages = false };
+        var keep = Asubz.Plugin.Services.SubtitleGenerator.NeededModels(cfg);
+        Assert.Equal(4900, store.OnDisk().Sum(d => d.Bytes));
+        Assert.Equal(3400, store.RemoveExcept(keep));
+        Assert.Equal(new[] { Asubz.Plugin.Local.ModelStore.Parakeet.Key, Asubz.Plugin.Local.ModelStore.OpusEnSv.Key }.OrderBy(k => k),
+            store.OnDisk().Select(d => d.Key).OrderBy(k => k));
+        Assert.True(File.Exists(Path.Combine(store.DirOf(Asubz.Plugin.Local.ModelStore.Parakeet), "x.onnx")));
+    }
+
+    [Fact]
+    public void Settings_that_fetch_models_later_keep_them()
+    {
+        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { SpeechModel = "cohere", MoreLanguages = new[] { "de" } };
+        var keep = Asubz.Plugin.Services.SubtitleGenerator.NeededModels(cfg);
+        Assert.Contains(Asubz.Plugin.Local.CohereModel.Files, keep);
+        Assert.DoesNotContain(Asubz.Plugin.Local.ModelStore.Parakeet, keep);
+        Assert.Contains(Asubz.Plugin.Local.ModelStore.OpusEnDe, keep);
+        Assert.Contains(Asubz.Plugin.Local.ModelStore.ParakeetV3, keep);
+        Assert.Contains(Asubz.Plugin.Local.ModelStore.OpusSvEn, keep);
+        Assert.Contains(Asubz.Plugin.Local.ModelStore.Speaker, keep);
+        Assert.Contains(Asubz.Plugin.Local.ModelStore.ScreenText, keep);
+    }
+}

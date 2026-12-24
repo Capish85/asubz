@@ -338,6 +338,30 @@ public sealed class ModelStore
 
     public string DirOf(ModelSet set) => Path.Combine(_root, set.Key);
 
+    /// <summary>The model folders on disk (each directly under the models folder) and their size in bytes.</summary>
+    public List<(string Key, long Bytes)> OnDisk()
+    {
+        if (!Directory.Exists(_root)) return new();
+        return new DirectoryInfo(_root).EnumerateDirectories()
+            .Select(d => (d.Name, d.EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length)))
+            .OrderByDescending(x => x.Item2).ToList();
+    }
+
+    /// <summary>Removes every model folder except those of <paramref name="keep"/>; returns the bytes freed. Only folders
+    /// directly under the models folder are touched (run 136: models of settings turned off stayed on disk for good,
+    /// 2.7 GB after trying Cohere Transcribe 2).</summary>
+    public long RemoveExcept(IEnumerable<ModelSet> keep)
+    {
+        var keys = keep.Select(k => k.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        long freed = 0;
+        foreach (var (key, bytes) in OnDisk().Where(x => !keys.Contains(x.Key)))
+        {
+            try { Directory.Delete(Path.Combine(_root, key), recursive: true); freed += bytes; _log.LogInformation("Asubz: removed the unused model folder {Key} ({MB} MB)", key, bytes / 1048576); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _log.LogWarning("Asubz: could not remove the model folder {Key}: {Error}", key, e.Message); }
+        }
+        return freed;
+    }
+
     public string ParakeetDir => DirOf(_parakeet);
 
     public static long TotalBytes => Parakeet.TotalBytes;

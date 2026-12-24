@@ -554,6 +554,31 @@ public sealed class SubtitleGenerator : IDisposable
     }
 
     /// <summary>The files of the speech model the settings choose (<see cref="PluginConfiguration.SpeechModel"/>).</summary>
+    /// <summary>The models the current settings use with the built-in engine (others may be removed from disk, run 136).
+    /// The ones fetched only when a video needs them (other languages) count as used while their setting is on.</summary>
+    public static List<ModelStore.ModelSet> NeededModels(PluginConfiguration cfg)
+    {
+        var sets = new List<ModelStore.ModelSet> { SpeechSet(cfg) };
+        sets.AddRange(WantedLanguages(cfg).Where(l => l != "en").Select(ModelStore.Translation));
+        if (cfg.SpeakerDashes) sets.Add(ModelStore.Speaker);
+        if (cfg.ReadBurnedInSubtitles || cfg.TranslateFromSubtitles) sets.Add(ModelStore.ScreenText);   // burned-in and image subtitles
+        if (cfg.TranscribeOtherLanguages) { sets.Add(ModelStore.ParakeetV3); sets.AddRange(Spoken.All.Select(l => l.ToEnglish)); }
+        return sets.Distinct().ToList();
+    }
+
+    /// <summary>Removes the model folders the settings don't use; null when subtitles are being made right now (a model
+    /// in use, or being downloaded, is never removed: this takes the same lock).</summary>
+    public async Task<long?> RemoveUnusedModelsAsync(PluginConfiguration cfg)
+    {
+        if (!await _gate.WaitAsync(0).ConfigureAwait(false)) return null;
+        try
+        {
+            Loaded.Expire();   // nothing loaded keeps a file open
+            return Models.RemoveExcept(NeededModels(cfg));
+        }
+        finally { _gate.Release(); }
+    }
+
     public static ModelStore.ModelSet SpeechSet(PluginConfiguration cfg) => UsesCohere(cfg) ? CohereModel.Files : ModelStore.Parakeet;
 
     /// <summary>The audio's language when the built-in engine can transcribe it though it isn't English: its tag, or for

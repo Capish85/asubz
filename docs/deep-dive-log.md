@@ -1794,3 +1794,15 @@ opus-mt-ROMANCE-en (one model for the Romance languages), Latvian and Lithuanian
 Bulgarian, Slovak, Slovenian and Maltese only by the catch-all opus-mt-mul-en (much weaker). Portuguese (Brazilian and
 Portuguese films and series) is the one worth adding; it needs the Romance model measured on real Portuguese audio
 first. Waiting on the user's OK for that download.
+
+## Run 136 — downloads after an interruption; models left on disk (2026-12-24)
+
+Checked (after the user asked what a new user downloads): an interrupted model download resumes with an HTTP Range
+request; a server that ignores the range gets the file from the start; each file is checked against its pinned
+SHA-256. Found: nothing ever removed a model folder, so models of settings turned off stayed on disk for good (about
+2.7 GB after trying Cohere Transcribe 2 and switching back, 650 MB for the other-languages model, ~100 MB per
+language unticked). Deleting them by itself would mean downloading again when a setting is turned back on, so the
+Engine tab now shows the disk the models use and how much of it the saved settings don't use, with a "Remove unused
+models" button (confirmed first). It takes the generator's lock, so a model being used or downloaded is never
+removed, and touches only folders directly under the models folder. Models fetched only when a video needs them
+(other languages) count as used while their setting is on.
