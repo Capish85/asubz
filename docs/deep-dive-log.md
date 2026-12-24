@@ -1684,3 +1684,13 @@ Run 117 stopped a title word ("Stephen.King.It.srt") from reading as Italian by 
 languages only in lower case. That also rejected "Film.DE.srt" or "Film.NO.forced.srt" beside "Film.mkv", so Asubz
 would have made a German or Norwegian subtitle the video already has. After the video's own name only tags follow, so
 there any case counts; the lower-case rule now applies only when the subtitle's name differs from the video's.
+
+## Run 124 — an older GPU engine and the new languages (2026-12-24)
+
+Checked: dashes skip lyric cues (their text no longer starts with the words), the model label in the quality list is
+display only, the alias table covers the usual stream tags and region suffixes. Found and fixed: with a GPU engine
+older than 0.6 (it accepts only Swedish and Spanish), ticking any of the new languages made every job fail with HTTP
+400, which counted as an engine outage, so each run stopped at its first video: no Swedish or Spanish either, and a
+"stopped" notice every run. Now the refused languages are remembered for 6 hours per engine address, the job is sent
+again with the rest, and until then the engine isn't asked for them (no job only for a refused language); a video
+that needs nothing else waits. Test with a fake engine that refuses.

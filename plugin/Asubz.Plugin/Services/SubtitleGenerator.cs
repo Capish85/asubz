@@ -336,6 +336,8 @@ public sealed class SubtitleGenerator : IDisposable
                          ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null))
             .OfType<string>().ToHashSet();
         var wanted = WantedLanguages(cfg);
+        if (cfg.UseRemoteEngine && EngineClient.Refused(cfg.EngineUrl) is { Count: > 0 } refused)   // run 124
+            wanted.RemoveAll(l => refused.Contains(l, StringComparer.OrdinalIgnoreCase));
         foreach (var l in wanted)
             foreach (var p in OurPaths(mediaPath, l, cfg, metadataFolder))
             {
@@ -957,6 +959,21 @@ public sealed class SubtitleGenerator : IDisposable
         return made;
     }
 
+    /// <summary>Submits the job for the <paramref name="missing"/> languages (English is always made); when the engine
+    /// refuses newer languages they are dropped from <paramref name="missing"/> and the job is sent again with the rest,
+    /// or the video waits when nothing else is missing (run 124).</summary>
+    private async Task<string> SubmitKnownAsync(EngineClient engine, BaseItem item, string file, List<string> missing, CancellationToken ct)
+    {
+        try { return await engine.SubmitAsync(file, missing.Where(l => l != "en"), ct).ConfigureAwait(false); }
+        catch (EngineTargetsRefusedException e)
+        {
+            _log.LogWarning("Asubz: {Reason}", e.Message);
+            missing.RemoveAll(l => e.Refused.Contains(l, StringComparer.OrdinalIgnoreCase));
+            if (missing.Count == 0) throw new ItemNotReadyException(e.Message);
+            return await engine.SubmitAsync(file, missing.Where(l => l != "en"), ct).ConfigureAwait(false);
+        }
+    }
+
     private async Task<Dictionary<string, string>> RemoteAsync(BaseItem item, AudioCandidate audio, EngineClient engine, PluginConfiguration cfg,
         List<string> missing, EnglishText? english, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
     {
@@ -968,7 +985,7 @@ public sealed class SubtitleGenerator : IDisposable
             try
             {
                 await File.WriteAllTextAsync(text, Srt.Write(own), new System.Text.UTF8Encoding(false), ct).ConfigureAwait(false);
-                var tid = await engine.SubmitAsync(text, missing, ct).ConfigureAwait(false);
+                var tid = await SubmitKnownAsync(engine, item, text, missing, ct).ConfigureAwait(false);
                 TryDelete(text);
                 await engine.WaitAsync(tid, TimeSpan.FromMinutes(Math.Max(5, cfg.JobTimeoutMinutes)), s => progress?.Report(5 + 90 * s.Progress), ct).ConfigureAwait(false);
                 var translated = new Dictionary<string, string>();
@@ -992,7 +1009,7 @@ public sealed class SubtitleGenerator : IDisposable
         progress?.Report(5);
 
         // The engine always produces English first; sv/es are translated from it.
-        var id = await engine.SubmitAsync(flac, missing.Where(l => l != "en"), ct).ConfigureAwait(false);
+        var id = await SubmitKnownAsync(engine, item, flac, missing, ct).ConfigureAwait(false);
         TryDelete(flac);
         var st = await engine.WaitAsync(id, TimeSpan.FromMinutes(Math.Max(5, cfg.JobTimeoutMinutes)),
             s => progress?.Report(5 + 90 * s.Progress), ct).ConfigureAwait(false);

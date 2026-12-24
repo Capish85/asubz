@@ -205,9 +205,10 @@ public class ModelDownloadTests
 public class EngineOwnSubtitlesTests
 {
     /// <summary>A fake engine: records what was uploaded; a text job fails when <paramref name="old"/> (an engine before 0.6).</summary>
-    private sealed class FakeEngine(bool old) : HttpMessageHandler
+    private sealed class FakeEngine(bool old, bool refuseNew = false) : HttpMessageHandler
     {
         public List<string> Uploads { get; } = new();
+        public List<string> Targets { get; } = new();
         private string _kind = "";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
         {
@@ -216,6 +217,10 @@ public class EngineOwnSubtitlesTests
             {
                 var form = (MultipartFormDataContent)r.Content!;
                 var file = form.First(c => c.Headers.ContentDisposition?.Name?.Trim('"') == "file");
+                var targets = await form.First(c => c.Headers.ContentDisposition?.Name?.Trim('"') == "targets").ReadAsStringAsync(ct);
+                Targets.Add(targets);
+                if (refuseNew && targets.Split(',', StringSplitOptions.RemoveEmptyEntries).Any(t => t is not ("sv" or "es")))
+                    return new HttpResponseMessage(System.Net.HttpStatusCode.BadRequest) { Content = new StringContent("{\"detail\":\"targets must be from ['es', 'sv']\"}") };
                 _kind = file.Headers.ContentDisposition!.FileName!.Trim('"').EndsWith(".srt") ? "srt:" + await file.ReadAsStringAsync(ct) : "audio";
                 Uploads.Add(_kind);
                 return Json("{\"id\":\"j1\"}");
@@ -258,6 +263,40 @@ public class EngineOwnSubtitlesTests
         Assert.Contains("Hej sv", File.ReadAllText(Path.Combine(dir, "Film (2020).sv.asubz.srt")));
         Assert.Contains("Hej es", File.ReadAllText(Path.Combine(dir, "Film (2020).es.asubz.srt")));
         Assert.Empty(Directory.GetFiles(Path.GetTempPath(), "asubz-*.srt").Where(f => File.GetLastWriteTimeUtc(f) > DateTime.UtcNow.AddMinutes(-1)));
+    }
+
+    [Fact]
+    public async Task An_engine_that_refuses_newer_languages_still_makes_swedish_and_spanish()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-remote-refuse").FullName;
+        var media = Path.Combine(dir, "Film (2020).mkv"); File.WriteAllText(media, "not really a video");
+        var srt = Path.Combine(dir, "Film (2020).en.srt");
+        File.WriteAllText(srt, Srt.Write(Enumerable.Range(0, 40).Select(i => new Cue(i * 3.0, i * 3.0 + 2, $"This is line number {i} of the film.")).ToList()));
+        var item = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Moq.Mock<MediaBrowser.Controller.Library.IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaBrowser.Model.Entities.MediaStream>
+        {
+            new() { Type = MediaBrowser.Model.Entities.MediaStreamType.Audio, Index = 1, Channels = 2, Language = "eng" },
+            new() { Type = MediaBrowser.Model.Entities.MediaStreamType.Subtitle, Index = 2, IsExternal = true, Path = srt, Language = "eng", Codec = "subrip" },
+        });
+        var fake = new FakeEngine(old: false, refuseNew: true);
+        var http = new Moq.Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(Moq.It.IsAny<string>())).Returns(() => new HttpClient(fake));
+        var url = $"http://old-{Guid.NewGuid():N}.test:8765";
+        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { UseRemoteEngine = true, EngineUrl = url, CheckSubtitleTiming = false, MoreLanguages = new[] { "de" } };
+        PluginWiringTests.EnsurePlugin(cfg);
+        var gen = new SubtitleGenerator(src.Object, new Moq.Mock<MediaBrowser.Controller.MediaEncoding.IMediaEncoder>().Object, http.Object,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SubtitleGenerator>.Instance);
+
+        Assert.True(await gen.ProcessAsync(item, gen.CreateEngine(cfg)!, null, CancellationToken.None));
+        Assert.Equal(new[] { "sv,es,de", "sv,es" }, fake.Targets);
+        Assert.True(File.Exists(Path.Combine(dir, "Film (2020).sv.asubz.srt")));
+        Assert.False(File.Exists(Path.Combine(dir, "Film (2020).de.asubz.srt")));
+        Assert.Contains("de", EngineClient.Refused(url));
+        Assert.Empty(gen.Missing(item, cfg));                        // German isn't asked of this engine for a while
+        Assert.False(await gen.ProcessAsync(item, gen.CreateEngine(cfg)!, null, CancellationToken.None));
+        Assert.Equal(2, fake.Targets.Count);                         // no new job only for German
+        EngineClient.Remember(url, new[] { "de" }, DateTime.UtcNow.AddSeconds(-1));
+        Assert.Equal(new[] { "de" }, gen.Missing(item, cfg));        // asked again later (the engine may be updated)
     }
 
     [EnvFact("ASUBZ_TEST_MEDIA")]

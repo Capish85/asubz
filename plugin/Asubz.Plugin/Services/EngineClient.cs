@@ -9,6 +9,12 @@ namespace Asubz.Plugin.Services;
 /// <summary>The engine could not be reached or is overloaded: not the media file's fault, so it must not count as a failure.</summary>
 public sealed class EngineUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
+/// <summary>The engine refused some subtitle languages (one older than 0.6 knows only Swedish and Spanish).</summary>
+public sealed class EngineTargetsRefusedException(IReadOnlyCollection<string> refused, string message) : Exception(message)
+{
+    public IReadOnlyCollection<string> Refused { get; } = refused;
+}
+
 public sealed class JobStatus
 {
     [JsonPropertyName("id")] public string Id { get; set; } = "";
@@ -24,6 +30,28 @@ public sealed class EngineClient
 {
     private readonly HttpClient _http;
     private readonly ILogger _log;
+    private readonly string _key;
+
+    /// <summary>The languages every engine knows (0.5 and later).</summary>
+    public static readonly IReadOnlySet<string> OldEngineTargets = new HashSet<string> { "sv", "es" };
+
+    /// <summary>How long a refusal is remembered: an engine updated meanwhile is asked again after this (run 124).</summary>
+    public static readonly TimeSpan RefusalMemory = TimeSpan.FromHours(6);
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string[] Langs, DateTime Until)> RefusedBy =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static string Key(string url) => url.Trim().TrimEnd('/');
+
+    /// <summary>Languages the engine at <paramref name="url"/> refused lately: not asked of it until
+    /// <see cref="RefusalMemory"/> has passed, so videos aren't sent to it again only for a language it can't make.</summary>
+    public static IReadOnlyCollection<string> Refused(string? url) =>
+        url is not null && RefusedBy.TryGetValue(Key(url), out var r) && r.Until > DateTime.UtcNow ? r.Langs : Array.Empty<string>();
+
+    public static void Remember(string url, IEnumerable<string> refused, DateTime? until = null) =>
+        RefusedBy[Key(url)] = (refused.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), until ?? DateTime.UtcNow + RefusalMemory);
+
+    public static void ForgetRefusals() => RefusedBy.Clear();
 
     /// <summary>Limit for everything except the upload (health, status, results): a hung engine must not stall a run
     /// for the 30 minutes an upload of a long film may take.</summary>
@@ -43,6 +71,7 @@ public sealed class EngineClient
         if (UrlProblem(baseUrl) is { } problem) throw new EngineUnavailableException(problem);
         _http = http;
         _http.BaseAddress = new Uri(baseUrl.Trim().TrimEnd('/') + "/");
+        _key = Key(baseUrl);
         _http.Timeout = TimeSpan.FromMinutes(30);   // uploads of long films
         // a key pasted with a trailing space or newline must still work; one with other control characters can't be sent
         var key = apiKey?.Trim();
@@ -107,7 +136,15 @@ public sealed class EngineClient
         form.Add(file, "file", Path.GetFileName(audioPath));
         form.Add(new StringContent(string.Join(',', targets)), "targets");
         using var r = await _http.PostAsync("v1/jobs", form, ct).ConfigureAwait(false);
-        // an engine older than 0.6 knows only Swedish and Spanish (run 117): an outage until it is updated, not a bad video
+        // an engine older than 0.6 knows only Swedish and Spanish (run 117): the newer languages are left out for a
+        // while (run 124: refusing the whole job stopped every run, Swedish and Spanish included)
+        var asked = targets.ToList();
+        if (r.StatusCode == System.Net.HttpStatusCode.BadRequest && asked.Where(t => !OldEngineTargets.Contains(t)).ToList() is { Count: > 0 } newer)
+        {
+            Remember(_key, newer.Concat(Refused(_key)));
+            throw new EngineTargetsRefusedException(newer, $"the engine doesn't know {string.Join(", ", newer.Select(Local.Languages.Name))} "
+                + $"(update it to 0.6 or later); asked again in {RefusalMemory.TotalHours:F0} h");
+        }
         if (r.StatusCode == System.Net.HttpStatusCode.BadRequest)
             throw new EngineUnavailableException($"the engine refused the job ({await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false)}); "
                 + "update the engine, or turn off the languages it doesn't know");
