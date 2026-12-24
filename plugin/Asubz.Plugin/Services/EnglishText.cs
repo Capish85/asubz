@@ -40,6 +40,45 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             .Select(x => x.Text).FirstOrDefault();
     }
 
+    /// <summary>An English text subtitle with only the foreign-language lines (flagged forced, or "forced" in its title or
+    /// file name), or null. Their lines go into the translations where the dialogue subtitles have none.</summary>
+    public static EnglishText? PickForced(IReadOnlyList<MediaStream>? streams, string mediaPath, GeneratedStore? generated)
+    {
+        if (streams is null) return null;
+        var numbering = streams.Select(s => (s.Index, s.IsExternal)).ToList();
+        return streams
+            .Where(s => s.Type == MediaStreamType.Subtitle && (s.IsForced || IsForcedName(s, mediaPath)) && !NotForcedDialogue(s, mediaPath))
+            .Where(s => s.IsExternal
+                ? s.Path is not null && TextExtensions.Contains(Path.GetExtension(s.Path)) && generated?.IsOurs(s.Path) != true
+                  && !s.Path.Contains(".asubz.", StringComparison.OrdinalIgnoreCase)
+                : s.Codec is not null && TextCodecs.Contains(s.Codec))
+            .Where(s => (SubtitleNaming.Normalize(s.Language) ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null)) == "en")
+            .OrderByDescending(s => s.IsDefault).ThenBy(s => s.IsExternal)
+            .Select(s => new EnglishText(s.IsExternal ? null : StreamPicker.FileIndex(s.Index, numbering), s.IsExternal ? s.Path : null,
+                s.IsExternal ? Path.GetFileName(s.Path!) : $"track {StreamPicker.FileIndex(s.Index, numbering)}" + (string.IsNullOrWhiteSpace(s.Title) ? "" : $" \"{s.Title}\""), false))
+            .FirstOrDefault();
+    }
+
+    private static string AfterVideoName(MediaStream s, string mediaPath)
+    {
+        var name = Path.GetFileNameWithoutExtension(s.Path!);
+        var video = Path.GetFileNameWithoutExtension(mediaPath);
+        return name.StartsWith(video, StringComparison.OrdinalIgnoreCase) ? name[video.Length..] : name;
+    }
+
+    private static bool IsForcedName(MediaStream s, string mediaPath) =>
+        ForcedName().IsMatch(s.Title ?? "") || (s.IsExternal && s.Path is not null && ForcedName().IsMatch(AfterVideoName(s, mediaPath)));
+
+    /// <summary>A track flagged forced that is not foreign-dialogue lines: commentary, karaoke, lyrics.</summary>
+    private static bool NotForcedDialogue(MediaStream s, string mediaPath) =>
+        CommentaryName().IsMatch(s.Title ?? "") || (s.IsExternal && s.Path is not null && CommentaryName().IsMatch(AfterVideoName(s, mediaPath)));
+
+    [GeneratedRegex(@"(^|[^a-z])forced([^a-z]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex ForcedName();
+
+    [GeneratedRegex(@"(^|[^a-z])(commentary|karaoke|lyrics|songs?)([^a-z]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex CommentaryName();
+
     /// <summary>Tracks that aren't the dialogue though not flagged forced: many releases only say so in the title or the
     /// file name ("English (Forced)", "Signs & Songs", "Commentary"). A commentary track runs the whole film and passes
     /// every check, so the translations would have been of the commentary (run 60).</summary>
@@ -114,6 +153,21 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             var cues = Srt.Read(text).Select(c => new Cue(c.Start, c.End, Clean(c.Text))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
             var why = Unusable(cues, runTimeTicks);
             return why is null ? (cues, "") : (null, why);
+        }
+
+        /// <summary>A forced track's lines (a few, by design: not checked for covering the video). Null when unreadable.</summary>
+        public async Task<List<Cue>?> ReadForcedAsync(string mediaPath, EnglishText e, CancellationToken ct, Func<bool>? yieldWhen = null)
+        {
+            try
+            {
+                var text = await TextAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false);
+                return Srt.Read(text).Select(c => new Cue(c.Start, c.End, Clean(c.Text))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
+            }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException
+                                          or System.ComponentModel.Win32Exception)
+            {
+                return null;
+            }
         }
 
         /// <summary>How often a running subtitle read checks whether it should step aside.</summary>

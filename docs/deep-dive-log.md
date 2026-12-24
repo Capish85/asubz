@@ -1401,3 +1401,21 @@ now keep the version that recorded them and whether the skip is permanent (no En
 any version decides those the same way). A non-permanent failure recorded by an older version gets one more attempt;
 failing again records the new version, so it is tried once per version. Entries from before this change have no
 version and stay as they are. Test added.
+
+## Run 102 — invented and foreign languages: forced tracks and burned-in subtitles (2026-12-24)
+
+Dune: Part Two transcribed with both speech models: in Chakobsa scenes both write English-sounding nonsense (mean word
+confidence ~0.5 against ~0.95 for English), and the film is rightly not flagged "not English". The translations of those
+lines exist only burned into the picture: not in the audio and not in the release's English .srt (checked: "We bless our
+brother, Jamis", "If you drink you shall die" are absent from it), so Swedish/Spanish made from either source lacked
+them. New: (1) BurnedIn: unsure stretches (runs of 2+ words, mean confidence < 0.6) are read at 2 frames/s from the
+bottom 32 % of the picture with PaddleOCR (PP-OCRv3 mobile detector 2.4 MB + PP-OCRv5 English recogniser 7.8 MB,
+ScreenText.cs); readings of one subtitle across frames are voted into one cue, lines under 0.9 confidence or off-centre
+are dropped. When translating from the film's own English subtitles, the stretches are VAD speech with no cue.
+(2) The release's forced English track is read and its lines added where the dialogue subtitles have none. The speech
+model's guesses under those lines are left out of the English; the lines themselves go only into the translations
+(they are on screen in English already). Setting "Read subtitles burned into the picture" (on). Dune: Part Two: 80
+windows (339 s of video), 64 lines in 36 s, 197 nonsense words dropped. Mission: Impossible – The Final Reckoning
+(false-positive check): 12 lines, all real burned-in translations of French dialogue (frames checked), one misread
+("Ihe blink of an eye"). Bug found by a test: (1 - 0.32) printed as 0.6799999999999999 in the ffmpeg crop. Tests added.
+Not yet run inside Jellyfin.

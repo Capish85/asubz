@@ -51,6 +51,15 @@ public sealed class ModelStore
             new("decoder_model_merged_int8.onnx", 60013018, "f5025bc7b2f391da048b13deb8ec5217e3dba3039181362d139562335fb4aaef", "onnx/decoder_model_merged_int8.onnx"),
         });
 
+    // PaddleOCR (Apache-2.0): PP-OCRv3 mobile text detector and PP-OCRv5 English recogniser, ONNX export by monkt
+    public static readonly ModelSet ScreenText = new("ppocr-en", "on-screen text reader",
+        "https://huggingface.co/monkt/paddleocr-onnx/resolve/7b02d0a30a07ba2b92ad1ff5a8941ae2c633de65/", new ModelFile[]
+        {
+            new("det.onnx", 2429873, "ee40e80071ba3a320d4efda75f3e22047a7d049e9bf7bcaaf9daea23fc21b935", "detection/v3/det.onnx"),
+            new("rec.onnx", 7830888, "4e16deb22c4da6468bdca539b2cd3c8687825538b67109177c47d359ab994cd7", "languages/english/rec.onnx"),
+            new("dict.txt", 1416, "e025a66d31f327ba0c232e03f407ae8d105e1e709e7ccb3f408aa778c24e70d6", "languages/english/dict.txt"),
+        });
+
     /// <summary>The English→<paramref name="lang"/> translation model.</summary>
     public static ModelSet Translation(string lang) => lang switch
     {

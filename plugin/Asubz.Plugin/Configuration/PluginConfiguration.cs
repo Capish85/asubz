@@ -37,6 +37,10 @@ public class PluginConfiguration : BasePluginConfiguration
     /// and a clear constant shift or frame-rate stretch is corrected in the translations (the English file is untouched).</summary>
     public bool CheckSubtitleTiming { get; set; } = true;
 
+    /// <summary>Where the speech isn't English (a film's invented or foreign language), subtitles burned into the picture
+    /// are read and put into the translations; the speech model's guesses there are left out (built-in engine).</summary>
+    public bool ReadBurnedInSubtitles { get; set; } = true;
+
     /// <summary>Generate subtitles for newly added movies/episodes automatically (in the background, one at a time).</summary>
     public bool AutoProcessNewItems { get; set; } = true;
 

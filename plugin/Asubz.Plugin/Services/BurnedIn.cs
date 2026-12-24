@@ -1,0 +1,264 @@
+using System.Diagnostics;
+using System.Globalization;
+using Asubz.Plugin.Local;
+
+namespace Asubz.Plugin.Services;
+
+/// <summary>Subtitles burned into the picture where the speech isn't English: the translations of a film's invented or
+/// foreign languages (Dune's Chakobsa, Avatar's Na'vi) are often only there, in neither the audio nor the subtitle files.
+/// The speech model can't understand those lines (it writes English-sounding nonsense with low confidence), so the frames
+/// of those stretches are read and the lines found go into the translations.</summary>
+public static class BurnedIn
+{
+    /// <summary>Two frames a second: a subtitle stays up for a second or more.</summary>
+    public const double Fps = 2;
+    /// <summary>The part of the picture read: the bottom 32 %, where subtitles sit (also in the black bar of a wide film).</summary>
+    public const double Band = 0.32;
+    public const int FrameWidth = 960;
+    /// <summary>Lines read with less confidence are noise (texture, signs, partial letters).</summary>
+    public const double MinConfidence = 0.9;
+    /// <summary>At most this much video is read per film, so a film the model is unsure of throughout can't take hours.</summary>
+    public const double MaxSeconds = 1200;
+
+    /// <summary>Stretches the speech model was unsure of: runs of words (split at 0.6 s pauses, 7 s at most) of at least two
+    /// words whose mean confidence is below 0.6. Measured on Dune: Part Two: real English dialogue is ~0.95, the Chakobsa
+    /// nonsense ~0.5.</summary>
+    public static List<(double A, double B)> Unsure(IReadOnlyList<Word> words, double maxProb = 0.6)
+    {
+        var res = new List<(double, double)>();
+        foreach (var g in Groups(words))
+            if (g.Count >= 2 && g.Average(w => w.Prob) < maxProb) res.Add((g[0].Start, g[^1].End));
+        return res;
+    }
+
+    public static List<List<Word>> Groups(IReadOnlyList<Word> words, double gap = 0.6, double maxLen = 7)
+    {
+        var res = new List<List<Word>>(); var cur = new List<Word>();
+        foreach (var w in words)
+        {
+            if (cur.Count > 0 && (w.Start - cur[^1].End > gap || w.End - cur[0].Start > maxLen)) { res.Add(cur); cur = new List<Word>(); }
+            cur.Add(w);
+        }
+        if (cur.Count > 0) res.Add(cur);
+        return res;
+    }
+
+    /// <summary>Windows grown by <paramref name="pad"/> on both sides, overlapping ones joined, the total capped at
+    /// <paramref name="max"/> seconds.</summary>
+    public static List<(double A, double B)> Merge(IEnumerable<(double A, double B)> spans, double pad = 0.5, double max = MaxSeconds)
+    {
+        var res = new List<(double A, double B)>();
+        foreach (var (a, b) in spans.OrderBy(s => s.A))
+        {
+            double s = Math.Max(0, a - pad), e = b + pad;
+            if (res.Count > 0 && s <= res[^1].B) res[^1] = (res[^1].A, Math.Max(res[^1].B, e));
+            else res.Add((s, e));
+        }
+        var total = 0.0; var kept = new List<(double, double)>();
+        foreach (var r in res)
+        {
+            if (total + (r.B - r.A) > max) break;
+            kept.Add(r); total += r.B - r.A;
+        }
+        return kept;
+    }
+
+    /// <summary>What one frame showed.</summary>
+    public sealed record Seen(double Time, string Text, double Confidence);
+
+    /// <summary>Frames in a row showing the same line become one cue (one frame between them may be missing): the reading
+    /// seen most often (most confident on a tie), from the first frame to half a second after the last. Lines read with low confidence, or with fewer than
+    /// three letters, are dropped.</summary>
+    public static List<Cue> Lines(IReadOnlyList<Seen> frames, double step = 1 / Fps)
+    {
+        var res = new List<Cue>();
+        var run = new List<Seen>();
+        void Flush()
+        {
+            if (run.Count == 0) return;
+            var best = run.GroupBy(f => f.Text).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(f => f.Confidence)).First();
+            res.Add(new Cue(Math.Max(0, run[0].Time - step / 2), run[^1].Time + step, best.Key));
+            run.Clear();
+        }
+        foreach (var f in frames.OrderBy(f => f.Time))
+        {
+            var ok = f.Confidence >= MinConfidence && f.Text.Count(char.IsLetter) >= 3 && f.Text.Count(char.IsLetter) >= f.Text.Length / 2;
+            if (!ok) continue;   // one misread frame doesn't split the line
+            if (run.Count > 0 && (f.Time - run[^1].Time > step * 2.5 || !Same(run[^1].Text, f.Text))) Flush();
+            run.Add(f);
+        }
+        Flush();
+        // the same line split by a stretch of misread frames: one cue, the longer reading
+        for (var i = res.Count - 1; i > 0; i--)
+            if (res[i].Start - res[i - 1].End < 1.5 && Same(res[i - 1].Text, res[i].Text))
+            {
+                if (res[i].Text.Length > res[i - 1].Text.Length) res[i - 1].Text = res[i].Text;
+                res[i - 1].End = res[i].End; res.RemoveAt(i);
+            }
+        // the next line replaces this one on screen
+        for (var i = 0; i + 1 < res.Count; i++)
+            if (res[i].End > res[i + 1].Start - CueBuilder.Gap) res[i].End = Math.Max(res[i].Start + 0.3, res[i + 1].Start - CueBuilder.Gap);
+        return res;
+    }
+
+    /// <summary>Two readings of the same subtitle: their letters, lower case, mostly alike (a misread letter or two, a
+    /// character cut at the edge).</summary>
+    public static bool Same(string a, string b)
+    {
+        static string L(string s) => new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+        string x = L(a), y = L(b);
+        if (x.Length == 0 || y.Length == 0) return false;
+        var d = Distance(x, y);
+        return d <= Math.Max(2, Math.Max(x.Length, y.Length) / 5);
+    }
+
+    private static int Distance(string a, string b)
+    {
+        var prev = new int[b.Length + 1]; var cur = new int[b.Length + 1];
+        for (var j = 0; j <= b.Length; j++) prev[j] = j;
+        for (var i = 1; i <= a.Length; i++)
+        {
+            cur[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+                cur[j] = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+            (prev, cur) = (cur, prev);
+        }
+        return prev[b.Length];
+    }
+
+    /// <summary>The height of the band read, for a video of <paramref name="width"/>×<paramref name="height"/>: even, so
+    /// ffmpeg keeps it.</summary>
+    public static int BandHeight(int width, int height)
+    {
+        if (width <= 0 || height <= 0) (width, height) = (1920, 1080);
+        var h = (int)Math.Round(FrameWidth * height * Band / width);
+        return Math.Clamp(h + (h & 1), 32, 960);
+    }
+
+    public static IReadOnlyList<string> FrameArgs(string video, double start, double length, int bandHeight) => new[]
+    {
+        "-v", "error", "-nostdin", "-ss", start.ToString("F2", CultureInfo.InvariantCulture), "-i", video,
+        "-t", length.ToString("F2", CultureInfo.InvariantCulture), "-map", "0:v:0", "-an", "-sn", "-dn",
+        "-vf", $"fps={Fps.ToString(CultureInfo.InvariantCulture)},crop=iw:ih*{Band.ToString("0.###", CultureInfo.InvariantCulture)}:0:ih*{(1 - Band).ToString("0.###", CultureInfo.InvariantCulture)},scale={FrameWidth}:{bandHeight}",
+        "-f", "rawvideo", "-pix_fmt", "bgr24", "-",
+    };
+
+    /// <summary>Reads the frames of each window and the text in them. Windows that ffmpeg can't read are skipped.</summary>
+    public static async Task<List<Seen>> ReadAsync(string ffmpeg, string video, int width, int height, IReadOnlyList<(double A, double B)> windows,
+        ScreenText reader, CancellationToken ct)
+    {
+        var bh = BandHeight(width, height);
+        var frameBytes = FrameWidth * bh * 3;
+        var res = new List<Seen>();
+        foreach (var (a, b) in windows)
+        {
+            ct.ThrowIfCancellationRequested();
+            var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            foreach (var arg in FrameArgs(video, a, b - a, bh)) psi.ArgumentList.Add(arg);
+            byte[] raw;
+            using (var p = Process.Start(psi) ?? throw new InvalidOperationException("could not start ffmpeg"))
+            {
+                AudioExtractor.LowerPriority(p);
+                _ = p.StandardError.ReadToEndAsync(ct);
+                using var ms = new MemoryStream();
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                limit.CancelAfter(TimeSpan.FromMinutes(2));
+                try
+                {
+                    await p.StandardOutput.BaseStream.CopyToAsync(ms, limit.Token).ConfigureAwait(false);
+                    await p.WaitForExitAsync(limit.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    try { p.Kill(true); } catch { /* gone */ }
+                    if (ct.IsCancellationRequested) throw;
+                    continue;   // a slow stretch: do without it
+                }
+                if (p.ExitCode != 0) continue;
+                raw = ms.ToArray();
+            }
+            var frames = raw.Length / frameBytes;
+            var seen = await LowPriority.Run(() =>
+            {
+                var got = new List<Seen>();
+                for (var k = 0; k < frames; k++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var img = new byte[frameBytes];
+                    Buffer.BlockCopy(raw, k * frameBytes, img, 0, frameBytes);
+                    var lines = Centred(reader.Read(img, FrameWidth, bh), FrameWidth);
+                    if (lines.Count == 0) continue;
+                    // a subtitle of two rows is one line of dialogue; the weakest row decides
+                    got.Add(new Seen(a + k / Fps, string.Join(' ', lines.Select(l => l.Text)), lines.Min(l => l.Confidence)));
+                }
+                return got;
+            }).ConfigureAwait(false);
+            res.AddRange(seen);
+        }
+        return res;
+    }
+
+    /// <summary>Subtitles are centred; a sign or caption off to one side is not one of them.</summary>
+    public static List<ScreenText.Line> Centred(List<ScreenText.Line> lines, int width) =>
+        lines.Where(l => Math.Abs((l.X1 + l.X2) / 2.0 - width / 2.0) <= width * 0.12).ToList();
+
+    /// <summary>Speech the subtitle file has no line for: VAD spans of a second or more that no cue overlaps (with 0.3 s
+    /// to spare). Where a film's own English subtitles leave out the lines shown in the picture, these are where to look.</summary>
+    public static List<(double A, double B)> Uncovered(IEnumerable<(double A, double B)> speech, IReadOnlyList<Cue> cues, double minLen = 1.0)
+    {
+        var sorted = cues.OrderBy(c => c.Start).ToList();
+        var res = new List<(double, double)>();
+        foreach (var (a, b) in speech)
+        {
+            if (b - a < minLen) continue;
+            if (sorted.Any(c => c.Start - 0.3 < b && a < c.End + 0.3)) continue;
+            res.Add((a, b));
+        }
+        return res;
+    }
+
+    /// <summary>The words of unsure stretches that a burned-in line covers are dropped: the speech model's guesses at a
+    /// language it doesn't know.</summary>
+    public static List<Word> DropCovered(IReadOnlyList<Word> words, IReadOnlyList<Cue> burned, double maxProb = 0.6)
+    {
+        if (burned.Count == 0) return words.ToList();
+        var res = new List<Word>();
+        foreach (var g in Groups(words))
+        {
+            var unsure = g.Count >= 2 && g.Average(w => w.Prob) < maxProb;
+            if (unsure && burned.Any(c => c.Start < g[^1].End && g[0].Start < c.End)) continue;
+            res.AddRange(g);
+        }
+        return res;
+    }
+
+    /// <summary>Burned-in lines that repeat English the speech model heard (a film with all its dialogue burned in, or a
+    /// window's padding reaching a spoken English line): half or more of the line's words among the words kept within a
+    /// second of it. Those are already in the English cues, so they are not added again.</summary>
+    public static List<Cue> NotHeard(IReadOnlyList<Cue> burned, IReadOnlyList<Word> kept)
+    {
+        static string N(string w) => new(w.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+        var res = new List<Cue>();
+        foreach (var c in burned)
+        {
+            var heard = kept.Where(w => w.End > c.Start - 1 && w.Start < c.End + 1).Select(w => N(w.Text)).ToHashSet();
+            var mine = c.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(N).Where(w => w.Length > 0).ToList();
+            if (mine.Count > 0 && mine.Count(heard.Contains) * 2 >= mine.Count) continue;
+            res.Add(c);
+        }
+        return res;
+    }
+
+    /// <summary>Lines of <paramref name="extra"/> at times <paramref name="cues"/> have nothing (0.3 s to spare): a forced
+    /// track's lines that the dialogue subtitles already have are not added twice.</summary>
+    public static List<Cue> Between(IReadOnlyList<Cue> extra, IReadOnlyList<Cue> cues) =>
+        extra.Where(x => !cues.Any(c => c.Start - 0.3 < x.End && x.Start < c.End + 0.3)).ToList();
+
+    /// <summary>Spans none of <paramref name="cues"/> overlaps.</summary>
+    public static List<(double A, double B)> Outside(IEnumerable<(double A, double B)> spans, IReadOnlyList<Cue> cues) =>
+        spans.Where(s => !cues.Any(c => c.Start < s.B && s.A < c.End)).ToList();
+
+    /// <summary>The cues to translate: the English ones and the burned-in lines, in time order.</summary>
+    public static List<Cue> WithBurned(IReadOnlyList<Cue> english, IReadOnlyList<Cue> burned) =>
+        english.Concat(burned).OrderBy(c => c.Start).ThenBy(c => c.End).ToList();
+}

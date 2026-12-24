@@ -1,0 +1,147 @@
+using Asubz.Plugin.Local;
+using Asubz.Plugin.Services;
+using Microsoft.ML.OnnxRuntime.Tensors;
+using Xunit;
+
+public class BurnedInTests
+{
+    private static Word W(double s, string t, double p) => new(s, s + 0.3, t, 1, p);
+
+    [Fact]
+    public void Unsure_finds_low_confidence_runs_only()
+    {
+        var words = new List<Word>
+        {
+            W(1.0, "We", 0.98), W(1.4, "ride", 0.95), W(1.8, "tonight.", 0.97),       // English
+            W(5.0, "Shivana.", 0.4), W(5.4, "Shivanada.", 0.35), W(5.8, "Kai", 0.5),  // Chakobsa guessed
+            W(9.0, "Hmm", 0.3),                                                        // one word: not a stretch
+        };
+        var u = BurnedIn.Unsure(words);
+        Assert.Single(u);
+        Assert.Equal(5.0, u[0].A, 3); Assert.Equal(6.1, u[0].B, 3);
+    }
+
+    [Fact]
+    public void Merge_pads_joins_and_caps()
+    {
+        var m = BurnedIn.Merge(new[] { (10.0, 12.0), (12.5, 13.0), (30.0, 31.0) }, pad: 0.5, max: 100);
+        Assert.Equal(new[] { (9.5, 13.5), (29.5, 31.5) }, m);
+        Assert.Single(BurnedIn.Merge(new[] { (10.0, 12.0), (30.0, 31.0) }, pad: 0.5, max: 3.5));
+    }
+
+    [Fact]
+    public void Frames_of_one_line_become_one_cue_with_the_usual_reading()
+    {
+        var f = new List<BurnedIn.Seen>
+        {
+            new(100.0, "We bless our brother, Jamis", 0.98),
+            new(100.5, "We bless our brother, Jamls", 0.97),     // a misread letter
+            new(101.0, "We bless our brother, Jamis", 0.99),
+            new(101.5, "noise", 0.40),                          // a bad frame in between
+            new(102.0, "We bless our brother, Jamis", 0.98),
+            new(102.5, "To the well, our water we return", 0.99),
+            new(103.0, "To the well, our water we return", 0.99),
+            new(110.0, "E", 0.95),                              // too short
+        };
+        var c = BurnedIn.Lines(f);
+        Assert.Equal(2, c.Count);
+        Assert.Equal("We bless our brother, Jamis", c[0].Text);
+        Assert.Equal(99.75, c[0].Start, 3);
+        Assert.True(c[0].End <= c[1].Start);                    // the next line replaces it
+        Assert.Equal("To the well, our water we return", c[1].Text);
+        Assert.Equal(103.5, c[1].End, 3);
+    }
+
+    [Fact]
+    public void Same_tolerates_a_few_misread_letters()
+    {
+        Assert.True(BurnedIn.Same("Stilgar taught him well", "Stilgar faught him wel"));
+        Assert.False(BurnedIn.Same("Stilgar taught him well", "He needs names, Stilgar"));
+        Assert.False(BurnedIn.Same("", "x"));
+    }
+
+    [Fact]
+    public void Guesses_under_a_burned_line_are_dropped_and_heard_lines_not_added_twice()
+    {
+        var words = new List<Word>
+        {
+            W(1.0, "I'm", 0.98), W(1.4, "here", 0.97), W(1.8, "to", 0.96), W(2.2, "learn.", 0.97),
+            W(5.0, "Sovirushai", 0.4), W(5.4, "Hulud", 0.5), W(5.8, "leda", 0.3),
+        };
+        var burned = new List<Cue> { new(0.9, 2.6, "I'm here to learn"), new(4.9, 6.3, "Will not Shai-Hulud know the Mahdi") };
+        var kept = BurnedIn.DropCovered(words, burned);
+        Assert.Equal(4, kept.Count);                            // the confident English stays, the guesses go
+        var add = BurnedIn.NotHeard(burned, kept);
+        Assert.Equal("Will not Shai-Hulud know the Mahdi", Assert.Single(add).Text);
+        var all = BurnedIn.WithBurned(CueBuilder.Build(kept), add);
+        Assert.Equal("Will not Shai-Hulud know the Mahdi", all[^1].Text);
+    }
+
+    [Fact]
+    public void Uncovered_speech_is_where_the_subtitle_file_has_no_line()
+    {
+        var cues = new List<Cue> { new(10, 12, "Hello."), new(20, 22, "Bye.") };
+        var u = BurnedIn.Uncovered(new[] { (10.5, 11.5), (14.0, 16.0), (17.0, 17.5), (21.0, 25.0) }, cues);
+        Assert.Equal(new[] { (14.0, 16.0) }, u);
+    }
+
+    [Fact]
+    public void Only_centred_lines_count_as_subtitles()
+    {
+        var l = new List<ScreenText.Line> { new("He doesn't know", 0.99, 330, 10, 630, 40), new("EXIT", 0.99, 20, 10, 90, 40) };
+        Assert.Equal("He doesn't know", Assert.Single(BurnedIn.Centred(l, 960)).Text);
+    }
+
+    [Fact]
+    public void Band_follows_the_picture_shape()
+    {
+        Assert.Equal(174, BurnedIn.BandHeight(1920, 1080));   // 172.8, made even
+        Assert.Equal(230, BurnedIn.BandHeight(1440, 1080));   // 4:3
+        Assert.Equal(174, BurnedIn.BandHeight(0, 0));         // unknown: taken as 1080p
+        var args = BurnedIn.FrameArgs("v.mkv", 12.5, 3, 172);
+        Assert.Contains("fps=2,crop=iw:ih*0.32:0:ih*0.68,scale=960:172", args);
+        Assert.Equal("12.50", args[args.ToList().IndexOf("-ss") + 1]);
+    }
+
+    [Fact]
+    public void Ctc_decoding_merges_repeats_and_drops_blanks()
+    {
+        var chars = ScreenText.Chars("a\nb\n");
+        Assert.Equal(new[] { "", "a", "b", " " }, chars);
+        // steps: a a blank a b space b
+        int[] best = { 1, 1, 0, 1, 2, 3, 2 };
+        var t = new DenseTensor<float>(new[] { 1, best.Length, 4 });
+        for (var i = 0; i < best.Length; i++) t[0, i, best[i]] = 0.9f;
+        var (text, conf) = ScreenText.Decode(t, chars);
+        Assert.Equal("aab b", text);
+        Assert.Equal(0.9, conf, 3);
+    }
+}
+
+public class ForcedTrackTests
+{
+    private static MediaBrowser.Model.Entities.MediaStream Sub(int i, bool forced, string? title = null, string? path = null) => new()
+    {
+        Index = i, Type = MediaBrowser.Model.Entities.MediaStreamType.Subtitle, Language = "eng", Codec = "subrip", IsForced = forced,
+        Title = title, IsExternal = path is not null, Path = path,
+    };
+
+    [Fact]
+    public void Picks_an_english_forced_track_by_flag_or_name_but_not_commentary()
+    {
+        var media = @"C:\m\Film.mkv";
+        Assert.Equal("track 1", EnglishText.PickForced(new[] { Sub(0, false), Sub(1, true) }, media, null)!.Label);
+        Assert.Equal("Film.en.forced.srt", EnglishText.PickForced(new[] { Sub(0, false, path: @"C:\m\Film.en.forced.srt") }, media, null)!.Label);
+        Assert.Null(EnglishText.PickForced(new[] { Sub(0, true, "Commentary") }, media, null));
+        Assert.Null(EnglishText.PickForced(new[] { Sub(0, false) }, media, null));
+    }
+
+    [Fact]
+    public void Forced_lines_the_dialogue_subtitles_have_are_not_added_twice()
+    {
+        var cues = new List<Asubz.Plugin.Local.Cue> { new(10, 12, "Hello.") };
+        var forced = new List<Asubz.Plugin.Local.Cue> { new(10.5, 11.5, "Hello."), new(20, 22, "We bless our brother.") };
+        Assert.Equal("We bless our brother.", Assert.Single(BurnedIn.Between(forced, cues)).Text);
+        Assert.Equal(new[] { (30.0, 32.0) }, BurnedIn.Outside(new[] { (20.5, 21.0), (30.0, 32.0) }, forced));
+    }
+}

@@ -23,6 +23,9 @@
   Apache License 2.0, Cohere. The plugin downloads the official files; it ships ONNX graphs exported from the model
   (with 1.4 MB of its weights, modified: folded into the graph by the export) and rebuilds the rest of the weights from
   the official file. https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano
+- **PaddleOCR PP-OCRv3 mobile text detector and PP-OCRv5 English recogniser** (reads subtitles burned into the
+  picture), ONNX export `monkt/paddleocr-onnx` (pinned revision). Apache License 2.0, PaddlePaddle authors.
+  https://github.com/PaddlePaddle/PaddleOCR
 
 The license texts of everything shipped (and the notices of their own third-party code) are in the `licenses/`
 folder, in the repository and in the plugin zip. The models' licenses are at the linked pages.
