@@ -1854,3 +1854,11 @@ words, fair under 8%) were set on Parakeet; with Cohere far more servers now get
 transcripts of the nine accuracy clips: Cohere marks 3.9% of words unsure (1.8-10.2% per clip), Parakeet 5.6%
 (2.2-12.1%), in step with their misses (5.0% and 6.3% of official-subtitle words), so the labels mean the same with
 either model. No bug found.
+
+## Run 142 — a new install's first Cohere run (2026-12-24)
+
+With "auto", Cohere is now what most new installs run first, so its first run was checked. The weights rebuild runs
+at low priority, stops on cancel, and a cut-off build deletes its partial file (a 1.5 GB leftover would starve the
+disk check). Timed from a folder holding only the three downloaded files: rebuild, load and a minute transcribed in
+25 s together (this machine's SSD), so the progress bar's silence during the rebuild is seconds, perhaps a minute
+on a slow disk. Files as expected (encoder.weights 1.52 GB, decoder.weights 369 MB). No bug found.
