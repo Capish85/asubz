@@ -399,3 +399,23 @@ public class BuiltInOnlySkipTests
     public void A_subtitle_is_only_removed_for_remaking_when_it_would_be_made_again(string lang, bool candidate, bool included, bool skipped, bool expected) =>
         Assert.Equal(expected, SubtitleCheck.WouldBeRemade(lang, new PluginConfiguration { GenerateSpanish = false }, candidate, included, skipped));
 }
+
+public class NotifierCutTests
+{
+    [Fact]
+    public void A_long_message_is_not_cut_inside_an_emoji()
+    {
+        foreach (var pad in new[] { 0, 1 })
+        {
+            // the error is placed so that an emoji straddles the cut for one of the two pads
+            var prefix = "Asubz: could not make subtitles for X: ";
+            var error = new string('a', Asubz.Plugin.Services.Notifier.MaxText - prefix.Length - 1 + pad) + "😀" + new string('b', 200);
+            var body = Asubz.Plugin.Services.Notifier.Body("failed", "X", "/x.mkv", Array.Empty<string>(), error);
+            var text = (string)body.GetType().GetProperty("text")!.GetValue(body)!;
+            Assert.EndsWith("…", text);
+            for (var i = 0; i < text.Length; i++)
+                if (char.IsHighSurrogate(text[i])) Assert.True(i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]));
+                else Assert.False(char.IsLowSurrogate(text[i]) && (i == 0 || !char.IsHighSurrogate(text[i - 1])));
+        }
+    }
+}

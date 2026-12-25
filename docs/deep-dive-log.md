@@ -1939,3 +1939,12 @@ Run 147 kept stamps confirmed during listing in memory until the next change to 
 already complete nothing changes it, so after every Jellyfin restart the first task run would read all files again,
 and stamps of entries written by 0.6.1.0 would never be saved. The task now saves them once after listing
 (GeneratedStore.SaveLearned, only when something was learned). Test: the stamp survives a new store on the same folder.
+
+## Run 149 — notifications: no half emoji, refused messages logged; subtitle check reviewed (2026-12-25)
+
+SubtitleCheck/CheckSubtitlesTask after run 147: listing trusts the stamp, but every removal still goes through
+RemoveForRemake's full read, so an edited file is never removed (its "lines are out of order" test can't fire, since
+Srt.Read sorts; harmless). Notifier: a message over 1,900 characters was cut at a fixed index, which could split an
+emoji's surrogate pair and send invalid text; now the cut steps back one. A webhook answering with an error status
+(Discord 400, a wrong address's 404) was silent, only connection failures were logged (at debug); now a warning with
+the status. Test: an emoji straddling the cut stays whole. CI green for runs 147-148.

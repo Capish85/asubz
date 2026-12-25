@@ -33,7 +33,8 @@ public sealed class Notifier
             "stopped" => $"Asubz stopped: {error}; the remaining videos are tried again later",
             _ => $"Asubz: could not make subtitles for {label}: {error}",
         };
-        if (text.Length > MaxText) text = text[..MaxText] + "…";
+        // never cut an emoji (a surrogate pair) in half: a lone half is invalid text a webhook may refuse (run 149)
+        if (text.Length > MaxText) text = text[..(char.IsHighSurrogate(text[MaxText - 1]) ? MaxText - 1 : MaxText)] + "…";
         // allowed_mentions: a file named "@everyone" must not ping a Discord server (other services ignore the field)
         return new { content = text, text, @event = evt, item = label, path, languages, error, allowed_mentions = new { parse = Array.Empty<string>() } };
     }
@@ -63,7 +64,12 @@ public sealed class Notifier
         var body = Body("stopped", "", "", Array.Empty<string>(), reason);
         _ = Task.Run(async () =>
         {
-            try { using var _ = await PostAsync(url, body).ConfigureAwait(false); }
+            try
+            {
+                using var r = await PostAsync(url, body).ConfigureAwait(false);
+                // a refused message (a bad address, a body the service won't take) was silent before run 149
+                if (!r.IsSuccessStatusCode) _log.LogWarning("Asubz: the webhook refused the notification ({Status})", (int)r.StatusCode);
+            }
             catch (Exception e) { _log.LogDebug(e, "Asubz: the notification to the webhook failed"); }
         });
     }
@@ -74,7 +80,12 @@ public sealed class Notifier
         var body = Body(evt, Label(item), item.Path, languages, error);
         _ = Task.Run(async () =>
         {
-            try { using var _ = await PostAsync(url, body).ConfigureAwait(false); }
+            try
+            {
+                using var r = await PostAsync(url, body).ConfigureAwait(false);
+                // a refused message (a bad address, a body the service won't take) was silent before run 149
+                if (!r.IsSuccessStatusCode) _log.LogWarning("Asubz: the webhook refused the notification ({Status})", (int)r.StatusCode);
+            }
             catch (Exception e) { _log.LogDebug(e, "Asubz: the notification to the webhook failed"); }
         });
     }
