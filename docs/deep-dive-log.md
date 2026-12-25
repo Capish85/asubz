@@ -1913,3 +1913,10 @@ Paired bootstrap (1,000 resamples, chrF++): batch 1 better than 8 in 92.9% (sv) 
 5× the time; batch 32 against 8: 50.7% / 56.3%, a coin flip. On four episodes against their official subtitles
 (document chrF++, mean): sv 66.31 → 66.35, es 65.89 → 65.92, each episode within ±0.2. Time per episode for both
 languages ~35 → ~14 s. TranslateBatch is now 32. The GPU engine is unchanged.
+
+## Run 146 — batches of 32 with the larger translation models (2026-12-25)
+
+Run 145 measured the new batch of 32 on the standard models only. On Scarpetta (789 cues), one process per run:
+standard en→sv 22.5 → 9.1 s, peak 599 → 644 MB; tc-big Nordic (Norwegian) 12.1 → 8.9 s, peak 649 → 788 MB;
+tc-big en→es 13.1 → 9.7 s, 646 → 795 MB, chrF++ against the official Spanish 63.41 → 63.70. The larger models gain
+less and hold ~140 MB more for the seconds translation runs; kept at 32. CI green for runs 143-145. No bug found.
