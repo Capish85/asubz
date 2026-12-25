@@ -2099,3 +2099,12 @@ lose their capital), chrF++ against the official Swedish:
 EnglishText.Reader now puts a file that is mostly capitals (4× more capitals than small letters, 200+) into sentence
 case after cleaning; both engines get their English source through it. A normal file with shouted lines is left as
 it is. Tests: SentenceCase cases, MostlyCapitals on both kinds of file.
+
+## Run 166 — release pipeline reviewed; the manifest push is retried (2026-12-25)
+
+release.yml: tests, a compile check against Jellyfin 12.4, version only from a well-formed tag, zip published before
+the manifest names it. update_manifest.py: version format checked, MD5 of the built zip, an existing entry replaced,
+newest first; 5 script tests pass. Gap: the manifest commit was pushed to main once; a commit landing on main while
+the release built (these loops push often) made the push fail, leaving the release on GitHub but never offered to
+Jellyfin servers. Now rebased and retried up to 5 times (only manifest.json changes, so the rebase can't conflict).
+Untested until the next tag: the workflow only runs on one.
