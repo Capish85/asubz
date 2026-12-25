@@ -2018,3 +2018,13 @@ generator's semaphore), so "Generate now" running beside the queue waits its tur
 and size checks, engine-down and not-ready retries, and NextEpisode (copies and double episodes not "next") are
 sound. OnItemUpdated's HasStale checks IsOurs (memory) before any file is looked at, and since run 147 only stats
 the files. QualityStore: capped at 2,000 entries, oldest dropped. No bug found. CI green through run 156.
+
+## Run 158 — timing correction no longer leaves some lines of the English file unshifted (2026-12-25)
+
+SubtitleSync reviewed: the shift/speed search, the agreement and "worth it" checks are sound. But Retime, which
+corrects the user's English .srt in place (the original kept as .asubz-original), matched only hh:mm:ss,mmm with
+exactly two-digit minutes/seconds and three-digit milliseconds, while Srt.Read, which the timing was measured on,
+accepts 1-2 and 1-3 digits ("0:0:1,5" = 1.5 s). Lines written that way kept their old times while the rest moved:
+the file came out half shifted (the translations, made from the parsed cues, were right). Retime now takes the same
+forms, reads "1,5" as 1.5 s like the reader, and writes the full form. Test: a file mixing short, dotted and full
+times, read after Retime, equals the corrected cues. Shift and speed of all other tests unchanged.
