@@ -281,7 +281,12 @@ public sealed class SubtitleGenerator : IDisposable
     }
 
     /// <summary>Sentences translated per batch by the built-in translator (about 4× faster than one at a time).</summary>
-    public const int TranslateBatch = 8;
+    /// <summary>Sentences translated together (sorted by length). Run 145: 32 against 8 is 2.5× faster (an episode's
+    /// Swedish and Spanish ~35 → ~14 s) at the same quality: FLORES-200 chrF++ sv 64.95 / 64.95, es 52.42 / 52.43
+    /// (paired bootstrap 51% / 56%: a coin flip), four episodes against their official subtitles 66.31 → 66.35 /
+    /// 65.89 → 65.92. One at a time (5× slower) was not significantly better (sv 65.12, bootstrap 93%; es 52.44).
+    /// The wording does depend on the batch: the int8 models quantize their activations per batch.</summary>
+    public const int TranslateBatch = 32;
 
     public static List<string> WantedLanguages(PluginConfiguration cfg)
     {

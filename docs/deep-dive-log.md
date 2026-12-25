@@ -1897,3 +1897,19 @@ only to padding and came out with another chunk's words; alone it gives nothing.
 0.1 s (LocalTranscriber skips those), so subtitles were not affected, but RecognizeBatch now keeps such a chunk out
 of the batch (empty result) and the test cuts its chunks within the audio plus an empty one. Also: the step's results
 are taken over right after the decoder call (no leak if anything after it fails). CI green for run 143.
+
+## Run 145 — translation batch size: 32 sentences at a time (2026-12-25)
+
+Run 143 found translations depend on the batch (the int8 Opus-MT models quantize activations per batch), so this
+measured whether that costs quality, through the plugin's own path (sentence splitting, guards, sorted batches):
+
+| batch | FLORES-200 en→sv chrF++ / BLEU | en→es chrF++ / BLEU | time sv / es (1,012 sentences) |
+|---|---|---|---|
+| 1 | 65.12 / 42.51 | 52.44 / 26.01 | 374 / 467 s |
+| 8 (was shipped) | 64.95 / 42.39 | 52.42 / 25.88 | 77 / 96 s |
+| 32 | 64.95 / 42.26 | 52.43 / 25.92 | 30 / 36 s |
+
+Paired bootstrap (1,000 resamples, chrF++): batch 1 better than 8 in 92.9% (sv) / 61.3% (es), not significant, at
+5× the time; batch 32 against 8: 50.7% / 56.3%, a coin flip. On four episodes against their official subtitles
+(document chrF++, mean): sv 66.31 → 66.35, es 65.89 → 65.92, each episode within ±0.2. Time per episode for both
+languages ~35 → ~14 s. TranslateBatch is now 32. The GPU engine is unchanged.
