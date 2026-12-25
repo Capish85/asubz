@@ -108,8 +108,10 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     [GeneratedRegex(@"\{[^}]*\}")] private static partial Regex AssTag();
     [GeneratedRegex(@"<[^>]+>")] private static partial Regex HtmlTag();
     [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)")] private static partial Regex SoundDescription();
-    [GeneratedRegex(@"^(-\s*)?[A-Z][A-Z0-9 .'\-]{0,24}:\s*")] private static partial Regex SpeakerLabel();
+    // not a time ("AT 10:30" in captions written in capitals lost "AT 10:", run 164): the colon is not followed by a digit
+    [GeneratedRegex(@"^(-\s*)?[A-Z][A-Z0-9 .'\-]{0,24}:(?!\d)\s*")] private static partial Regex SpeakerLabel();
     [GeneratedRegex(@"\s{2,}")] private static partial Regex Spaces();
+    [GeneratedRegex(@"^>{2,3}\s*")] private static partial Regex CaptionSpeaker();
     [GeneratedRegex(@"(?<![\p{L}'’\d])m(\s+-?\d+(\.\d+)?){2}(\s+([mnlbspc]|-?\d+(\.\d+)?)(?![\p{L}\d]))*")] private static partial Regex AssDrawing();
 
     /// <summary>A subtitle line as spoken words: formatting tags, sound descriptions ("[door closes]", "(laughs)") and
@@ -129,7 +131,9 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         foreach (var raw in whole.Split('\n'))
         {
             var l = raw;
-            l = SpeakerLabel().Replace(l.Trim(), m => m.Groups[1].Value);
+            // broadcast captions mark a new speaker with ">>" (">>>": a new subject): a dialogue dash, not text to translate (run 164)
+            l = CaptionSpeaker().Replace(l.Trim(), "- ");
+            l = SpeakerLabel().Replace(l, m => m.Groups[1].Value);
             l = Spaces().Replace(l, " ").Trim();
             if (l.Trim('-', ' ', '.', '…', '♪', '#').Length == 0) continue;
             lines.Add(l);

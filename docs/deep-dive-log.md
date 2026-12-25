@@ -2073,3 +2073,11 @@ real English was thrown away and the video transcribed instead of translated fro
 capitals no longer count, and a file mostly in capitals isn't judged this way (null: kept). On the 28 .bench SRTs
 every score dropped slightly (shouted words gone), none changed verdict; the closest, fg.en, 0.119 → 0.112. Tests: 40
 capitalised lines read as English; title-case gibberish still reads foreign. CI green through run 162.
+
+## Run 164 — closed captions: times kept, ">>" speaker marks become dashes (2026-12-25)
+
+After run 163 let English closed captions in capitals through, EnglishText.Clean on them: the speaker-label pattern
+(capitals, then a colon) also matched a time, so "AT 10:30 WE LEAVE." was translated as "30 WE LEAVE."; a label's
+colon may no longer be followed by a digit ("JOHN:", "- MAN 2:" still go, "9:15" stays). Broadcast captions mark a new
+speaker with ">>" (">>>" a new subject), which was kept and translated as text; at the start of a line it is now a
+dialogue dash. Tests for both.

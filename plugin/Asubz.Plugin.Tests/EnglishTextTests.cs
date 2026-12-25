@@ -47,6 +47,11 @@ public class EnglishTextTests
     [InlineData("<font size=\"20\">m 0 0 l 100 0 100 100 0 100</font>", "")]                    // an ASS drawing, as ffmpeg writes it
     [InlineData("<font size=\"20\">Hello m 0 0 l 10.5 0 b 1 2 3 4 5 6 there.</font>", "Hello there.")]
     [InlineData("I'm 5 6 ft and Room m 12 isn't it.", "I'm 5 6 ft and Room m 12 isn't it.")]          // not drawings
+    [InlineData("AT 10:30 WE LEAVE.", "AT 10:30 WE LEAVE.")]                          // a time in captions in capitals, not a speaker
+    [InlineData("JOHN: WHERE ARE YOU?", "WHERE ARE YOU?")]
+    [InlineData("- MAN 2: IT'S 9:15 ALREADY.", "- IT'S 9:15 ALREADY.")]
+    [InlineData(">> WHERE ARE YOU?\n>> AT HOME.", "- WHERE ARE YOU?\n- AT HOME.")]   // broadcast captions' speaker change
+    [InlineData(">>> NEWS AT TEN.", "- NEWS AT TEN.")]
     public void Clean_keeps_only_what_is_said(string raw, string clean) => Assert.Equal(clean, EnglishText.Clean(raw));
 
     private static List<Cue> Lines(int n, double every = 6) =>
