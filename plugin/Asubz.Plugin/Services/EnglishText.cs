@@ -112,6 +112,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     [GeneratedRegex(@"^(-\s*)?[A-Z][A-Z0-9 .'\-]{0,24}:(?!\d)\s*")] private static partial Regex SpeakerLabel();
     [GeneratedRegex(@"\s{2,}")] private static partial Regex Spaces();
     [GeneratedRegex(@"^>{2,3}\s*")] private static partial Regex CaptionSpeaker();
+    [GeneratedRegex(@"^-(?=[\p{L}""'¿¡])")] private static partial Regex AttachedDash();
     [GeneratedRegex(@"(?<![\p{L}'’\d])m(\s+-?\d+(\.\d+)?){2}(\s+([mnlbspc]|-?\d+(\.\d+)?)(?![\p{L}\d]))*")] private static partial Regex AssDrawing();
 
     /// <summary>A subtitle line as spoken words: formatting tags, sound descriptions ("[door closes]", "(laughs)") and
@@ -133,6 +134,9 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             var l = raw;
             // broadcast captions mark a new speaker with ">>" (">>>": a new subject): a dialogue dash, not text to translate (run 164)
             l = CaptionSpeaker().Replace(l.Trim(), "- ");
+            // "-Who is it?" / "-It's me.": the dash written apart, so the line wrap gives each speaker his own line (half
+            // the .bench files write it attached; run 167). Not a minus ("-10 degrees")
+            l = AttachedDash().Replace(l, "- ");
             l = SpeakerLabel().Replace(l, m => m.Groups[1].Value);
             l = Spaces().Replace(l, " ").Trim();
             if (l.Trim('-', ' ', '.', '…', '♪', '#').Length == 0) continue;

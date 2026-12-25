@@ -271,3 +271,8 @@ def test_srt_upload_is_only_translated(engine, monkeypatch, tmp_path):
     assert r["language"] == "en" and "en" not in r["srt"]
     assert "sv:Hello there." in r["srt"]["sv"] and r["cues"] == {"sv": 2, "es": 2}
     assert [c.text for c in from_srt(r["srt"]["es"])] == ["es:Hello there.", "es:Two\nlines"]
+
+
+def test_two_speakers_keep_their_own_lines_a_little_over_the_limit():
+    from asubz_engine.cues import _wrap
+    assert _wrap("- Är skyddsanordningen fortfarande aktuell? - Runt klockan.") == "- Är skyddsanordningen fortfarande aktuell?\n- Runt klockan."

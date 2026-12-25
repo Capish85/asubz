@@ -203,3 +203,18 @@ public class SentenceCaseTests
         Assert.False(EnglishText.MostlyCapitals(normal));
     }
 }
+
+public class AttachedDashTests
+{
+    [Fact]
+    public void An_attached_dialogue_dash_is_written_apart_so_each_speaker_gets_a_line()
+    {
+        Assert.Equal("- Who is it?\n- It's me.", EnglishText.Clean("-Who is it?\n-It's me."));
+        // the translation of the flattened unit, rewrapped: one speaker per line
+        Assert.Equal("- Vem är det där ute i mörkret?\n- Det är bara jag, öppna dörren.",
+            CueBuilder.Wrap("- Vem är det där ute i mörkret? - Det är bara jag, öppna dörren."));
+        Assert.Equal("-10 degrees tonight.", EnglishText.Clean("-10 degrees tonight."));   // a minus, not a dash
+        Assert.Equal("- Är skyddsanordningen fortfarande aktuell?\n- Runt klockan.",   // 43 characters: still one speaker a line
+            CueBuilder.Wrap("- Är skyddsanordningen fortfarande aktuell? - Runt klockan."));
+    }
+}

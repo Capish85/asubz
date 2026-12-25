@@ -5,6 +5,7 @@ import re
 
 MAX_CHARS_LINE = 42
 MAX_LINES = 2
+SPEAKER_SLACK = 8
 MIN_DUR, MAX_DUR = 1.0, 7.0
 MAX_CPS = 17.0
 GAP = 0.04
@@ -31,7 +32,8 @@ def _wrap(text: str) -> str:
     if len(words) > 2 and words[0] == "-" and "-" in words[1:]:
         i = words.index("-", 1)
         a, b = " ".join(words[:i]), " ".join(words[i:])
-        if len(a) <= MAX_CHARS_LINE and len(b) <= MAX_CHARS_LINE and words.count("-") == 2:
+        # a few characters over beats two speakers on one line (run 167; SpeakerSlack in the plugin's CueBuilder)
+        if len(a) <= MAX_CHARS_LINE + SPEAKER_SLACK and len(b) <= MAX_CHARS_LINE + SPEAKER_SLACK and words.count("-") == 2:
             return f"{a}\n{b}"
     if len(text) <= MAX_CHARS_LINE:
         return text

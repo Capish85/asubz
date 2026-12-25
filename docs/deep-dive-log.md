@@ -2108,3 +2108,19 @@ newest first; 5 script tests pass. Gap: the manifest commit was pushed to main o
 the release built (these loops push often) made the push fail, leaving the release on GitHub but never offered to
 Jellyfin servers. Now rebased and retried up to 5 times (only manifest.json changes, so the rebase can't conflict).
 Untested until the next tag: the workflow only runs on one.
+
+## Run 167 — two speakers keep a line each in the translations (2026-12-25)
+
+Half the .bench English subtitles write the dialogue dash attached ("-Who is it?" / "-It's me.": cm 163 lines, scar
+117, fg 20; ad, Dune and lib write "- Who"). CueBuilder.Wrap gives each speaker a line only for a spaced dash, so
+those turns were rewrapped by length, mostly with the dashes lost. EnglishText.Clean now writes a line-initial dash
+apart (before a letter or quote; "-10 degrees" stays). And when one speaker's translated turn ran past 42 characters
+the wrap fell back to a split mid-sentence ("- Är skyddsanordningen fortfarande / aktuell? - Runt klockan."); a
+speaker's line may now run up to 8 over (SpeakerSlack; the engine's _wrap the same). Swedish, opus-sv:
+
+| episode | cues with one speaker a line | a dash stranded mid-line | chrF++ |
+|---|---|---|---|
+| cm | 0 → 78 | 1 → 0 | 71.94 → 73.86 |
+| scar | 11 → 58 | 1 → 1 (the model's own dash) | 70.38 → 70.20 |
+
+Tests: Clean spaces an attached dash, not a minus; Wrap's slack in the plugin and the engine.

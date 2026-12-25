@@ -35,6 +35,9 @@ public static class CueBuilder
         return false;
     }
 
+    /// <summary>How far past <see cref="MaxCharsLine"/> a speaker's line may run to keep two speakers on lines of their own.</summary>
+    public const int SpeakerSlack = 8;
+
     public static string Wrap(string text)
     {
         var w = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -44,7 +47,9 @@ public static class CueBuilder
         {
             var t = Array.IndexOf(w, "-", 1);
             string a1 = string.Join(' ', w[..t]), b1 = string.Join(' ', w[t..]);
-            if (a1.Length <= MaxCharsLine && b1.Length <= MaxCharsLine) return a1 + "\n" + b1;
+            // a few characters over is better than two speakers on one line ("- Är skyddsanordningen fortfarande /
+            // aktuell? - Runt klockan.", run 167)
+            if (a1.Length <= MaxCharsLine + SpeakerSlack && b1.Length <= MaxCharsLine + SpeakerSlack) return a1 + "\n" + b1;
         }
         if (text.Length <= MaxCharsLine) return text;
         string? best = null; var bestDiff = int.MaxValue;
