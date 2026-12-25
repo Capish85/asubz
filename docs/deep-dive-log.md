@@ -1888,3 +1888,12 @@ uses 2 threads (as fast as 4 or 6), leaving cores for transcoding. Parakeet's de
 - Larger translation batches (16: 4.3 s, 32: 3.1 s against 6.5 s) change the translations a lot (16: 164 of 259
   cues differ), and so does the batch of 8 against one at a time: the int8 Opus-MT models quantize activations per
   batch, so a sentence's wording depends on its neighbours. Worth a quality bench (one sentence at a time against 8).
+
+## Run 144 — review of run 143's batched decoding: a chunk with no audio (2026-12-25)
+
+Re-running run 143's new test on the 13-second sample (it had passed on a Landman minute) cut two of its chunks past
+the end of the audio, so they were empty, and found an edge case: in a batch, a chunk with no audio frames attends
+only to padding and came out with another chunk's words; alone it gives nothing. The plugin never sends a chunk under
+0.1 s (LocalTranscriber skips those), so subtitles were not affected, but RecognizeBatch now keeps such a chunk out
+of the batch (empty result) and the test cuts its chunks within the audio plus an empty one. Also: the step's results
+are taken over right after the decoder call (no leak if anything after it fails). CI green for run 143.

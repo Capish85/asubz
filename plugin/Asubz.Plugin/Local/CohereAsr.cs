@@ -115,9 +115,12 @@ public sealed class CohereAsr : IDisposable
     private List<(int Id, double Prob)>[] Decode(IReadOnlyList<Encoded> enc)
     {
         var tokens = enc.Select(_ => new List<(int Id, double Prob)>()).ToArray();
-        var live = Enumerable.Range(0, enc.Count).ToList();     // chunk of each batch row
-        int heads = enc[0].CrossK.Dimensions[2], hd = enc[0].CrossK.Dimensions[4];
-        var frames = enc.Max(e => e.Frames);
+        // a chunk without audio frames stays out: in a batch its attention would see only the padding and it would
+        // copy another chunk's words (alone it says nothing)
+        var live = Enumerable.Range(0, enc.Count).Where(i => enc[i].Len > 0 && enc[i].Frames > 0).ToList();   // chunk of each batch row
+        if (live.Count == 0) return tokens;
+        int heads = enc[live[0]].CrossK.Dimensions[2], hd = enc[live[0]].CrossK.Dimensions[4];
+        var frames = live.Max(i => enc[i].Frames);
         DenseTensor<float> ck = null!, cv = null!, bias = null!;
         void Cross()   // the live chunks' cross-attention keys/values, padded to the longest
         {
@@ -149,44 +152,44 @@ public sealed class CohereAsr : IDisposable
         IDisposableReadOnlyCollection<DisposableNamedOnnxValue>? held = null;
         try
         {
-        var ids = new DenseTensor<long>(new[] { live.Count, _prompt.Length });
-        for (var r = 0; r < live.Count; r++) for (var i = 0; i < _prompt.Length; i++) ids[r, i] = _prompt[i];
-        for (var step = 0; step < MaxTokens && live.Count > 0; step++)
-        {
-            var res = _dec.Run(new[]
+            var ids = new DenseTensor<long>(new[] { live.Count, _prompt.Length });
+            for (var r = 0; r < live.Count; r++) for (var i = 0; i < _prompt.Length; i++) ids[r, i] = _prompt[i];
+            for (var step = 0; step < MaxTokens && live.Count > 0; step++)
             {
-                NamedOnnxValue.CreateFromTensor("ids", ids), NamedOnnxValue.CreateFromTensor("past_k", pastK),
-                NamedOnnxValue.CreateFromTensor("past_v", pastV), NamedOnnxValue.CreateFromTensor("cross_k", ck),
-                NamedOnnxValue.CreateFromTensor("cross_v", cv), NamedOnnxValue.CreateFromTensor("cross_bias", bias),
-            });
-            var logits = (DenseTensor<float>)res.First(x => x.Name == "logits").AsTensor<float>();
-            var vocab = logits.Dimensions[1];
-            var all = logits.Buffer.Span;
-            var keep = new List<int>(); var next = new List<long>();
-            var row = new float[vocab];
-            for (var r = 0; r < live.Count; r++)
-            {
-                all.Slice(r * vocab, vocab).CopyTo(row);
-                var best = 0;
-                for (var i = 1; i < vocab; i++) if (row[i] > row[best]) best = i;
-                if (best == _eos) continue;
-                tokens[live[r]].Add((best, ParakeetTdt.Softmax(row, 0, vocab, best)));
-                keep.Add(r); next.Add(best);
+                var res = _dec.Run(new[]
+                {
+                    NamedOnnxValue.CreateFromTensor("ids", ids), NamedOnnxValue.CreateFromTensor("past_k", pastK),
+                    NamedOnnxValue.CreateFromTensor("past_v", pastV), NamedOnnxValue.CreateFromTensor("cross_k", ck),
+                    NamedOnnxValue.CreateFromTensor("cross_v", cv), NamedOnnxValue.CreateFromTensor("cross_bias", bias),
+                });
+                held?.Dispose(); held = res;   // the previous step's cache was this step's input, not needed any more
+                var logits = (DenseTensor<float>)res.First(x => x.Name == "logits").AsTensor<float>();
+                var vocab = logits.Dimensions[1];
+                var all = logits.Buffer.Span;
+                var keep = new List<int>(); var next = new List<long>();
+                var row = new float[vocab];
+                for (var r = 0; r < live.Count; r++)
+                {
+                    all.Slice(r * vocab, vocab).CopyTo(row);
+                    var best = 0;
+                    for (var i = 1; i < vocab; i++) if (row[i] > row[best]) best = i;
+                    if (best == _eos) continue;
+                    tokens[live[r]].Add((best, ParakeetTdt.Softmax(row, 0, vocab, best)));
+                    keep.Add(r); next.Add(best);
+                }
+                var pk = (DenseTensor<float>)res.First(x => x.Name == "present_k").AsTensor<float>();
+                var pv = (DenseTensor<float>)res.First(x => x.Name == "present_v").AsTensor<float>();
+                if (keep.Count == live.Count) { pastK = pk; pastV = pv; }
+                else
+                {
+                    // a chunk ended: its rows leave the cache and the cross-attention inputs
+                    live = keep.Select(r => live[r]).ToList();
+                    if (live.Count == 0) break;
+                    pastK = Rows(pk, keep); pastV = Rows(pv, keep);
+                    Cross();
+                }
+                ids = new DenseTensor<long>(next.ToArray(), new[] { next.Count, 1 });
             }
-            var pk = (DenseTensor<float>)res.First(x => x.Name == "present_k").AsTensor<float>();
-            var pv = (DenseTensor<float>)res.First(x => x.Name == "present_v").AsTensor<float>();
-            held?.Dispose(); held = res;   // the previous step's cache was this step's input, not needed any more
-            if (keep.Count == live.Count) { pastK = pk; pastV = pv; }
-            else
-            {
-                // a chunk ended: its rows leave the cache and the cross-attention inputs
-                live = keep.Select(r => live[r]).ToList();
-                if (live.Count == 0) break;
-                pastK = Rows(pk, keep); pastV = Rows(pv, keep);
-                Cross();
-            }
-            ids = new DenseTensor<long>(next.ToArray(), new[] { next.Count, 1 });
-        }
         }
         finally { held?.Dispose(); }
         return tokens;

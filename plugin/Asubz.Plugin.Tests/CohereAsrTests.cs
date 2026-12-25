@@ -102,7 +102,8 @@ public class CohereAsrTests
         CohereModel.Prepare(dir);
         var pcm = Wav.ReadMono16k(Environment.GetEnvironmentVariable("ASUBZ_TEST_WAV")!);
         float[] Cut(double a, double b) => pcm.Skip((int)(a * 16000)).Take((int)((b - a) * 16000)).Select(x => x / 32768f).ToArray();
-        var chunks = new[] { Cut(0, 20), Cut(20, 26), Cut(26, Math.Min(60, pcm.Length / 16000.0)) };
+        var end = Math.Min(60, pcm.Length / 16000.0);   // three chunks of different lengths within the audio
+        var chunks = new[] { Cut(0, end * 0.45), Cut(end * 0.45, end * 0.6), Cut(end * 0.6, end), Array.Empty<float>() };
         using var asr = new CohereAsr(dir, Assets_Read("nemo128.onnx"), 4);
         var batch = asr.RecognizeBatch(chunks);
         for (var i = 0; i < chunks.Length; i++)
@@ -113,6 +114,8 @@ public class CohereAsrTests
             Assert.All(one.TokenProbs.Zip(batch[i].TokenProbs), p => Assert.InRange(Math.Abs(p.First - p.Second), 0, 1e-4));
         }
         Assert.Contains(batch, b => b.Words.Count > 5);
+        Assert.Empty(batch[3].Words);   // no audio: nothing, as alone (not another chunk's words)
+        Assert.Equal("", batch[3].Text);
     }
 
     private static byte[] Assets_Read(string name)
