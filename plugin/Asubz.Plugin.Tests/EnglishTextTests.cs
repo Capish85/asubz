@@ -149,3 +149,32 @@ public class EnglishTextTests
         Assert.Equal(expected, EnglishText.Clean(cue));
     }
 }
+
+public class AllCapsEnglishTests
+{
+    private static string Srt(IEnumerable<string> lines) =>
+        string.Concat(lines.Select((l, i) => $"{i + 1}\n00:{i / 60:00}:{i % 60:00},000 --> 00:{i / 60:00}:{i % 60:00},900\n{l}\n\n"));
+
+    private static readonly string[] Talk =
+    {
+        "Where are you going this late at night?", "I told you I would be back before dinner.", "You never listen to a word I say.",
+        "We have to get out of here right now.", "Did you see what he did to the car?", "I don't know what you want from me.",
+        "Come on, we are going to be late again.", "She said that it was not her fault at all.", "Give me the keys and get in the back.",
+        "Nobody is going to believe a story like that.",
+    };
+
+    [Fact]
+    public void Closed_captions_in_capitals_read_as_english()
+    {
+        var caps = Srt(Enumerable.Range(0, 40).Select(i => Talk[i % Talk.Length].ToUpperInvariant()));
+        Assert.False(Asubz.Plugin.Local.LanguageCheck.TextLooksForeign(caps));
+        Assert.False(Asubz.Plugin.Local.LanguageCheck.TextLooksForeign(Srt(Enumerable.Range(0, 40).Select(i => Talk[i % Talk.Length]))));
+    }
+
+    [Fact]
+    public void Gibberish_with_capitals_mid_sentence_still_reads_foreign()
+    {
+        var gib = Srt(Enumerable.Range(0, 40).Select(i => i % 2 == 0 ? "Naruto Kun desu Ka sore wa Nani" : "Ore wa Hokage ni Naru dattebayo Sasuke"));
+        Assert.True(Asubz.Plugin.Local.LanguageCheck.TextLooksForeign(gib));
+    }
+}

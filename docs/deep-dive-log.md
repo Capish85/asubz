@@ -2063,3 +2063,13 @@ filling the disk, free space is checked first, a stall times out and is retried.
 Jellyfin version folder, other platforms' runtimes removed only when this one's is present, older Asubz folders
 removed DLL first (a loaded one is left whole). No fault; a misplaced doc comment (TryDelete's "first" sat on Status)
 moved. CI green for run 161.
+
+## Run 163 — English subtitles written in capitals are no longer taken for another language (2026-12-25)
+
+Libraries reviewed (sound). LanguageCheck.TextScore, which EnglishText.Unusable uses to reject a video's English
+subtitles that "don't read as English", is the share of capitalised words mid-sentence (gibberish spelled as English:
+0.152 and up, threshold 0.13). Closed captions written all in capitals (US broadcast CC, older DVDs) scored ~1.0, so
+real English was thrown away and the video transcribed instead of translated from the human text. Words all in
+capitals no longer count, and a file mostly in capitals isn't judged this way (null: kept). On the 28 .bench SRTs
+every score dropped slightly (shouted words gone), none changed verdict; the closest, fg.en, 0.119 → 0.112. Tests: 40
+capitalised lines read as English; title-case gibberish still reads foreign. CI green through run 162.

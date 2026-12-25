@@ -89,14 +89,19 @@ public static class LanguageCheck
     public static double? TextScore(string srt)
     {
         var text = string.Join(' ', srt.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !char.IsDigit(l[0])));
-        int mid = 0, caps = 0; var start = true;
+        int mid = 0, caps = 0, shouted = 0, words = 0; var start = true;
         foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"[A-Za-z][A-Za-z']*|[.?!…]"))
         {
             var w = m.Value;
             if (w is "." or "?" or "!" or "…") { start = true; continue; }
+            words++;
+            // a word all in capitals ("NO!", or every word of closed captions written in capitals) says nothing about the
+            // language: counted as a capital, real English captions in capitals scored ~1.0 and were thrown away (run 163)
+            if (w.Length >= 2 && !w.Any(char.IsLower)) { shouted++; start = false; continue; }
             if (!start && w != "I" && !w.StartsWith("I'", StringComparison.Ordinal)) { mid++; if (char.IsUpper(w[0])) caps++; }   // I, I'm, I've: always capitals
             start = false;
         }
+        if (shouted * 2 > words) return null;   // mostly capitals: can't be judged this way
         return mid < MinWords ? null : caps / (double)mid;
     }
 
