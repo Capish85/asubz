@@ -16,7 +16,7 @@ public sealed class ParakeetTdt : IDisposable
     /// <summary>Subtracted from the blank token's logit in greedy decoding: a length reward against dropped words (NeMo's
     /// beam_beta does this for beam search). 0: plain greedy.</summary>
     public float BlankPenalty { get; set; }
-    private readonly int _stateLayers, _stateSize;
+    private readonly int _stateLayers, _stateSize, _out1, _out2;
 
     public ParakeetTdt(string modelDir, byte[] preprocessor, int threads)
     {
@@ -40,6 +40,10 @@ public sealed class ParakeetTdt : IDisposable
 
         var s = _dec.InputMetadata["input_states_1"].Dimensions;   // [layers, batch, size]
         _stateLayers = s[0]; _stateSize = s[2];
+        var outNames = _dec.OutputMetadata.Keys.ToList();   // results come in this order
+        if (outNames.IndexOf("outputs") != 0) throw new InvalidDataException("decoder_joint-model: unexpected output order");
+        _out1 = outNames.IndexOf("output_states_1"); _out2 = outNames.IndexOf("output_states_2");
+        if (_out1 < 0 || _out2 < 0) throw new InvalidDataException("decoder_joint-model has no output states");
     }
 
     private static string[] LoadVocab(string path)
@@ -89,41 +93,59 @@ public sealed class ParakeetTdt : IDisposable
 
         // greedy TDT decoding
         var tokens = new List<Token>();
-        var s1 = new DenseTensor<float>(new[] { _stateLayers, 1, _stateSize });
-        var s2 = new DenseTensor<float>(new[] { _stateLayers, 1, _stateSize });
+        Tensor<float> s1 = new DenseTensor<float>(new[] { _stateLayers, 1, _stateSize });
+        Tensor<float> s2 = new DenseTensor<float>(new[] { _stateLayers, 1, _stateSize });
         var prev = _blank;
         var frame = new DenseTensor<float>(new[] { 1, dim, 1 });
+        var target = new DenseTensor<int>(new[] { _blank }, new[] { 1, 1 });
         var targetLen = new DenseTensor<int>(new[] { 1 }, new[] { 1 });
+        var feed = new List<NamedOnnxValue>(5);
+        var outs = Array.Empty<float>();
+        // the state goes from one step into the next as it is (run 143: no copy per emitted token); the results that
+        // hold it live until a later step replaces it
+        IDisposableReadOnlyCollection<DisposableNamedOnnxValue>? held = null;
         int t = 0, emitted = 0;
-        while (t < encLen)
+        try
         {
-            var fb = frame.Buffer.Span;
-            for (var d = 0; d < dim; d++) fb[d] = encBuf[d * frames + t];
-            using var res = _dec.Run(new[]
+            while (t < encLen)
             {
-                NamedOnnxValue.CreateFromTensor("encoder_outputs", frame),
-                NamedOnnxValue.CreateFromTensor("targets", new DenseTensor<int>(new[] { prev }, new[] { 1, 1 })),
-                NamedOnnxValue.CreateFromTensor("target_length", targetLen),
-                NamedOnnxValue.CreateFromTensor("input_states_1", s1),
-                NamedOnnxValue.CreateFromTensor("input_states_2", s2),
-            });
-            var outs = res.First(x => x.Name == "outputs").AsTensor<float>().ToArray();
-            if (BlankPenalty != 0) outs[_blank] -= BlankPenalty;   // a word over "nothing here" when it is close
-            var token = ArgMax(outs, 0, _vocab.Length);
-            if (BlankPenalty != 0) outs[_blank] += BlankPenalty;   // confidences from the model's own scores
-            var step = ArgMax(outs, _vocab.Length, outs.Length) - _vocab.Length;
+                var fb = frame.Buffer.Span;
+                for (var d = 0; d < dim; d++) fb[d] = encBuf[d * frames + t];
+                target.Buffer.Span[0] = prev;
+                feed.Clear();
+                feed.Add(NamedOnnxValue.CreateFromTensor("encoder_outputs", frame));
+                feed.Add(NamedOnnxValue.CreateFromTensor("targets", target));
+                feed.Add(NamedOnnxValue.CreateFromTensor("target_length", targetLen));
+                feed.Add(NamedOnnxValue.CreateFromTensor("input_states_1", s1));
+                feed.Add(NamedOnnxValue.CreateFromTensor("input_states_2", s2));
+                var res = _dec.Run(feed);
+                var keep = false;
+                try
+                {
+                    var o = (DenseTensor<float>)res[0].AsTensor<float>();   // outputs (checked by name at load)
+                    if (outs.Length != o.Length) outs = new float[o.Length];
+                    o.Buffer.Span.CopyTo(outs);
+                    if (BlankPenalty != 0) outs[_blank] -= BlankPenalty;   // a word over "nothing here" when it is close
+                    var token = ArgMax(outs, 0, _vocab.Length);
+                    if (BlankPenalty != 0) outs[_blank] += BlankPenalty;   // confidences from the model's own scores
+                    var step = ArgMax(outs, _vocab.Length, outs.Length) - _vocab.Length;
 
-            if (token != _blank)
-            {
-                s1 = res.First(x => x.Name == "output_states_1").AsTensor<float>().ToDenseTensor();
-                s2 = res.First(x => x.Name == "output_states_2").AsTensor<float>().ToDenseTensor();
-                prev = token;
-                tokens.Add(new Token(_vocab[token], t * FrameSeconds, (t + step) * FrameSeconds, Softmax(outs, 0, _vocab.Length, token)));
-                emitted++;
+                    if (token != _blank)
+                    {
+                        s1 = res[_out1].AsTensor<float>();
+                        s2 = res[_out2].AsTensor<float>();
+                        held?.Dispose(); held = res; keep = true;
+                        prev = token;
+                        tokens.Add(new Token(_vocab[token], t * FrameSeconds, (t + step) * FrameSeconds, Softmax(outs, 0, _vocab.Length, token)));
+                        emitted++;
+                    }
+                    if (step > 0) { t += step; emitted = 0; }
+                    else if (token == _blank || emitted == MaxTokensPerStep) { t++; emitted = 0; }
+                }
+                finally { if (!keep) res.Dispose(); }
             }
-            if (step > 0) { t += step; emitted = 0; }
-            else if (token == _blank || emitted == MaxTokensPerStep) { t++; emitted = 0; }
         }
+        finally { held?.Dispose(); }
         return (string.Concat(tokens.Select(x => x.Text)).TrimStart(' '), tokens);
     }
 

@@ -1862,3 +1862,29 @@ at low priority, stops on cancel, and a cut-off build deletes its partial file (
 disk check). Timed from a folder holding only the three downloaded files: rebuild, load and a minute transcribed in
 25 s together (this machine's SSD), so the progress bar's silence during the rebuild is seconds, perhaps a minute
 on a slow disk. Files as expected (encoder.weights 1.52 GB, decoder.weights 369 MB). No bug found.
+
+## Run 143 — speed deep dive: Cohere decodes four chunks at a time (2026-12-25)
+
+The user asked for speed and performance without making anything worse. Measured first, per 12-minute clip at 6
+threads (Landman): Parakeet 18.5 s (encoder 13.9, decoder 3.0 in 3,357 steps, VAD 1.1, features 0.5); Cohere 51 s
+(encoder 22.0, decoder 24.6 in 2,368 steps of 10 ms, word timing 2.5, VAD 1.1). Translation into one language 6.5 s.
+
+**Shipped: batched Cohere decoding.** The decoder reads its 369 MB of weights each step and is limited by memory
+bandwidth, not arithmetic (2, 4 and 6 threads all ~25 s). The decoder graph was re-exported with a batch axis
+(cohere_export.py; the weights recipe is byte-identical, same SHA-256, so installed weights stay valid and the 100 KB
+graph is replaced on the next run), and CohereAsr.RecognizeBatch decodes chunks together: each encoded on its own,
+shorter ones padded and masked by the padding bias, a chunk leaving the batch when it ends; the cache goes from step
+to step in the runtime's buffers (copying it made ~20 MB of garbage per step). On the nine clips: the same 12,800
+words with the same times as one at a time, recall/precision 94.97/93.77 unchanged, 7:12 → 5:15 (−27%). Batch 4:
+peak memory ~+300 MB (Cohere's memory estimate 2.6 → 2.9 GB); batch 8 was only 7% faster for ~+800 MB. The decoder now
+uses 2 threads (as fast as 4 or 6), leaving cores for transcoding. Parakeet's decoder passes its state on the same way
+(no copy per token): byte-identical output, 18.5 → 17.9 s.
+
+**Tried, not shipped:**
+- Cohere int8 decoder (ONNX Runtime dynamic quantization, rebuilt from the official file with exact rounding): 25%
+  faster but recall 94.88 / precision 93.58; keeping the output layer and embedding in full precision: 94.88 / 93.81,
+  with Slow Horses (the hardest clip) losing 8 words. Not lossless; kept aside as a possible opt-in.
+- Thread spinning (no gain), more decoder threads (no gain).
+- Larger translation batches (16: 4.3 s, 32: 3.1 s against 6.5 s) change the translations a lot (16: 164 of 259
+  cues differ), and so does the batch of 8 against one at a time: the int8 Opus-MT models quantize activations per
+  batch, so a sentence's wording depends on its neighbours. Worth a quality bench (one sentence at a time against 8).

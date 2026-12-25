@@ -48,7 +48,8 @@ public sealed class CohereAsr : IDisposable
         }
         using (var o = Opts(threads)) _pre = new InferenceSession(preprocessor, o);
         using (var o = Opts(threads)) _enc = new InferenceSession(ParakeetTdt.ModelFile(modelDir, "encoder"), o);
-        using (var o = Opts(Math.Min(threads, 4))) _dec = new InferenceSession(ParakeetTdt.ModelFile(modelDir, "decoder"), o);
+        // the decoder is limited by reading its weights, not by arithmetic: 2 threads decode as fast as 4 or 6 (run 143)
+        using (var o = Opts(Math.Min(threads, 2))) _dec = new InferenceSession(ParakeetTdt.ModelFile(modelDir, "decoder"), o);
     }
 
     private static (string[] Pieces, bool[] Special) LoadPieces(string path)
@@ -67,7 +68,32 @@ public sealed class CohereAsr : IDisposable
 
     /// <summary>One chunk of 16 kHz mono audio (at most ~35 s, the model's training length) → its text, the words with
     /// times relative to the chunk and the lowest token probability in each, and every token's probability.</summary>
-    public (string Text, List<Word> Words, List<double> TokenProbs) Recognize(float[] samples)
+    public (string Text, List<Word> Words, List<double> TokenProbs) Recognize(float[] samples) => RecognizeBatch(new[] { samples })[0];
+
+    /// <summary>Chunks decoded together (run 143): the decoder is limited by reading its 369 MB of weights each step, not
+    /// by arithmetic, so one step for several chunks costs little more than for one. Each chunk is encoded on its own; in
+    /// the decoder the shorter ones are padded and masked out by the padding bias, and a chunk leaves the batch when it
+    /// ends. Same results as one at a time, apart from rounding in the batched sums.</summary>
+    public List<(string Text, List<Word> Words, List<double> TokenProbs)> RecognizeBatch(IReadOnlyList<float[]> chunks)
+    {
+        var enc = chunks.Select(Encode).ToList();
+        try
+        {
+            var tokens = Decode(enc);
+            return enc.Select((e, i) =>
+            {
+                var (text, words, wordProbs) = Detokenize(tokens[i]);
+                return (text, Time(words, wordProbs, e.Ts, e.Wb, e.Len), tokens[i].Select(x => x.Prob).ToList());
+            }).ToList();
+        }
+        finally { foreach (var e in enc) e.Results.Dispose(); }
+    }
+
+    /// <summary>A chunk's encoder outputs, in the runtime's buffers until the batch is decoded and timed.</summary>
+    private sealed record Encoded(IDisposableReadOnlyCollection<DisposableNamedOnnxValue> Results, DenseTensor<float> CrossK, DenseTensor<float> CrossV,
+        DenseTensor<float> Bias, DenseTensor<float> Ts, DenseTensor<float> Wb, int Len, int Frames);
+
+    private Encoded Encode(float[] samples)
     {
         var wave = new DenseTensor<float>(samples, new[] { 1, samples.Length });
         var waveLen = new DenseTensor<long>(new long[] { samples.Length }, new[] { 1 });
@@ -79,39 +105,103 @@ public sealed class CohereAsr : IDisposable
         for (var i = 0; i < t; i++) for (var m = 0; m < mel; m++) feats[0, i, m] = f[0, m, i];
         var mask = new DenseTensor<bool>(new[] { 1, t });
         for (var i = 0; i < t; i++) mask[0, i] = i < len;
+        var r = _enc.Run(new[] { NamedOnnxValue.CreateFromTensor("features", feats), NamedOnnxValue.CreateFromTensor("mask", mask) });
+        DenseTensor<float> Get(string n) => (DenseTensor<float>)r.First(x => x.Name == n).AsTensor<float>();
+        var ck = Get("cross_k");
+        return new Encoded(r, ck, Get("cross_v"), Get("cross_bias"), Get("timestamp_logits"), Get("boundary_logits"), len, ck.Dimensions[3]);
+    }
 
-        using var enc = _enc.Run(new[] { NamedOnnxValue.CreateFromTensor("features", feats), NamedOnnxValue.CreateFromTensor("mask", mask) });
-        var crossK = enc.First(x => x.Name == "cross_k").AsTensor<float>().ToDenseTensor();
-        var crossV = enc.First(x => x.Name == "cross_v").AsTensor<float>().ToDenseTensor();
-        var bias = enc.First(x => x.Name == "cross_bias").AsTensor<float>().ToDenseTensor();
-        var ts = enc.First(x => x.Name == "timestamp_logits").AsTensor<float>();     // 1 x F x labels
-        var wb = enc.First(x => x.Name == "boundary_logits").AsTensor<float>();      // 1 x T x 2
-
-        // greedy decoding with the self-attention cache
-        var pastK = new DenseTensor<float>(new[] { _layers, 1, _kvHeads, 0, _headDim });
-        var pastV = new DenseTensor<float>(new[] { _layers, 1, _kvHeads, 0, _headDim });
-        var ids = new DenseTensor<long>(_prompt, new[] { 1, _prompt.Length });
-        var tokens = new List<(int Id, double Prob)>();
-        for (var step = 0; step < MaxTokens; step++)
+    /// <summary>Greedy decoding of every chunk with the self-attention cache, the chunks still running in one batch.</summary>
+    private List<(int Id, double Prob)>[] Decode(IReadOnlyList<Encoded> enc)
+    {
+        var tokens = enc.Select(_ => new List<(int Id, double Prob)>()).ToArray();
+        var live = Enumerable.Range(0, enc.Count).ToList();     // chunk of each batch row
+        int heads = enc[0].CrossK.Dimensions[2], hd = enc[0].CrossK.Dimensions[4];
+        var frames = enc.Max(e => e.Frames);
+        DenseTensor<float> ck = null!, cv = null!, bias = null!;
+        void Cross()   // the live chunks' cross-attention keys/values, padded to the longest
         {
-            using var r = _dec.Run(new[]
+            int b = live.Count, block = frames * hd;
+            ck = new DenseTensor<float>(new[] { _layers, b, heads, frames, hd });
+            cv = new DenseTensor<float>(new[] { _layers, b, heads, frames, hd });
+            bias = new DenseTensor<float>(new[] { b, 1, 1, frames });
+            var kb = ck.Buffer.Span; var vb = cv.Buffer.Span; var bb = bias.Buffer.Span;
+            for (var r = 0; r < b; r++)
+            {
+                var e = enc[live[r]]; var src = e.Frames * hd;
+                var sk = e.CrossK.Buffer.Span; var sv = e.CrossV.Buffer.Span;
+                for (var l = 0; l < _layers; l++)
+                    for (var h = 0; h < heads; h++)
+                    {
+                        var from = (l * heads + h) * src; var to = ((l * b + r) * heads + h) * block;
+                        sk.Slice(from, src).CopyTo(kb.Slice(to, src));
+                        sv.Slice(from, src).CopyTo(vb.Slice(to, src));
+                    }
+                var eb = e.Bias.Buffer.Span;
+                for (var i = 0; i < frames; i++) bb[r * frames + i] = i < e.Frames ? eb[i] : -1e9f;   // padding: no attention
+            }
+        }
+        Cross();
+        // the cache: each step's present_k/present_v go into the next step as they are, in the runtime's buffers (copying
+        // them each step made ~20 MB of garbage per step with 8 chunks); the step's results live until the next has run
+        Tensor<float> pastK = new DenseTensor<float>(new[] { _layers, live.Count, _kvHeads, 0, _headDim });
+        Tensor<float> pastV = new DenseTensor<float>(new[] { _layers, live.Count, _kvHeads, 0, _headDim });
+        IDisposableReadOnlyCollection<DisposableNamedOnnxValue>? held = null;
+        try
+        {
+        var ids = new DenseTensor<long>(new[] { live.Count, _prompt.Length });
+        for (var r = 0; r < live.Count; r++) for (var i = 0; i < _prompt.Length; i++) ids[r, i] = _prompt[i];
+        for (var step = 0; step < MaxTokens && live.Count > 0; step++)
+        {
+            var res = _dec.Run(new[]
             {
                 NamedOnnxValue.CreateFromTensor("ids", ids), NamedOnnxValue.CreateFromTensor("past_k", pastK),
-                NamedOnnxValue.CreateFromTensor("past_v", pastV), NamedOnnxValue.CreateFromTensor("cross_k", crossK),
-                NamedOnnxValue.CreateFromTensor("cross_v", crossV), NamedOnnxValue.CreateFromTensor("cross_bias", bias),
+                NamedOnnxValue.CreateFromTensor("past_v", pastV), NamedOnnxValue.CreateFromTensor("cross_k", ck),
+                NamedOnnxValue.CreateFromTensor("cross_v", cv), NamedOnnxValue.CreateFromTensor("cross_bias", bias),
             });
-            var logits = r.First(x => x.Name == "logits").AsTensor<float>().ToArray();
-            var best = 0;
-            for (var i = 1; i < logits.Length; i++) if (logits[i] > logits[best]) best = i;
-            if (best == _eos) break;
-            tokens.Add((best, ParakeetTdt.Softmax(logits, 0, logits.Length, best)));
-            pastK = r.First(x => x.Name == "present_k").AsTensor<float>().ToDenseTensor();
-            pastV = r.First(x => x.Name == "present_v").AsTensor<float>().ToDenseTensor();
-            ids = new DenseTensor<long>(new long[] { best }, new[] { 1, 1 });
+            var logits = (DenseTensor<float>)res.First(x => x.Name == "logits").AsTensor<float>();
+            var vocab = logits.Dimensions[1];
+            var all = logits.Buffer.Span;
+            var keep = new List<int>(); var next = new List<long>();
+            var row = new float[vocab];
+            for (var r = 0; r < live.Count; r++)
+            {
+                all.Slice(r * vocab, vocab).CopyTo(row);
+                var best = 0;
+                for (var i = 1; i < vocab; i++) if (row[i] > row[best]) best = i;
+                if (best == _eos) continue;
+                tokens[live[r]].Add((best, ParakeetTdt.Softmax(row, 0, vocab, best)));
+                keep.Add(r); next.Add(best);
+            }
+            var pk = (DenseTensor<float>)res.First(x => x.Name == "present_k").AsTensor<float>();
+            var pv = (DenseTensor<float>)res.First(x => x.Name == "present_v").AsTensor<float>();
+            held?.Dispose(); held = res;   // the previous step's cache was this step's input, not needed any more
+            if (keep.Count == live.Count) { pastK = pk; pastV = pv; }
+            else
+            {
+                // a chunk ended: its rows leave the cache and the cross-attention inputs
+                live = keep.Select(r => live[r]).ToList();
+                if (live.Count == 0) break;
+                pastK = Rows(pk, keep); pastV = Rows(pv, keep);
+                Cross();
+            }
+            ids = new DenseTensor<long>(next.ToArray(), new[] { next.Count, 1 });
         }
-        var (text, words, wordProbs) = Detokenize(tokens);
-        var timed = Time(words, wordProbs, ts, wb, len);
-        return (text, timed, tokens.Select(x => x.Prob).ToList());
+        }
+        finally { held?.Dispose(); }
+        return tokens;
+    }
+
+    /// <summary>The cache [layers, batch, heads, length, dim] with only the batch rows <paramref name="keep"/>.</summary>
+    private static DenseTensor<float> Rows(DenseTensor<float> t, List<int> keep)
+    {
+        int layers = t.Dimensions[0], b = t.Dimensions[1], block = t.Dimensions[2] * t.Dimensions[3] * t.Dimensions[4];
+        var res = new DenseTensor<float>(new[] { layers, keep.Count, t.Dimensions[2], t.Dimensions[3], t.Dimensions[4] });
+        var src = t.Buffer.Span; var dst = res.Buffer.Span;
+        for (var l = 0; l < layers; l++)
+            for (var k = 0; k < keep.Count; k++)
+                src.Slice((l * b + keep[k]) * block, block).CopyTo(dst.Slice((l * keep.Count + k) * block, block));
+        return res;
     }
 
     /// <summary>Tokens → text (▁ is a space, &lt;0xNN&gt; pieces are UTF-8 bytes, special tokens dropped), its words, and

@@ -47,6 +47,11 @@ public sealed record TranscribeOptions
     /// re-transcribing holes adds nothing (run 95: recall 94.95% either way, precision 93.66 → 93.77% without).</summary>
     public double CohereHoleMin { get; init; } = 0;
 
+    /// <summary>With Cohere Transcribe 2, chunks decoded together (<see cref="CohereAsr.RecognizeBatch"/>); 1: one by one.
+    /// Run 143 on the nine clips: the same 12,800 words with the same times, 7:12 → 5:19 (8: 4:56, but ~800 MB more peak
+    /// memory against ~300 MB for 4).</summary>
+    public int CohereBatch { get; init; } = 4;
+
     /// <summary>See <see cref="ParakeetTdt.BlankPenalty"/>.</summary>
     public float BlankPenalty { get; init; } = 0;
     public double SilentProb { get; init; } = 1.0;
@@ -206,27 +211,39 @@ public sealed class LocalTranscriber : IDisposable
         var reg = Regions(spans, _o.Gap, MaxLen, probs);
         var duration = pcm.Length / (double)SampleRate;
         var words = new List<Word>();
-        for (var i = 0; i < reg.Count; i++)
+        // Cohere: chunks decoded a few at a time (CohereAsr.RecognizeBatch); Parakeet one by one
+        var group = _cohere is null ? 1 : Math.Max(1, _o.CohereBatch);
+        for (var g = 0; g < reg.Count; g += group)
         {
             ct.ThrowIfCancellationRequested();
-            var (a, b) = reg[i];
-            var lo = i == 0 ? -1.0 : (reg[i - 1].B + a) / 2;
-            var hi = i == reg.Count - 1 ? 1e9 : (b + reg[i + 1].A) / 2;   // partition: padding must not duplicate neighbours' words
-            double a0 = Math.Max(0, a - _o.Pad), b0 = Math.Min(duration, b + _o.Pad);
-            int from = (int)(a0 * SampleRate), to = Math.Min(pcm.Length, (int)(b0 * SampleRate));
-            if (to - from >= 1600)
+            var batch = new List<(int I, double A0, double B0, float[] Chunk)>();
+            for (var i = g; i < Math.Min(reg.Count, g + group); i++)
             {
+                var (a, b) = reg[i];
+                double a0 = Math.Max(0, a - _o.Pad), b0 = Math.Min(duration, b + _o.Pad);
+                int from = (int)(a0 * SampleRate), to = Math.Min(pcm.Length, (int)(b0 * SampleRate));
+                if (to - from < 1600) continue;
                 var chunk = new float[to - from];
                 for (var k = 0; k < chunk.Length; k++) chunk[k] = pcm[from + k] / 32768f;
-                var (text, cw, tokenProbs) = Recognize(chunk, a0);
-                if (!IsJunkChunk(text))
-                {
-                    foreach (var p in tokenProbs) { probSum += p; probCount++; }
-                    if (HoleMin > 0) cw = FillHoles(cw, pcm, probs, a0, b0);
-                    words.AddRange(cw.Where(w => (w.Start + w.End) / 2 >= lo && (w.Start + w.End) / 2 < hi));
-                }
+                batch.Add((i, a0, b0, chunk));
             }
-            progress?.Report((i + 1) / (double)reg.Count);
+            var results = batch.Count == 0 ? new List<(string, List<Word>, IEnumerable<double>)>()
+                : _cohere is not null && batch.Count > 1
+                    ? _cohere.RecognizeBatch(batch.Select(x => x.Chunk).ToList()).Select((r, k) =>
+                        (r.Text, r.Words.Select(w => w with { Start = w.Start + batch[k].A0, End = w.End + batch[k].A0 }).ToList(), (IEnumerable<double>)r.TokenProbs)).ToList()
+                    : batch.Select(x => Recognize(x.Chunk, x.A0)).ToList();
+            for (var k = 0; k < batch.Count; k++)
+            {
+                var (i, a0, b0, _) = batch[k];
+                var (text, cw, tokenProbs) = results[k];
+                var lo = i == 0 ? -1.0 : (reg[i - 1].B + reg[i].A) / 2;
+                var hi = i == reg.Count - 1 ? 1e9 : (reg[i].B + reg[i + 1].A) / 2;   // partition: padding must not duplicate neighbours' words
+                if (IsJunkChunk(text)) continue;
+                foreach (var p in tokenProbs) { probSum += p; probCount++; }
+                if (HoleMin > 0) cw = FillHoles(cw, pcm, probs, a0, b0);
+                words.AddRange(cw.Where(w => (w.Start + w.End) / 2 >= lo && (w.Start + w.End) / 2 < hi));
+            }
+            progress?.Report(Math.Min(reg.Count, g + group) / (double)reg.Count);
         }
         words.Sort((x, y) => x.Start.CompareTo(y.Start));
         words = Derepeat(words);

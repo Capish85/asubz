@@ -35,8 +35,9 @@ class DecoderStep(nn.Module):
         c = d.config; self.hd = c.head_dim; self.nh = c.num_attention_heads; self.nkv = c.num_key_value_heads
         self.eps = c.rms_norm_eps; self.register_buffer("inv_freq", d.rotary_emb.inv_freq.clone(), persistent=False)
     def forward(self, ids, past_k, past_v, cross_k, cross_v, cross_bias):
-        # ids: 1 x n; past: L x 1 x nkv x P x hd; cross: L x 1 x nh x F x hd
-        n = ids.shape[1]; p = past_k.shape[3]
+        # ids: b x n; past: L x b x nkv x P x hd; cross: L x b x nh x F x hd; cross_bias: b x 1 x 1 x F (run 143: a
+        # batch of chunks decoded together reads the weights once per step for all of them)
+        b = ids.shape[0]; n = ids.shape[1]; p = past_k.shape[3]
         pos = torch.arange(n, dtype=torch.float32) + p
         fr = pos[:, None] * self.inv_freq[None, :]; emb = torch.cat((fr, fr), -1)
         cos, sin = emb.cos()[None, None], emb.sin()[None, None]
@@ -45,19 +46,19 @@ class DecoderStep(nn.Module):
         nk, nv = [], []
         for i, layer in enumerate(self.d.layers):
             sa = layer.self_attn; h = rms(x, layer.input_layernorm.weight, self.eps)
-            q = rms(sa.q_proj(h).view(1, n, self.nh, self.hd), sa.q_norm.weight, self.eps).transpose(1, 2)
-            k = rms(sa.k_proj(h).view(1, n, self.nkv, self.hd), sa.k_norm.weight, self.eps).transpose(1, 2)
-            v = sa.v_proj(h).view(1, n, self.nkv, self.hd).transpose(1, 2)
+            q = rms(sa.q_proj(h).view(b, n, self.nh, self.hd), sa.q_norm.weight, self.eps).transpose(1, 2)
+            k = rms(sa.k_proj(h).view(b, n, self.nkv, self.hd), sa.k_norm.weight, self.eps).transpose(1, 2)
+            v = sa.v_proj(h).view(b, n, self.nkv, self.hd).transpose(1, 2)
             q = q * cos + rot_half(q) * sin; k = k * cos + rot_half(k) * sin
             k = torch.cat((past_k[i], k), 2); v = torch.cat((past_v[i], v), 2); nk.append(k); nv.append(v)
             g = self.nh // self.nkv
             kk = k.repeat_interleave(g, 1); vv = v.repeat_interleave(g, 1)
             w = torch.softmax(q @ kk.transpose(2, 3) * self.hd ** -0.5 + causal, -1)
-            x = x + sa.o_proj((w @ vv).transpose(1, 2).reshape(1, n, -1))
+            x = x + sa.o_proj((w @ vv).transpose(1, 2).reshape(b, n, -1))
             ca = layer.encoder_attn; h = rms(x, layer.post_attention_layernorm.weight, self.eps)
-            q = rms(ca.q_proj(h).view(1, n, self.nh, self.hd), ca.q_norm.weight, self.eps).transpose(1, 2)
+            q = rms(ca.q_proj(h).view(b, n, self.nh, self.hd), ca.q_norm.weight, self.eps).transpose(1, 2)
             w = torch.softmax(q @ cross_k[i].transpose(2, 3) * self.hd ** -0.5 + cross_bias, -1)
-            x = x + ca.o_proj((w @ cross_v[i]).transpose(1, 2).reshape(1, n, -1))
+            x = x + ca.o_proj((w @ cross_v[i]).transpose(1, 2).reshape(b, n, -1))
             x = x + layer.mlp(rms(x, layer.final_layernorm.weight, self.eps))
         logits = self.m.proj_out(rms(x[:, -1:], self.d.norm.weight, self.eps))
         return logits[:, -1], torch.stack(nk), torch.stack(nv)
@@ -103,8 +104,11 @@ if __name__ == "__main__":
                           dynamic_axes={"features": {1: "frames"}, "mask": {1: "frames"}, "cross_k": {3: "enc"}, "cross_v": {3: "enc"},
                                         "timestamp_logits": {1: "enc"}, "boundary_logits": {1: "enc"}, "cross_bias": {3: "enc"}})
         pk = torch.zeros(c.num_hidden_layers, 1, c.num_key_value_heads, 3, c.head_dim)
-        torch.onnx.export(step, (torch.tensor([[5, 6]]), pk, pk.clone(), ck, cv, cb), os.path.join(out, "decoder.onnx"), dynamo=False, opset_version=17,
+        pk = pk.expand(-1, 2, -1, -1, -1).contiguous()   # traced with a batch of 2 so the batch axis stays symbolic
+        ck2, cv2, cb2 = ck.expand(-1, 2, -1, -1, -1).contiguous(), cv.expand(-1, 2, -1, -1, -1).contiguous(), cb.expand(2, -1, -1, -1).contiguous()
+        torch.onnx.export(step, (torch.tensor([[5, 6], [5, 6]]), pk, pk.clone(), ck2, cv2, cb2), os.path.join(out, "decoder.onnx"), dynamo=False, opset_version=17,
                           input_names=["ids", "past_k", "past_v", "cross_k", "cross_v", "cross_bias"], output_names=["logits", "present_k", "present_v"],
-                          dynamic_axes={"ids": {1: "n"}, "past_k": {3: "past"}, "past_v": {3: "past"}, "cross_k": {3: "enc"}, "cross_v": {3: "enc"}, "cross_bias": {3: "enc"},
-                                        "present_k": {3: "total"}, "present_v": {3: "total"}})
+                          dynamic_axes={"ids": {0: "batch", 1: "n"}, "past_k": {1: "batch", 3: "past"}, "past_v": {1: "batch", 3: "past"},
+                                        "cross_k": {1: "batch", 3: "enc"}, "cross_v": {1: "batch", 3: "enc"}, "cross_bias": {0: "batch", 3: "enc"},
+                                        "logits": {0: "batch"}, "present_k": {1: "batch", 3: "total"}, "present_v": {1: "batch", 3: "total"}})
     print("exported")

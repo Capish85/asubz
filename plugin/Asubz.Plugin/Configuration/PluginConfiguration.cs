@@ -9,7 +9,7 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool UseRemoteEngine { get; set; } = false;
 
     /// <summary>The built-in engine's speech model: "parakeet" (NVIDIA Parakeet-TDT 0.6B v2, 610 MB, the faster), "cohere"
-    /// (Cohere Transcribe 2 Nano: 95.1% of official-subtitle words found against 93.7% in deep-dive run 94, about 1.7×
+    /// (Cohere Transcribe 2 Nano: 95.1% of official-subtitle words found against 93.7% in deep-dive run 94, about 2×
     /// the time, a 910 MB download plus 1.8 GB rebuilt from it on first use, ~1 GB more memory) or "auto" (the default
     /// since run 137: Cohere on a server with 8 GB of memory or more, Parakeet otherwise and for a video when memory or
     /// disk is short at the time).</summary>

@@ -541,7 +541,7 @@ public sealed class SubtitleGenerator : IDisposable
 
     /// <summary>Approximate peak memory of the built-in speech engine: model and ONNX Runtime buffers, plus the audio.</summary>
     public static long SpeechMemoryNeeded(long samples, bool cohere = false) =>
-        (cohere ? 2600L : 1300L) * 1024 * 1024 + samples * 6;   // measured: ~1.2 GB peak for a 10-min clip, ~2.2 GB with Cohere
+        (cohere ? 2900L : 1300L) * 1024 * 1024 + samples * 6;   // measured: ~1.2 GB peak for a 10-min clip, ~2.5 GB with Cohere decoding 4 chunks at a time (run 143)
 
     /// <summary>Why the disk can't take Cohere Transcribe 2's download plus the weights rebuilt from it, or null.</summary>
     public static string? CohereDiskShortfall(ModelStore models, Func<string, long?> freeBytes)

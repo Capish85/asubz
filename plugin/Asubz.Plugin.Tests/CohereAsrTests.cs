@@ -92,6 +92,36 @@ public class CohereAsrTests
         Assert.True(words.Zip(words.Skip(1)).All(p => p.First.Start <= p.Second.Start));
     }
 
+    /// <summary>Run 143: chunks decoded in one batch give the same words and times as one at a time (only confidences
+    /// may differ in the last digits), including chunks of different lengths that end at different steps.
+    /// ASUBZ_COHERE_OFFICIAL_DIR: a prepared Cohere folder; ASUBZ_TEST_WAV: a 16 kHz mono WAV of a minute or more.</summary>
+    [EnvFact("ASUBZ_COHERE_OFFICIAL_DIR", "ASUBZ_TEST_WAV")]
+    public void Chunks_decoded_together_match_one_at_a_time()
+    {
+        var dir = Environment.GetEnvironmentVariable("ASUBZ_COHERE_OFFICIAL_DIR")!;
+        CohereModel.Prepare(dir);
+        var pcm = Wav.ReadMono16k(Environment.GetEnvironmentVariable("ASUBZ_TEST_WAV")!);
+        float[] Cut(double a, double b) => pcm.Skip((int)(a * 16000)).Take((int)((b - a) * 16000)).Select(x => x / 32768f).ToArray();
+        var chunks = new[] { Cut(0, 20), Cut(20, 26), Cut(26, Math.Min(60, pcm.Length / 16000.0)) };
+        using var asr = new CohereAsr(dir, Assets_Read("nemo128.onnx"), 4);
+        var batch = asr.RecognizeBatch(chunks);
+        for (var i = 0; i < chunks.Length; i++)
+        {
+            var one = asr.Recognize(chunks[i]);
+            Assert.Equal(one.Text, batch[i].Text);
+            Assert.Equal(one.Words.Select(w => (w.Text, w.Start, w.End)), batch[i].Words.Select(w => (w.Text, w.Start, w.End)));
+            Assert.All(one.TokenProbs.Zip(batch[i].TokenProbs), p => Assert.InRange(Math.Abs(p.First - p.Second), 0, 1e-4));
+        }
+        Assert.Contains(batch, b => b.Words.Count > 5);
+    }
+
+    private static byte[] Assets_Read(string name)
+    {
+        var asm = typeof(CohereAsr).Assembly;
+        using var st = asm.GetManifestResourceStream(asm.GetManifestResourceNames().First(n => n.EndsWith("." + name)))!;
+        using var ms = new MemoryStream(); st.CopyTo(ms); return ms.ToArray();
+    }
+
     [Fact]
     public void A_damaged_rebuilt_weight_file_is_removed_and_a_missing_one_ignored()
     {
