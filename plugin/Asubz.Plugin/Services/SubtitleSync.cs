@@ -116,9 +116,10 @@ public static class SubtitleSync
             var ms = (long)Math.Round(Math.Max(0, r.Ratio * t + r.Shift) * 1000);
             return $"{ms / 3600000:00}:{ms / 60000 % 60:00}:{ms / 1000 % 60:00}{m.Groups[4].Value}{ms % 1000:000}";
         }
-        // the time forms Srt.Read accepts (1-2 digit minutes and seconds, 1-3 digit milliseconds): a stricter pattern
+        // the time lines Srt.Read accepts (1-2 digit minutes and seconds, 1-3 digit milliseconds, anything before the
+        // times such as the cue number on the same line, run 159): a stricter pattern
         // left such times where they were while the rest moved, and the user's file came out half shifted (run 158)
-        var res = System.Text.RegularExpressions.Regex.Replace(text, @"^[^\S\n]*\d{1,3}:\d{1,2}:\d{1,2}[,.]\d{1,3}[^\S\n]*-->[^\n]*$", line =>
+        var res = System.Text.RegularExpressions.Regex.Replace(text, @"^[^\n]*?\d{1,3}:\d{1,2}:\d{1,2}[,.]\d{1,3}[^\S\n]*-->[^\S\n]*\d{1,3}:\d{1,2}:\d{1,2}[,.]\d{1,3}[^\n]*$", line =>
             System.Text.RegularExpressions.Regex.Replace(line.Value, @"(?<!\d)(\d{1,3}):(\d{1,2}):(\d{1,2})([,.])(\d{1,3})(?!\d)", T), System.Text.RegularExpressions.RegexOptions.Multiline);
         return latin1.GetBytes(res);
     }

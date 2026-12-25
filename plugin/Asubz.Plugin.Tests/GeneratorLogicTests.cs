@@ -458,7 +458,7 @@ public class RetimeFormatsTests
     [Fact]
     public void Every_time_the_reader_accepts_is_moved_the_same_way()
     {
-        var srt = "1\r\n0:0:1,5 --> 0:00:02,50\r\nShort times.\r\n\r\n2\r\n00:00:03.250 --> 00:00:04,000\r\nA dot.\r\n\r\n3\r\n00:00:05,000 --> 00:00:06,000\r\nFull.\r\n";
+        var srt = "1\r\n0:0:1,5 --> 0:00:02,50\r\nShort times.\r\n\r\n2\r\n00:00:03.250 --> 00:00:04,000\r\nA dot.\r\n\r\n3\r\n00:00:05,000 --> 00:00:06,000\r\nFull.\r\n\r\n4 00:00:07,000 --> 00:00:08,000\r\nNumber on the time line.\r\n";
         var r = new Asubz.Plugin.Services.SubtitleSync.Result(1.0, 1.0, 0.9, 0.2, 1, 6);
         var after = System.Text.Encoding.Latin1.GetString(Asubz.Plugin.Services.SubtitleSync.Retime(System.Text.Encoding.Latin1.GetBytes(srt), r));
         var want = Asubz.Plugin.Services.SubtitleSync.Apply(Asubz.Plugin.Local.Srt.Read(srt), r);

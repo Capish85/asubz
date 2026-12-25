@@ -2028,3 +2028,11 @@ accepts 1-2 and 1-3 digits ("0:0:1,5" = 1.5 s). Lines written that way kept thei
 the file came out half shifted (the translations, made from the parsed cues, were right). Retime now takes the same
 forms, reads "1,5" as 1.5 s like the reader, and writes the full form. Test: a file mixing short, dotted and full
 times, read after Retime, equals the corrected cues. Shift and speed of all other tests unchanged.
+
+## Run 159 — ShotChangeReader and BurnedIn reviewed; Retime takes a cue number on the time line (2026-12-25)
+
+ShotChangeReader: ffmpeg's progress lines keep the stall watch fed, 0:V:0 skips cover art, and without -copyts the
+cut times start at 0 like the extracted audio. BurnedIn: a 2-minute cap per window (killed, skipped), input seeking
+keeps frame times right. No fault. Run 158's remaining gap: Srt.Read finds the times anywhere in a line
+("4 00:00:07,000 --> 00:00:08,000"), Retime only at its start, so such a line kept its old time; it now takes any line
+with "time --> time". Test extended with that line. CI green for run 158.
