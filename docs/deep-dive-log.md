@@ -1920,3 +1920,15 @@ Run 145 measured the new batch of 32 on the standard models only. On Scarpetta (
 standard en→sv 22.5 → 9.1 s, peak 599 → 644 MB; tc-big Nordic (Norwegian) 12.1 → 8.9 s, peak 649 → 788 MB;
 tc-big en→es 13.1 → 9.7 s, 646 → 795 MB, chrF++ against the official Spanish 63.41 → 63.70. The larger models gain
 less and hold ~140 MB more for the seconds translation runs; kept at 32. CI green for runs 143-145. No bug found.
+
+## Run 147 — listing the library no longer reads every subtitle; audio extraction checked (2026-12-25)
+
+Audio extraction was already lean (only the chosen track mapped, -vn -sn -dn, the default resampler, low priority).
+But GeneratedStore.Check, which tells our unchanged files from ones someone edited, read and hashed the subtitle file
+on every call, and the scheduled task calls it for every wanted language of every video (Missing), as does every
+metadata refresh (HasStale). This server: 1,275 subtitles, all on a NAS share, read on each task run. Now the file's
+size and modification time are recorded when its content is confirmed (on writing, or on the first full check of an
+older entry); while they are unchanged, listing trusts them. Everything that deletes or replaces a file (RemoveStale,
+RemoveForRemake, removing foreign-language files, orphan cleanup) still reads it in full (verify), so a user's edit is
+never overwritten even if it kept the size and time. Tests: an edit that keeps size and time is trusted by listing
+but caught before removal; an edit that changes them is seen; an old entry is read once, then trusted.

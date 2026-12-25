@@ -91,6 +91,10 @@ public sealed class GeneratedStore
         /// <summary>The Asubz version that wrote it (null: before 0.5.24, which started recording it), so a later fix can
         /// tell which files it would change.</summary>
         public string? Version { get; set; }
+        /// <summary>The subtitle file's size and modification time when its content was last confirmed as ours (0: not
+        /// yet, entries from before run 147). While they are unchanged, listing the library needn't read the file again.</summary>
+        public long SubSize { get; set; }
+        public long SubMTimeTicks { get; set; }
     }
 
     public enum State
@@ -127,12 +131,18 @@ public sealed class GeneratedStore
     public void Record(string subtitlePath, string mediaPath, string lang, string text)
     {
         var (size, mtime) = PathCompare.Stamp(mediaPath);
+        var hash = Hash(text);
+        // the file was written before this is called: its stamp counts only if it holds exactly this text
+        var (subSize, subTime) = PathCompare.Stamp(subtitlePath);
+        try { if (subSize >= 0 && HashFile(subtitlePath) != hash) subSize = subTime = 0; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { subSize = subTime = 0; }
         lock (_lock)
         {
             _entries[subtitlePath] = new Entry
             {
-                Media = mediaPath, Lang = lang, MediaSize = size, MediaMTimeTicks = mtime, Sha256 = Hash(text), WrittenUtc = DateTime.UtcNow,
+                Media = mediaPath, Lang = lang, MediaSize = size, MediaMTimeTicks = mtime, Sha256 = hash, WrittenUtc = DateTime.UtcNow,
                 Version = typeof(GeneratedStore).Assembly.GetName().Version?.ToString(),
+                SubSize = Math.Max(0, subSize), SubMTimeTicks = Math.Max(0, subTime),
             };
             Save();
         }
@@ -140,25 +150,35 @@ public sealed class GeneratedStore
 
     public bool IsOurs(string subtitlePath) { lock (_lock) return _entries.ContainsKey(subtitlePath); }
 
-    public State Check(string subtitlePath)
+    /// <param name="verify">Read the file and compare its content even when its size and modification time are as last
+    /// confirmed: always before deleting or replacing it. Without it (listing the library) an unchanged stamp is enough
+    /// (run 147: the scheduled task read all 1,275 of a library's subtitles over the network on every run).</param>
+    public State Check(string subtitlePath, bool verify = false)
     {
         Entry? e;
         lock (_lock) { if (!_entries.TryGetValue(subtitlePath, out e)) return State.Unknown; }
         var (size, mtime) = PathCompare.Stamp(e.Media);
         var sameVideo = size == e.MediaSize && mtime == e.MediaMTimeTicks;
-        if (!File.Exists(subtitlePath)) return sameVideo ? State.Deleted : State.Stale;
-        string hash;
-        // unreadable (locked, or permissions changed): treat as the user's, never as ours to replace (run 74: an
-        // UnauthorizedAccessException here escaped and stopped the whole task while it listed the videos)
-        try { hash = HashFile(subtitlePath); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return State.Edited; }
-        if (hash != e.Sha256) return State.Edited;
+        var (subSize, subTime) = PathCompare.Stamp(subtitlePath);
+        if (subSize < 0) return sameVideo ? State.Deleted : State.Stale;
+        bool known;
+        lock (_lock) known = e.SubSize > 0 && e.SubSize == subSize && e.SubMTimeTicks == subTime;
+        if (!known || verify)
+        {
+            string hash;
+            // unreadable (locked, or permissions changed): treat as the user's, never as ours to replace (run 74: an
+            // UnauthorizedAccessException here escaped and stopped the whole task while it listed the videos)
+            try { hash = HashFile(subtitlePath); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return State.Edited; }
+            if (hash != e.Sha256) return State.Edited;
+            lock (_lock) { e.SubSize = subSize; e.SubMTimeTicks = subTime; }   // saved with the next change to the store
+        }
         return sameVideo ? State.Current : State.Stale;
     }
 
     /// <summary>Removes our unchanged subtitle file (replaced video) and forgets it. False when it isn't ours or was edited.</summary>
     public bool RemoveStale(string subtitlePath)
     {
-        if (Check(subtitlePath) != State.Stale) return false;
+        if (Check(subtitlePath, verify: true) != State.Stale) return false;
         try { if (File.Exists(subtitlePath)) Delete(subtitlePath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         Forget(subtitlePath);
@@ -169,7 +189,7 @@ public sealed class GeneratedStore
     /// it is made again: a file we delete ourselves must not count as one the user deleted.</summary>
     public bool RemoveForRemake(string subtitlePath)
     {
-        if (Check(subtitlePath) != State.Current) return false;
+        if (Check(subtitlePath, verify: true) != State.Current) return false;
         try { Delete(subtitlePath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         Forget(subtitlePath);
@@ -213,13 +233,13 @@ public sealed class GeneratedStore
         var videos = new List<string>();
         foreach (var (sub, e) in Snapshot())
         {
-            if (e.Lang != "en" || Check(sub) != State.Current) continue;
+            if (e.Lang != "en" || Check(sub, verify: true) != State.Current) continue;
             string text;
             try { text = File.ReadAllText(sub); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
             if (!foreign(text)) continue;
             foreach (var (other, oe) in Snapshot())
             {
-                if (!PathCompare.Comparer.Equals(oe.Media, e.Media) || Check(other) != State.Current) continue;
+                if (!PathCompare.Comparer.Equals(oe.Media, e.Media) || Check(other, verify: true) != State.Current) continue;
                 try { Delete(other); Forget(other); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             }

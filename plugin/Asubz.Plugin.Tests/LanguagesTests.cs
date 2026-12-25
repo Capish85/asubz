@@ -321,3 +321,67 @@ public class AutoSpeechLoadedModelTests
             Asubz.Plugin.Services.SubtitleGenerator.FreeForCohere(1500 * MB, c + "|6", c, p), 2700L * 16000, null));
     }
 }
+
+public class GeneratedStampTests
+{
+    private static (Asubz.Plugin.Services.GeneratedStore Store, string Media, string Sub, string Dir) Make()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-stamp").FullName;
+        var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "video");
+        var sub = Path.Combine(dir, "Film.en.asubz.srt");
+        const string text = "1\n00:00:01,000 --> 00:00:02,000\nHello there.\n";
+        File.WriteAllText(sub, text);
+        var store = new Asubz.Plugin.Services.GeneratedStore(Path.Combine(dir, "data"));
+        store.Record(sub, media, "en", text);
+        return (store, media, sub, dir);
+    }
+
+    [Fact]
+    public void Listing_trusts_an_unchanged_stamp_but_deleting_reads_the_file()
+    {
+        var (store, _, sub, dir) = Make();
+        try
+        {
+            Assert.Equal(Asubz.Plugin.Services.GeneratedStore.State.Current, store.Check(sub));
+            // same length, same modification time, different content: only a full read can tell
+            var t = File.GetLastWriteTimeUtc(sub);
+            File.WriteAllText(sub, File.ReadAllText(sub).Replace("Hello", "Jello"));
+            File.SetLastWriteTimeUtc(sub, t);
+            Assert.Equal(Asubz.Plugin.Services.GeneratedStore.State.Current, store.Check(sub));             // listing: not read
+            Assert.Equal(Asubz.Plugin.Services.GeneratedStore.State.Edited, store.Check(sub, verify: true)); // before deleting
+            Assert.False(store.RemoveForRemake(sub));
+            Assert.True(File.Exists(sub));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void An_edit_that_changes_the_stamp_is_seen_when_listing()
+    {
+        var (store, _, sub, dir) = Make();
+        try
+        {
+            File.AppendAllText(sub, "\n2\n00:00:03,000 --> 00:00:04,000\nMine.\n");
+            File.SetLastWriteTimeUtc(sub, DateTime.UtcNow.AddMinutes(1));
+            Assert.Equal(Asubz.Plugin.Services.GeneratedStore.State.Edited, store.Check(sub));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Entries_from_before_the_stamp_are_read_once_then_trusted()
+    {
+        var (store, media, sub, dir) = Make();
+        try
+        {
+            var e = store.Snapshot()[sub]; e.SubSize = 0; e.SubMTimeTicks = 0;   // as an entry written by 0.6.1.0
+            Assert.Equal(Asubz.Plugin.Services.GeneratedStore.State.Current, store.Check(sub));
+            Assert.True(store.Snapshot()[sub].SubSize > 0);
+            // a replaced video still makes it stale
+            File.WriteAllText(media, "a different release"); File.SetLastWriteTimeUtc(media, DateTime.UtcNow.AddMinutes(2));
+            Assert.Equal(Asubz.Plugin.Services.GeneratedStore.State.Stale, store.Check(sub));
+            Assert.True(store.RemoveStale(sub));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
