@@ -2036,3 +2036,13 @@ cut times start at 0 like the extracted audio. BurnedIn: a 2-minute cap per wind
 keeps frame times right. No fault. Run 158's remaining gap: Srt.Read finds the times anywhere in a line
 ("4 00:00:07,000 --> 00:00:08,000"), Retime only at its start, so such a line kept its old time; it now takes any line
 with "time --> time". Test extended with that line. CI green for run 158.
+
+## Run 160 — an API key that can't be sent is reported, not a bare error (2026-12-25)
+
+AsubzController reviewed: admin-only (RequiresElevation, tested), engine clients from Jellyfin's pooled
+IHttpClientFactory. But EngineClient's constructor throws for an API key with a control character (a pasted tab),
+and three callers didn't catch it: Engine/Health and "Generate now" gave the settings page a bare 500 instead of the
+reason, and the automatic queue logged an error and dropped the new video instead of waiting for the engine as for
+any other engine problem. Now: the health check and Generate now return the message; the queue treats it as the
+engine being down (retried for 6 hours). The scheduled task already failed with the message on the dashboard.
+Test: Engine/Health with a tab in the key answers ok=false with the reason.

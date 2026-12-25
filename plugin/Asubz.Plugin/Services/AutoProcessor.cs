@@ -266,7 +266,13 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                             _log.LogInformation("Asubz: {Path}: new, already has subtitles in all chosen languages", item.Path);
                         continue;
                     }
-                    var engine = _generator.CreateEngine(cfg);
+                    EngineClient? engine;
+                    try { engine = _generator.CreateEngine(cfg); }
+                    catch (EngineUnavailableException e)   // a key that can't be sent: wait for it to be fixed, as for an engine that is down (run 160)
+                    {
+                        EngineDown(newItem.Id, item.Path, e.Message);
+                        break;
+                    }
                     if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
                     {
                         EngineDown(newItem.Id, item.Path, "the engine is unreachable");
@@ -334,7 +340,10 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     public async Task<string?> GenerateNowAsync(Guid id, CancellationToken ct)
     {
         if (Check(id, out var items, out var cfg) is { } why) return why;
-        if (_generator.CreateEngine(cfg) is { } engine && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
+        EngineClient? engine;
+        try { engine = _generator.CreateEngine(cfg); }
+        catch (EngineUnavailableException e) { return e.Message; }   // run 160: was a bare 500 on the settings page
+        if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
             return $"the separate engine at {cfg.EngineUrl} does not answer (start it, or untick \"Use a separate Asubz engine\" to use the built-in one)";
         return Start(items, cfg);
     }

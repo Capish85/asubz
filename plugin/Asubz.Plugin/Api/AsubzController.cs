@@ -170,7 +170,10 @@ public sealed class AsubzController : ControllerBase
         if (cfg is null) return Problem("plugin not initialised");
         if (cfg.UseRemoteEngine && EngineClient.UrlProblem(cfg.EngineUrl) is { } bad)
             return Ok(new { ok = false, builtIn = false, url = cfg.EngineUrl, problem = bad });
-        var engine = _generator.CreateEngine(cfg);
+        EngineClient? engine;
+        // an API key that can't be sent (a pasted tab or control character) is said on the page, not a bare 500 (run 160)
+        try { engine = _generator.CreateEngine(cfg); }
+        catch (EngineUnavailableException e) { return Ok(new { ok = false, builtIn = false, url = cfg.EngineUrl, problem = e.Message }); }
         if (engine is null)
         {
             var platformOk = Local.NativeLoader.NativePath() is not null;

@@ -48,4 +48,18 @@ public class ControllerTests
         var r = (OkObjectResult)(await c.EngineHealth(CancellationToken.None)).Result!;
         Assert.Contains("ok = False", r.Value!.ToString());
     }
+
+    [Fact]
+    public async Task An_api_key_that_cannot_be_sent_is_reported_not_thrown()
+    {
+        var (c, _) = Make();
+        Asubz.Plugin.Plugin.Instance!.Configuration.EngineApiKey = "abc\tdef";   // a pasted tab inside the key
+        try
+        {
+            var r = (OkObjectResult)(await c.EngineHealth(CancellationToken.None)).Result!;
+            Assert.Contains("ok = False", r.Value!.ToString());
+            Assert.Contains("API key", r.Value!.ToString());
+        }
+        finally { Asubz.Plugin.Plugin.Instance!.Configuration.EngineApiKey = ""; }
+    }
 }
