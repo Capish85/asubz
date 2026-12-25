@@ -66,9 +66,7 @@ public static partial class PluginFolders
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }
     }
 
-    /// <param name="first">Deleted before anything else; when it can't be (still loaded), nothing is touched. A partial delete
-    /// once removed an old version's meta.json but not its locked DLL, and Jellyfin then loaded that folder as a plugin
-    /// without a manifest: the server ran 0.5.2.0 again after a restart (run 37).</param>
+    /// <summary>The status in a version folder's meta.json ("Active", "Malfunctioned", "Deleted"), or null.</summary>
     private static string? Status(string dir)
     {
         try
@@ -79,6 +77,9 @@ public static partial class PluginFolders
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
+    /// <param name="first">Deleted before anything else; when it can't be (still loaded), nothing is touched. A partial delete
+    /// once removed an old version's meta.json but not its locked DLL, and Jellyfin then loaded that folder as a plugin
+    /// without a manifest: the server ran 0.5.2.0 again after a restart (run 37).</param>
     private static bool TryDelete(string dir, ref long bytes, string? first = null)
     {
         long size = 0;

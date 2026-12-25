@@ -2054,3 +2054,12 @@ or textContent; the only values inside attributes are Jellyfin item ids (GUIDs).
 with a div's innerHTML, which escapes < > & but not quotes, so a future use inside an attribute would have been one;
 it now escapes " and ' too. The script still parses (node --check); esc('a"b'c<d>&') gives
 a&quot;b&#39;c&lt;d&gt;&amp;. CI green for run 160.
+
+## Run 162 — model downloads and plugin folder tidying reviewed (2026-12-25)
+
+ModelStore: every file verified against its pinned size and SHA-256 before use; a resume (HTTP Range) hashes the
+part already on disk from its first byte, a server that ignores the range starts over, an overlong body stops before
+filling the disk, free space is checked first, a stall times out and is retried. PluginFolders: only inside a
+Jellyfin version folder, other platforms' runtimes removed only when this one's is present, older Asubz folders
+removed DLL first (a loaded one is left whole). No fault; a misplaced doc comment (TryDelete's "first" sat on Status)
+moved. CI green for run 161.
