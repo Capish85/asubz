@@ -2046,3 +2046,11 @@ reason, and the automatic queue logged an error and dropped the new video instea
 any other engine problem. Now: the health check and Generate now return the message; the queue treats it as the
 engine being down (retried for 6 hours). The scheduled task already failed with the message on the dashboard.
 Test: Engine/Health with a tab in the key answers ok=false with the reason.
+
+## Run 161 — settings page: no library text reaches the page as HTML (2026-12-25)
+
+config.html's script reviewed for injection: every name, path, error and reason from the library goes through esc()
+or textContent; the only values inside attributes are Jellyfin item ids (GUIDs). No hole. esc() built its result
+with a div's innerHTML, which escapes < > & but not quotes, so a future use inside an attribute would have been one;
+it now escapes " and ' too. The script still parses (node --check); esc('a"b'c<d>&') gives
+a&quot;b&#39;c&lt;d&gt;&amp;. CI green for run 160.

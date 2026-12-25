@@ -448,7 +448,8 @@
         function q(s) { return page.querySelector(s); }
         function intOr0(sel) { var v = parseInt(q(sel).value, 10); return isNaN(v) || v < 0 ? 0 : v; }
         function hour(sel) { return Math.min(23, intOr0(sel)); }
-        function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+        // quotes too (run 161): safe inside an attribute as well as between tags
+        function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
         function fileName(p) { return String(p || '').split(/[\\/]/).pop(); }
         function urlProblem(u) { return /^https?:\/\/[^\s\/]+/i.test((u || '').trim()) ? null : 'The Engine URL must look like http://192.168.1.20:8765'; }
 
