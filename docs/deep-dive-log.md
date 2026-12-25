@@ -2081,3 +2081,21 @@ After run 163 let English closed captions in capitals through, EnglishText.Clean
 colon may no longer be followed by a digit ("JOHN:", "- MAN 2:" still go, "9:15" stays). Broadcast captions mark a new
 speaker with ">>" (">>>" a new subject), which was kept and translated as text; at the start of a line it is now a
 dialogue dash. Tests for both.
+
+## Run 165 — closed captions in capitals are translated from sentence case (2026-12-25)
+
+Since run 163 English captions written in capitals are used as the translation source; the Opus-MT models were
+trained on ordinary text. Four episodes' English subtitles, translated to Swedish as written, in capitals, and in
+capitals put back into sentence case (lower case, capital after . ? ! and a dialogue dash, "I"/"I'm" restored; names
+lose their capital), chrF++ against the official Swedish:
+
+| episode | as written | capitals | sentence case |
+|---|---|---|---|
+| cm | 71.94 | 61.76 | 71.80 |
+| scar | 70.38 | 60.42 | 68.99 |
+| ad | 62.42 | 53.55 | 61.34 |
+| fg | 62.22 | 54.05 | 61.56 |
+
+EnglishText.Reader now puts a file that is mostly capitals (4× more capitals than small letters, 200+) into sentence
+case after cleaning; both engines get their English source through it. A normal file with shouted lines is left as
+it is. Tests: SentenceCase cases, MostlyCapitals on both kinds of file.

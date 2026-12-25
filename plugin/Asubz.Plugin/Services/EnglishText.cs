@@ -141,6 +141,26 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         return string.Join('\n', lines);
     }
 
+    /// <summary>True when most of the letters are capitals: closed captions written in capitals.</summary>
+    public static bool MostlyCapitals(IEnumerable<Cue> cues)
+    {
+        long upper = 0, lower = 0;
+        foreach (var c in cues) foreach (var ch in c.Text) { if (char.IsUpper(ch)) upper++; else if (char.IsLower(ch)) lower++; }
+        return upper > 4 * lower && upper >= 200;
+    }
+
+    [GeneratedRegex(@"(^|[.?!…]\s+|^-\s*|\n-?\s*)(\p{Ll})")] private static partial Regex SentenceStart();
+    [GeneratedRegex(@"\bi\b(?=$|[^\p{L}']|'(m|ll|ve|d|s)\b)")] private static partial Regex LowerI();
+
+    /// <summary>A line of capitals in sentence case ("WHERE ARE YOU, JOHN?" → "Where are you, john?"): the translation
+    /// models were trained on ordinary text, and capitals cost about 10 chrF++ points (run 165). Names lose their
+    /// capital; the measured gain is with that.</summary>
+    public static string SentenceCase(string text)
+    {
+        var t = LowerI().Replace(text.ToLowerInvariant(), "I");
+        return SentenceStart().Replace(t, m => m.Groups[1].Value + m.Groups[2].Value.ToUpperInvariant());
+    }
+
     /// <summary>Why these subtitles can't stand in for the dialogue, or null when they can.</summary>
     public static string? Unusable(IReadOnlyList<Cue> cues, long? runTimeTicks)
     {
@@ -174,6 +194,8 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
                 return (null, $"could not read them: {x.Message.Split('\n')[0]}");
             }
             var cues = raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
+            // closed captions in capitals: sentence case first, the translations score ~9 chrF++ points better (run 165)
+            if (MostlyCapitals(cues)) cues = cues.Select(c => new Cue(c.Start, c.End, SentenceCase(c.Text))).ToList();
             var why = Unusable(cues, runTimeTicks);
             return why is null ? (cues, "") : (null, why);
         }

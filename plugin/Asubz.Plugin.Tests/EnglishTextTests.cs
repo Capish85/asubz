@@ -183,3 +183,23 @@ public class AllCapsEnglishTests
         Assert.True(Asubz.Plugin.Local.LanguageCheck.TextLooksForeign(gib));
     }
 }
+
+public class SentenceCaseTests
+{
+    [Theory]
+    [InlineData("WHERE ARE YOU GOING?", "Where are you going?")]
+    [InlineData("I'M HOME. I SAID I'LL WAIT.", "I'm home. I said I'll wait.")]
+    [InlineData("- WHO IS IT?\n- IT'S ME.", "- Who is it?\n- It's me.")]
+    [InlineData("WAIT... WHAT?! NO.", "Wait... What?! No.")]
+    public void Capitals_become_sentence_case(string caps, string want) => Assert.Equal(want, EnglishText.SentenceCase(caps));
+
+    [Fact]
+    public void Only_a_file_mostly_in_capitals_counts()
+    {
+        Cue C(string t) => new(0, 1, t);
+        var caps = Enumerable.Range(0, 30).Select(_ => C("WHERE ARE YOU GOING THIS LATE?")).ToList();
+        Assert.True(EnglishText.MostlyCapitals(caps));
+        var normal = Enumerable.Range(0, 30).Select(i => C(i % 5 == 0 ? "NO!" : "Where are you going this late?")).ToList();
+        Assert.False(EnglishText.MostlyCapitals(normal));
+    }
+}
