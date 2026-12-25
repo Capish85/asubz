@@ -2010,3 +2010,11 @@ dropped mid-upload), constant-time key check, terminal jobs pruned after 24 h; c
 lines on both sides, so a block can't end early. No fault. New engine test: "," gives no targets, "sv,es" and an empty
 field (FastAPI's default) give sv,es, so run 155's plugin fix is pinned on the engine side too. 26 engine tests pass
 locally (pytest added to the local engine venv; CI already runs them). CI green for run 155.
+
+## Run 157 — AutoProcessor and QualityStore reviewed (2026-12-25)
+
+AutoProcessor: the failure list and one-at-a-time are enforced inside ProcessAsync (ShouldSkip first, then the
+generator's semaphore), so "Generate now" running beside the queue waits its turn as documented; burst limit, settle
+and size checks, engine-down and not-ready retries, and NextEpisode (copies and double episodes not "next") are
+sound. OnItemUpdated's HasStale checks IsOurs (memory) before any file is looked at, and since run 147 only stats
+the files. QualityStore: capped at 2,000 entries, oldest dropped. No bug found. CI green through run 156.
