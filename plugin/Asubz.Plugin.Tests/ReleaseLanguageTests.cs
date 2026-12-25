@@ -17,5 +17,8 @@ public class ReleaseLanguageTests
     [InlineData("/movies/Film (2020)/Film.2020.SWEDISH.SUBS.1080p.WEB.mkv")]                                         // subtitles only
     [InlineData("/tv/Futurama/Season 01/Futurama - S01E02 - The Series Has Landed WEBDL-1080p.mkv")]
     [InlineData("/tv/DTF St. Louis/Season 1/DTF.St.Louis.S01E04.MULTI.1080p.WEB.X264-HiggsBoson.mkv")]
+    [InlineData("/movies/Film (2020)/Film.2020.GERMAN.DL.1080p.BluRay.x264-GRP.mkv")]                                 // German and English audio
+    [InlineData("/movies/Film (2020)/Film.2020.MULTi.FRENCH.1080p.WEB.H264-GRP.mkv")]
+    [InlineData("/movies/Film (2020)/Film.2020.SWEDISH.DUAL.1080p.WEB-DL.mkv")]
     public void English_releases_give_nothing(string path) => Assert.Null(StreamPicker.ReleaseLanguage(path));
 }

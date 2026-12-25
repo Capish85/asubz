@@ -1966,3 +1966,13 @@ SubtitleNaming.FromFileName only reads files Jellyfin already assigned to the vi
 Clear deletes only its own numbered rolled files; CleanTempFiles deletes only asubz-<guid>.wav/.flac older than 12 h
 (a running job's file is far younger); QuietPaths and ItemRefresher (versions by Jellyfin's own links) are sound.
 No bug found. CI green through run 150.
+
+## Run 152 — "GERMAN.DL" and "MULTi" releases are not taken as single-language (2026-12-25)
+
+StreamPicker reviewed: the track order (commentary and audio description last, then English, the default flag, the
+most channels, the lowest index) and FileIndex (external files shift Jellyfin's numbering) are right. But for untagged
+audio, ReleaseLanguage took "Film.2020.GERMAN.DL.1080p" as German. DL (dual language), MULTi and DUAL mean several
+audio languages, usually with English, so the built-in engine skipped (or transcribed as German) a video with an
+English track. Such names now say nothing about the language: the track is tried as English, and the speech check
+after transcribing still rejects one that isn't. "WEB-DL" (a source, not dual language) still counts: Springfloden's
+SWEDISH.WEB-DL stays Swedish. Tests: three multi-audio names give no language.

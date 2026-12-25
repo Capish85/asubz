@@ -24,6 +24,8 @@ public static class StreamPicker
         "JAPANESE", "KOREAN", "CHINESE", "MANDARIN", "CANTONESE", "THAI",
     };
 
+    private static readonly HashSet<string> MultiAudio = new(StringComparer.Ordinal) { "DL", "MULTI", "DUAL" };
+
     private static readonly HashSet<string> SubtitleWords = new(StringComparer.OrdinalIgnoreCase) { "SUB", "SUBS", "SUBBED", "SUBTITLES", "SUBTITLED", "HARDSUB" };
 
     /// <summary>The spoken language a release name gives, for audio tracks without a language tag: scene and P2P names
@@ -38,6 +40,11 @@ public static class StreamPicker
         foreach (var name in names)
         {
             var words = System.Text.RegularExpressions.Regex.Split(name, "[^A-Za-z]+").Where(w => w.Length > 0).ToArray();
+            // "GERMAN.DL", "MULTi", "DUAL": more than one audio language, usually with English; the language named is
+            // not the only one, so it says nothing about an untagged track (the speech check after transcribing still
+            // catches a track that isn't English) (run 152)
+            if (Enumerable.Range(0, words.Length).Any(j => MultiAudio.Contains(words[j].Replace('i', 'I'))
+                    && !(words[j] == "DL" && j > 0 && words[j - 1].Equals("WEB", StringComparison.OrdinalIgnoreCase)))) continue;   // WEB-DL: a source
             for (var i = 0; i < words.Length; i++)
                 // scene names write the tag in capitals, often with a small i ("SWEDiSH", "FiNNiSH"); a title word in
                 // ordinary case ("Swedish") isn't a tag
