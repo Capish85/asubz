@@ -1958,3 +1958,11 @@ the two never matched: the skip was lifted on every task run and the whole film'
 forever (the same for any video whose name starts another's). Subtitles that start with a longer video name in the
 same folder now belong to that video. Test: the skip holds run after run; the film's own English subtitle still
 lifts it. WorkGate (allowed hours, pause while playing, silent players) reviewed: no fault.
+
+## Run 151 — other name matching and folder listing reviewed (2026-12-25)
+
+After run 150's mix-up of two versions' subtitles, the other places that match files to videos or list folders:
+SubtitleNaming.FromFileName only reads files Jellyfin already assigned to the video (no ownership guess); the log's
+Clear deletes only its own numbered rolled files; CleanTempFiles deletes only asubz-<guid>.wav/.flac older than 12 h
+(a running job's file is far younger); QuietPaths and ItemRefresher (versions by Jellyfin's own links) are sound.
+No bug found. CI green through run 150.
