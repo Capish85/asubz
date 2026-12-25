@@ -1976,3 +1976,11 @@ audio languages, usually with English, so the built-in engine skipped (or transc
 English track. Such names now say nothing about the language: the track is tried as English, and the speech check
 after transcribing still rejects one that isn't. "WEB-DL" (a source, not dual language) still counts: Springfloden's
 SWEDISH.WEB-DL stays Swedish. Tests: three multi-audio names give no language.
+
+## Run 153 — ASS hard spaces in English source subtitles (2026-12-25)
+
+EnglishText reviewed (Pick/PickForced order, NotDialogue, the usability checks): sound. Clean, which prepares an
+existing English subtitle for translation, removed ASS line breaks (\N, \n) but not the hard space \h, and ffmpeg's
+ASS→SRT conversion keeps it as two characters (checked: "Wait\hhere," comes out as is). Every such line reached the
+translations with a made-up word. \h is now a space. Only the plugin cleans these texts, so the GPU engine's
+translations are covered too. Test: the case as ffmpeg writes it. CI green through run 152.

@@ -43,6 +43,7 @@ public class EnglishTextTests
     [InlineData("- MAN 1: Go!\n- Now?", "- Go!\n- Now?")]
     [InlineData("♪ ♪", "")]
     [InlineData("<font color=\"#ffff00\">Dr. Who</font> said: no.", "Dr. Who said: no.")]
+    [InlineData("<font size=\"20\">Wait\\hhere,\nplease.</font>", "Wait here,\nplease.")]   // ffmpeg's SRT of an ASS hard space
     public void Clean_keeps_only_what_is_said(string raw, string clean) => Assert.Equal(clean, EnglishText.Clean(raw));
 
     private static List<Cue> Lines(int n, double every = 6) =>

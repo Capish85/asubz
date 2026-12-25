@@ -118,7 +118,9 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         var lines = new List<string>();
         // tags and sound descriptions over the whole cue first: run 81 found 792 descriptions over two lines in 225 of
         // the library's 1,389 English files ("(car door shuts," / "engine starts)"), which line by line were translated
-        var whole = AssTag().Replace(text.Replace("\\N", "\n").Replace("\\n", "\n"), "");
+        // ASS's hard space "\h": ffmpeg passes it through as two characters ("Wait\hhere"), which reached the
+        // translations as one made-up word (run 153)
+        var whole = AssTag().Replace(text.Replace("\\N", "\n").Replace("\\n", "\n").Replace("\\h", " "), "");
         whole = SoundDescription().Replace(HtmlTag().Replace(whole, ""), "");
         foreach (var raw in whole.Split('\n'))
         {
