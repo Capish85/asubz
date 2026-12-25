@@ -1932,3 +1932,10 @@ older entry); while they are unchanged, listing trusts them. Everything that del
 RemoveForRemake, removing foreign-language files, orphan cleanup) still reads it in full (verify), so a user's edit is
 never overwritten even if it kept the size and time. Tests: an edit that keeps size and time is trusted by listing
 but caught before removal; an edit that changes them is seen; an old entry is read once, then trusted.
+
+## Run 148 — subtitle stamps learned while listing are saved (2026-12-25)
+
+Run 147 kept stamps confirmed during listing in memory until the next change to the store. On a library that is
+already complete nothing changes it, so after every Jellyfin restart the first task run would read all files again,
+and stamps of entries written by 0.6.1.0 would never be saved. The task now saves them once after listing
+(GeneratedStore.SaveLearned, only when something was learned). Test: the stamp survives a new store on the same folder.

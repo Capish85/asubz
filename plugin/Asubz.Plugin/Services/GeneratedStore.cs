@@ -122,7 +122,13 @@ public sealed class GeneratedStore
         _entries = StoreFile.Load<Entry>(_file);   // damaged: kept as .bad, start over (old files of ours count as someone else's)
     }
 
-    private void Save() => StoreFile.TrySave(_file, _entries);
+    private bool _learned;
+
+    private void Save() { if (StoreFile.TrySave(_file, _entries)) _learned = false; }
+
+    /// <summary>Saves subtitle stamps confirmed while listing (run 148): on a complete library nothing else changes the
+    /// store, and without this every restart would read all files again on the first run.</summary>
+    public void SaveLearned() { lock (_lock) if (_learned) Save(); }
 
     public static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
@@ -170,7 +176,11 @@ public sealed class GeneratedStore
             // UnauthorizedAccessException here escaped and stopped the whole task while it listed the videos)
             try { hash = HashFile(subtitlePath); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return State.Edited; }
             if (hash != e.Sha256) return State.Edited;
-            lock (_lock) { e.SubSize = subSize; e.SubMTimeTicks = subTime; }   // saved with the next change to the store
+            lock (_lock)
+            {
+                if (e.SubSize != subSize || e.SubMTimeTicks != subTime) _learned = true;
+                e.SubSize = subSize; e.SubMTimeTicks = subTime;   // saved with the next change, or by SaveLearned
+            }
         }
         return sameVideo ? State.Current : State.Stale;
     }

@@ -375,8 +375,12 @@ public class GeneratedStampTests
         try
         {
             var e = store.Snapshot()[sub]; e.SubSize = 0; e.SubMTimeTicks = 0;   // as an entry written by 0.6.1.0
+            store.Record(Path.Combine(dir, "other.srt"), media, "sv", "x");      // saves the store with the zeroed stamp
+            Assert.Equal(0, new Asubz.Plugin.Services.GeneratedStore(Path.Combine(dir, "data")).Snapshot()[sub].SubSize);
             Assert.Equal(Asubz.Plugin.Services.GeneratedStore.State.Current, store.Check(sub));
             Assert.True(store.Snapshot()[sub].SubSize > 0);
+            store.SaveLearned();   // survives a restart (run 148)
+            Assert.True(new Asubz.Plugin.Services.GeneratedStore(Path.Combine(dir, "data")).Snapshot()[sub].SubSize > 0);
             // a replaced video still makes it stale
             File.WriteAllText(media, "a different release"); File.SetLastWriteTimeUtc(media, DateTime.UtcNow.AddMinutes(2));
             Assert.Equal(Asubz.Plugin.Services.GeneratedStore.State.Stale, store.Check(sub));

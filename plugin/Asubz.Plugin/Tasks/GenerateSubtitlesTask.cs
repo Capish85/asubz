@@ -70,6 +70,7 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             .Where(i => !_generator.Failures.ShouldSkip(i.Path, cfg.UseRemoteEngine, cfg.TranscribeOtherLanguages))
             .Where(i => NeedsWork(i, cfg));
         var todo = WorkOrder(candidates).ToList();
+        _generator.Generated.SaveLearned();
         if (cfg.MaxItemsPerRun > 0) todo = todo.Take(cfg.MaxItemsPerRun).ToList();
         _log.LogInformation("Asubz: {Count} item(s) need subtitles", todo.Count);
 
