@@ -2002,3 +2002,11 @@ elsewhere), the plugin sent targets="" and FastAPI takes an empty form field as 
 applied, and every such job spent GPU time on two translations nobody fetched (checked with FastAPI 0.168.3: "" →
 "sv,es", "," → none after the engine's own split). The plugin now sends "," for no targets; works with the engine as
 installed, no engine update needed. Also: the job-id response's JsonDocument is disposed. CI green through run 154.
+
+## Run 156 — engine server reviewed; test for "," (2026-12-25)
+
+engine/asubz_engine/server.py: one job at a time, uploads removed on every path (cancelled while queued, failed,
+dropped mid-upload), constant-time key check, terminal jobs pruned after 24 h; cues.py's to_srt/from_srt drop empty
+lines on both sides, so a block can't end early. No fault. New engine test: "," gives no targets, "sv,es" and an empty
+field (FastAPI's default) give sv,es, so run 155's plugin fix is pinned on the engine side too. 26 engine tests pass
+locally (pytest added to the local engine venv; CI already runs them). CI green for run 155.

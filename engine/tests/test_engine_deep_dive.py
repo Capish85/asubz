@@ -103,3 +103,15 @@ def test_leftover_uploads_are_removed_when_the_engine_starts(monkeypatch, tmp_pa
     os.utime(old, (t, t)); os.utime(mine, (t, t))
     _server(monkeypatch, tmp_path, None)
     assert not old.exists() and fresh.exists() and mine.exists()
+
+
+def test_a_lone_comma_asks_for_no_translations(monkeypatch, tmp_path):
+    """Run 155: the plugin sends "," when only English is wanted; an empty field would mean the default sv,es."""
+    from fastapi.testclient import TestClient
+    srv = _server(monkeypatch, tmp_path, None)
+    seen = []
+    monkeypatch.setattr(srv.q, "put", lambda jid: seen.append(srv.jobs[jid]["targets"]))   # keep the worker out of it
+    c = TestClient(srv.app)
+    for field in (",", "sv,es", ""):
+        assert c.post("/v1/jobs", files={"file": ("a.flac", b"x")}, data={"targets": field}).status_code == 200
+    assert seen == [(), ("sv", "es"), ("sv", "es")]
