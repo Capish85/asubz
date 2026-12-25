@@ -442,3 +442,13 @@ public class FailureSidecarTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+public class EngineTargetsFieldTests
+{
+    [Fact]
+    public void No_targets_is_sent_as_a_lone_comma_not_an_empty_field()
+    {
+        Assert.Equal(",", Asubz.Plugin.Services.EngineClient.TargetsField(Array.Empty<string>()));
+        Assert.Equal("sv,es", Asubz.Plugin.Services.EngineClient.TargetsField(new[] { "sv", "es" }));
+    }
+}

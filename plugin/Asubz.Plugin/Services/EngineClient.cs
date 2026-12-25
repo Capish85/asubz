@@ -124,6 +124,11 @@ public sealed class EngineClient
         { throw new EngineUnavailableException("engine request timed out", e); }
     }
 
+    /// <summary>The form's "targets": "," for none (only English wanted, the video has its translations). An empty field
+    /// is taken by FastAPI as missing, and the engine's default "sv,es" then translated both for nothing (run 155,
+    /// checked with FastAPI 0.168); the engine splits on commas and drops empty entries, so "," means none.</summary>
+    public static string TargetsField(IEnumerable<string> targets) => string.Join(',', targets) is { Length: > 0 } t ? t : ",";
+
     public Task<string> SubmitAsync(string audioPath, IEnumerable<string> targets, CancellationToken ct) =>
         Transport(() => SubmitCoreAsync(audioPath, targets, ct), ct);
 
@@ -134,7 +139,7 @@ public sealed class EngineClient
         var file = new StreamContent(fs);
         file.Headers.ContentType = new MediaTypeHeaderValue(audioPath.EndsWith(".srt", StringComparison.OrdinalIgnoreCase) ? "application/x-subrip" : "audio/flac");
         form.Add(file, "file", Path.GetFileName(audioPath));
-        form.Add(new StringContent(string.Join(',', targets)), "targets");
+        form.Add(new StringContent(TargetsField(targets)), "targets");
         using var r = await _http.PostAsync("v1/jobs", form, ct).ConfigureAwait(false);
         // an engine older than 0.6 knows only Swedish and Spanish (run 117): the newer languages are left out for a
         // while (run 124: refusing the whole job stopped every run, Swedish and Spanish included)
@@ -149,7 +154,7 @@ public sealed class EngineClient
             throw new EngineUnavailableException($"the engine refused the job ({await r.Content.ReadAsStringAsync(ct).ConfigureAwait(false)}); "
                 + "update the engine, or turn off the languages it doesn't know");
         r.EnsureSuccessStatusCode();
-        var doc = await JsonDocument.ParseAsync(await r.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
+        using var doc = await JsonDocument.ParseAsync(await r.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
         return doc.RootElement.GetProperty("id").GetString() ?? throw new InvalidOperationException("engine returned no job id");
     }
 

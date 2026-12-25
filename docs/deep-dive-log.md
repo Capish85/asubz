@@ -1992,3 +1992,13 @@ dialogue track) come out of ffmpeg's ASS→SRT as the bare commands (checked: th
 EnglishText.Clean kept them and the translations got lines of numbers. Clean now removes a drawing: "m" and two
 numbers, then further commands and numbers, not inside a word. Tests: a drawing alone, one inside a line, and text
 with numbers that is not a drawing. Over the 37 SRT files in .bench the pattern matches nothing.
+
+## Run 155 — GPU engine: "only English missing" no longer translates Swedish and Spanish for nothing (2026-12-25)
+
+EngineClient reviewed. A 400 from the engine only ever means unknown languages, and a done job always holds every
+target (and English, except for subtitle translation, which is never asked for English), so the 404 → "engine
+restarted" mapping can't misfire. But when only English was missing (a video that has Swedish and Spanish from
+elsewhere), the plugin sent targets="" and FastAPI takes an empty form field as missing: the engine's default "sv,es"
+applied, and every such job spent GPU time on two translations nobody fetched (checked with FastAPI 0.168.3: "" →
+"sv,es", "," → none after the engine's own split). The plugin now sends "," for no targets; works with the engine as
+installed, no engine update needed. Also: the job-id response's JsonDocument is disposed. CI green through run 154.
