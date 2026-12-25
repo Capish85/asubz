@@ -1948,3 +1948,13 @@ Srt.Read sorts; harmless). Notifier: a message over 1,900 characters was cut at 
 emoji's surrogate pair and send invalid text; now the cut steps back one. A webhook answering with an error status
 (Discord 400, a wrong address's 404) was silent, only connection failures were logged (at debug); now a warning with
 the status. Test: an emoji straddling the cut stays whole. CI green for runs 147-148.
+
+## Run 150 — another version's subtitles no longer undo a "not English" skip; work gate reviewed (2026-12-25)
+
+FailureStore.Sidecars, which lets English subtitles added later lift a built-in-engine "not English" skip, counted
+every subtitle named "<video name>*". Beside "Film (2020).mkv" that includes "Film (2020) - 4K.en.srt", the 4K
+version's. The skip is recorded with only the files Jellyfin lists for the video but checked against all of them, so
+the two never matched: the skip was lifted on every task run and the whole film's audio extracted and judged again,
+forever (the same for any video whose name starts another's). Subtitles that start with a longer video name in the
+same folder now belong to that video. Test: the skip holds run after run; the film's own English subtitle still
+lifts it. WorkGate (allowed hours, pause while playing, silent players) reviewed: no fault.

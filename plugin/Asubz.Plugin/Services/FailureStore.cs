@@ -137,6 +137,9 @@ public sealed class FailureStore
         }
     }
 
+    private static readonly string[] VideoExtensions =
+        { ".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".ts", ".m2ts", ".mts", ".webm", ".mpg", ".mpeg", ".flv", ".iso", ".vob", ".ogv", ".3gp" };
+
     private static readonly string[] SubtitleExtensions = { ".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx", ".sup", ".smi" };
 
     /// <summary>The subtitle files beside a video (its name followed by anything, Asubz's own left out), as names and sizes;
@@ -149,8 +152,16 @@ public sealed class FailureStore
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return "";
             var stem = Path.GetFileNameWithoutExtension(mediaPath);
             var only = onlyThese?.Select(Path.GetFileName).ToHashSet(PathCompare.Comparer);
-            return string.Join("|", new DirectoryInfo(dir).EnumerateFiles(stem + "*")
+            var files = new DirectoryInfo(dir).EnumerateFiles(stem + "*").ToList();
+            // another video whose name starts with this one's ("Film (2020) - 4K.mkv" beside "Film (2020).mkv") owns the
+            // subtitles named after it: counted here they never matched the listed ones, so the skip was lifted and the
+            // video's audio read again on every run (run 150)
+            var others = files.Where(f => VideoExtensions.Contains(f.Extension.ToLowerInvariant()))
+                .Select(f => Path.GetFileNameWithoutExtension(f.Name)).Where(o => o.Length > stem.Length).ToList();
+            var cmp = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            return string.Join("|", files
                 .Where(f => SubtitleExtensions.Contains(f.Extension.ToLowerInvariant()) && !f.Name.Contains(".asubz.", StringComparison.OrdinalIgnoreCase)
+                            && !others.Any(o => f.Name.StartsWith(o, cmp))
                             && (only is null || only.Contains(f.Name)))
                 .Select(f => $"{f.Name}:{f.Length}").OrderBy(x => x, StringComparer.Ordinal));
         }

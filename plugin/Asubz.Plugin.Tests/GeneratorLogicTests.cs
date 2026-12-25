@@ -419,3 +419,26 @@ public class NotifierCutTests
         }
     }
 }
+
+public class FailureSidecarTests
+{
+    [Fact]
+    public void Another_versions_subtitle_does_not_lift_a_not_english_skip()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-versions").FullName;
+        try
+        {
+            var film = Path.Combine(dir, "Film (2020).mkv"); File.WriteAllText(film, "v");
+            File.WriteAllText(Path.Combine(dir, "Film (2020) - 4K.mkv"), "v4k");
+            File.WriteAllText(Path.Combine(dir, "Film (2020) - 4K.en.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHi\n");
+            var store = new Asubz.Plugin.Services.FailureStore(Path.Combine(dir, "data"), "0.6.2.0");
+            store.RecordPermanent(film, "the built-in engine only transcribes English", Array.Empty<string>());
+            Assert.True(store.ShouldSkip(film));
+            Assert.True(store.ShouldSkip(film));   // stays skipped run after run
+            // its own English subtitle still lifts it
+            File.WriteAllText(Path.Combine(dir, "Film (2020).en.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHi\n");
+            Assert.False(store.ShouldSkip(film));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
