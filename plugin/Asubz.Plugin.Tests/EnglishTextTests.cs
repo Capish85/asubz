@@ -44,6 +44,9 @@ public class EnglishTextTests
     [InlineData("♪ ♪", "")]
     [InlineData("<font color=\"#ffff00\">Dr. Who</font> said: no.", "Dr. Who said: no.")]
     [InlineData("<font size=\"20\">Wait\\hhere,\nplease.</font>", "Wait here,\nplease.")]   // ffmpeg's SRT of an ASS hard space
+    [InlineData("<font size=\"20\">m 0 0 l 100 0 100 100 0 100</font>", "")]                    // an ASS drawing, as ffmpeg writes it
+    [InlineData("<font size=\"20\">Hello m 0 0 l 10.5 0 b 1 2 3 4 5 6 there.</font>", "Hello there.")]
+    [InlineData("I'm 5 6 ft and Room m 12 isn't it.", "I'm 5 6 ft and Room m 12 isn't it.")]          // not drawings
     public void Clean_keeps_only_what_is_said(string raw, string clean) => Assert.Equal(clean, EnglishText.Clean(raw));
 
     private static List<Cue> Lines(int n, double every = 6) =>

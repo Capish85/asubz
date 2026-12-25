@@ -110,6 +110,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)")] private static partial Regex SoundDescription();
     [GeneratedRegex(@"^(-\s*)?[A-Z][A-Z0-9 .'\-]{0,24}:\s*")] private static partial Regex SpeakerLabel();
     [GeneratedRegex(@"\s{2,}")] private static partial Regex Spaces();
+    [GeneratedRegex(@"(?<![\p{L}'’\d])m(\s+-?\d+(\.\d+)?){2}(\s+([mnlbspc]|-?\d+(\.\d+)?)(?![\p{L}\d]))*")] private static partial Regex AssDrawing();
 
     /// <summary>A subtitle line as spoken words: formatting tags, sound descriptions ("[door closes]", "(laughs)") and
     /// speaker labels ("JOHN:") go; a dialogue dash stays. Empty when nothing is said.</summary>
@@ -122,6 +123,9 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         // translations as one made-up word (run 153)
         var whole = AssTag().Replace(text.Replace("\\N", "\n").Replace("\\n", "\n").Replace("\\h", " "), "");
         whole = SoundDescription().Replace(HtmlTag().Replace(whole, ""), "");
+        // ASS vector drawings ("{\p1}m 0 0 l 100 0 100 100{\p0}", fansub signs and masks): ffmpeg drops the tags
+        // but keeps the commands as text, which were translated as a line of numbers (run 154)
+        whole = AssDrawing().Replace(whole, "");
         foreach (var raw in whole.Split('\n'))
         {
             var l = raw;

@@ -1984,3 +1984,11 @@ existing English subtitle for translation, removed ASS line breaks (\N, \n) but 
 ASS→SRT conversion keeps it as two characters (checked: "Wait\hhere," comes out as is). Every such line reached the
 translations with a made-up word. \h is now a space. Only the plugin cleans these texts, so the GPU engine's
 translations are covered too. Test: the case as ffmpeg writes it. CI green through run 152.
+
+## Run 154 — ASS vector drawings in English source subtitles (2026-12-25)
+
+Following run 153: ASS drawings ("{\p1}m 0 0 l 100 0 100 100 0 100{\p0}", fansub signs and masks, often inside the
+dialogue track) come out of ffmpeg's ASS→SRT as the bare commands (checked: the tags go, the numbers stay), so
+EnglishText.Clean kept them and the translations got lines of numbers. Clean now removes a drawing: "m" and two
+numbers, then further commands and numbers, not inside a word. Tests: a drawing alone, one inside a line, and text
+with numbers that is not a drawing. Over the 37 SRT files in .bench the pattern matches nothing.
