@@ -80,7 +80,8 @@ def _prune():
 def health(x_api_key: str | None = Header(None)):
     """Unauthenticated, so clients can tell "unreachable" from "wrong key": key_ok says whether their key would work."""
     with lock: running = sum(1 for j in jobs.values() if j["status"] == "running")
-    return {"ok": True, "queued": q.qsize(), "running": running, "key_ok": _key_ok(x_api_key)}
+    # features: "styles" = an English .srt may carry {\an8} and <i>…</i> lines, kept in the translations (run 175)
+    return {"ok": True, "queued": q.qsize(), "running": running, "key_ok": _key_ok(x_api_key), "features": ["styles"]}
 
 @app.post("/v1/jobs")
 async def create(file: UploadFile = File(...), targets: str = Form("sv,es"), x_api_key: str | None = Header(None)):

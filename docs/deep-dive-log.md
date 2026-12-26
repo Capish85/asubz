@@ -2196,3 +2196,13 @@ unit of its own, and sets "{\an8}" again on each output cue whose middle falls i
 it kept: "{\an8}<i>…</i>"). The GPU engine gets the English without tags (Placement.Plain). lib to Swedish: 17 top
 English lines, 17 top Swedish ones, no stray braces. Tests: the reader (top, top + italic, {\an2} dropped);
 CueTranslator with a recording translator (no "{" or "<" reaches it).
+
+## Run 175 — the GPU engine keeps italics and top placement too (2026-12-26)
+
+Runs 169 and 174 sent the GPU engine its English without <i> and {\an8}, since an engine that doesn't know them
+would translate them as text. The engine's translate_cues now handles them as CueTranslator does: translated without
+the tags, a unit of their own, tagged again on each output cue whose middle falls in a tagged English cue. Its
+/v1/health answer lists "features": ["styles"]. The plugin asks before uploading the English .srt
+(EngineClient.HasFeatureAsync) and keeps the tags only for an engine that lists the feature; an older engine, or one
+that can't be asked, gets them stripped as before. Tests: engine translate_cues with a recording translator (no tag
+reaches it; top + italic, italic alone), the health answer; plugin HasFeature on four health answers.

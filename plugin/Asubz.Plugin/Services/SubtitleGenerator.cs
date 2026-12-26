@@ -1082,8 +1082,10 @@ public sealed class SubtitleGenerator : IDisposable
             var text = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.srt");
             try
             {
-                // no italic or placement tags for the engine: one older than this plugin would translate them as text (run 169)
-                await File.WriteAllTextAsync(text, Srt.Write(own.Select(c => new Cue(c.Start, c.End, Placement.Plain(c.Text))).ToList()),
+                // italic and placement tags only for an engine that keeps them: an older one would translate them as
+                // text (runs 169, 175)
+                var styles = await engine.HasFeatureAsync("styles", ct).ConfigureAwait(false);
+                await File.WriteAllTextAsync(text, Srt.Write(styles ? own : own.Select(c => new Cue(c.Start, c.End, Placement.Plain(c.Text))).ToList()),
                     new System.Text.UTF8Encoding(false), ct).ConfigureAwait(false);
                 var tid = await SubmitKnownAsync(engine, item, text, missing, ct).ConfigureAwait(false);
                 TryDelete(text);

@@ -103,6 +103,25 @@ public sealed class EngineClient
         catch (Exception e) when (e is HttpRequestException or JsonException) { return (false, e.Message); }
     }
 
+    /// <summary>Whether the engine lists <paramref name="feature"/> in its health answer ("styles": an English .srt may
+    /// carry {\an8} and &lt;i&gt; lines, engine of run 175 on). False for an older engine or when it can't be asked.</summary>
+    public async Task<bool> HasFeatureAsync(string feature, CancellationToken ct)
+    {
+        using var cts = Short(ct);
+        try
+        {
+            using var r = await _http.GetAsync("v1/health", cts.Token).ConfigureAwait(false);
+            if (!r.IsSuccessStatusCode) return false;
+            using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
+            return HasFeature(doc.RootElement, feature);
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested) { return false; }
+    }
+
+    public static bool HasFeature(JsonElement health, string feature) =>
+        health.ValueKind == JsonValueKind.Object && health.TryGetProperty("features", out var f) && f.ValueKind == JsonValueKind.Array
+        && f.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == feature);
+
     private CancellationTokenSource Short(CancellationToken ct)
     {
         var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);

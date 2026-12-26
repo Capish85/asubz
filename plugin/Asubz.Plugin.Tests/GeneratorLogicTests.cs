@@ -506,3 +506,17 @@ public class OverlapTests
         Assert.NotNull(SubtitleCheck.Problem(new GeneratedStore.Entry { WrittenUtc = DateTime.UtcNow }, "1\n00:00:04,000 --> 00:00:01,000\nBack.\n"));
     }
 }
+
+public class EngineFeatureTests
+{
+    [Theory]
+    [InlineData("{\"ok\":true,\"features\":[\"styles\"]}", true)]
+    [InlineData("{\"ok\":true}", false)]                         // an engine older than run 175
+    [InlineData("{\"ok\":true,\"features\":\"styles\"}", false)]
+    [InlineData("[]", false)]
+    public void Styles_go_only_to_an_engine_that_lists_them(string health, bool expected)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(health);
+        Assert.Equal(expected, EngineClient.HasFeature(doc.RootElement, "styles"));
+    }
+}

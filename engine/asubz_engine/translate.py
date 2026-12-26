@@ -242,6 +242,12 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", tr
             res = tr.translate_batch(toks, target_prefix=[[NLLB[tgt]]] * len(toks), beam_size=5,
                                      max_decoding_length=256, repetition_penalty=1.1, no_repeat_ngram_size=4)
             return [sp.decode(r.hypotheses[0][1:]) for r in res]
+    # lines at the top ("{\an8}") and wholly in italics come from the plugin (run 175; Placement and Italics there):
+    # translated without the tags, apart from other lines, and tagged again
+    top = [_is_top(c.text) for c in cues]
+    cues = [Cue(c.start, c.end, _strip_top(c.text)) if t else c for c, t in zip(cues, top)]
+    italic = [_is_italic(c.text) for c in cues]
+    cues = [Cue(c.start, c.end, c.text.strip()[3:-4].strip()) if it else c for c, it in zip(cues, italic)]
     # lyrics ("♪ ... ♪") are translated without the marks, apart from spoken lines, and marked again (CueTranslator)
     original = cues
     sung = [_is_marked(c.text) and _strip_notes(c.text) != c.text for c in original]
@@ -249,7 +255,7 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", tr
     units = []
     for u in _units(cues):
         for p, i in enumerate(u):
-            if p == 0 or sung[i] != sung[u[p - 1]]: units.append([i])
+            if p == 0 or sung[i] != sung[u[p - 1]] or italic[i] != italic[u[p - 1]] or top[i] != top[u[p - 1]]: units.append([i])
             else: units[-1].append(i)
     texts = [" ".join(cues[i].text.replace("\n", " ") for i in u) for u in units]
     hyps = guarded(texts, translate)
@@ -257,7 +263,28 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", tr
     for u, hyp in zip(units, hyps):
         for i, part in zip(u, _split(hyp, [len(cues[i].text) for i in u])):
             out[i] = Cue(cues[i].start, cues[i].end, f"♪ {_wrap(part).strip()} ♪" if sung[i] and part.strip() else _wrap(part))
-    return _trim_overlaps(_reading_time(_split_long(_merge_empty(out))))
+    res = _trim_overlaps(_reading_time(_split_long(_merge_empty(out))))
+    if any(italic) or any(top):   # after merging and splitting: the style of the English cue under the cue's middle
+        for n, c in enumerate(res):
+            mid = (c.start + c.end) / 2
+            k = next((j for j, x in enumerate(cues) if x.start <= mid < x.end), -1)
+            if k < 0: continue
+            t = f"<i>{c.text}</i>" if italic[k] else c.text
+            res[n] = Cue(c.start, c.end, TOP + t if top[k] else t)
+    return res
+
+TOP = "{\\an8}"
+
+def _is_top(text: str) -> bool:
+    return text.lstrip().startswith(TOP)
+
+def _strip_top(text: str) -> str:
+    return text.lstrip()[len(TOP):].lstrip() if _is_top(text) else text
+
+def _is_italic(text: str) -> bool:
+    """Italics.IsWhole: the whole text in one <i>…</i>."""
+    t = text.strip()
+    return len(t) > 7 and t.startswith("<i>") and t.endswith("</i>") and t.find("<i>", 3) < 0
 
 def _trim_overlaps(cues: list[Cue]) -> list[Cue]:
     """CueTranslator.TrimOverlaps: a line running up to 0.5 s into the next ends where the next begins (they flickered

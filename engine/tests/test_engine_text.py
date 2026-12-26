@@ -289,3 +289,21 @@ def test_small_overlaps_are_trimmed_and_a_sign_during_dialogue_is_kept():
     from asubz_engine.cues import Cue
     out = _trim_overlaps([Cue(1, 4, "We go."), Cue(2, 3.5, "DANGER"), Cue(5, 7, "Where?"), Cue(6.9, 9, "Out.")])
     assert out[0].end == 4 and abs(out[2].end - 6.9) < 1e-9 and out[3].end == 9
+
+
+def test_top_and_italic_lines_are_translated_without_tags_and_tagged_again():
+    from asubz_engine.translate import translate_cues
+    from asubz_engine.cues import Cue
+    seen = []
+    def up(texts):
+        seen.extend(texts); return [t.upper() for t in texts]
+    out = translate_cues([Cue(1, 3, "Where are you going?"), Cue(3.2, 6, "{\\an8}<i>I knew he was lying.</i>"),
+                          Cue(6.2, 8, "<i>Long ago.</i>"), Cue(8.2, 10, "Home.")], "en", "sv", translate=up)
+    assert not any("<" in t or "{" in t for t in seen)
+    assert [c.text.replace("\n", " ") for c in out] == ["WHERE ARE YOU GOING?", "{\\an8}<i>I KNEW HE WAS LYING.</i>", "<i>LONG AGO.</i>", "HOME."]
+
+
+def test_health_lists_the_styles_feature():
+    import inspect
+    from asubz_engine import server
+    assert '"features": ["styles"]' in inspect.getsource(server.health)
