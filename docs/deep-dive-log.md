@@ -2323,3 +2323,12 @@ Run 181 compared CueTranslator and engine/translate.py on six real files. Now 1,
 times), written by Srt.Write and read the way the engine reads them, each translated by both with their guards and an
 upper-case stand-in model: all 1,500 identical in line count, text and timing (to 2 ms). Not kept as a test: it needs
 both the plugin and the engine's Python.
+
+## Run 188 — typed-in settings: reviewed, no fault (2026-12-26)
+
+Engine URL: a path without a trailing slash keeps its last part (the base gets one), an address without http(s)
+is refused with an example (shown on the page and in the queue since run 160), a key with a trailing space or newline
+still works, one with control characters is refused with a message. Numbers: CpuThreads 0 or less means automatic
+and is capped at the core count; the allowed hours are clamped to 0-23, a window past midnight works, equal hours mean
+all day; MaxItemsPerRun and RunHourLimit 0 mean no limit; the log size has a 1 MB floor and backups 0-20; the job
+timeout has a 5-minute floor. No change.
