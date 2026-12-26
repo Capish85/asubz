@@ -2185,3 +2185,14 @@ The engine's translate_cues now ends with _trim_overlaps, the port of run 172's 
 that runs up to 0.5 s into the next ends where the next begins, when the next starts 0.5 s or more later; a longer
 overlap (a sign during the dialogue) is kept. Test: tests/test_engine_text.py, the same four cues as the plugin's test.
 CI green for run 172.
+
+## Run 174 — lines at the top of the picture stay at the top in the translations (2026-12-26)
+
+"{\an8}" (and {\an7}/{\an9}) at the start of an SRT line puts it at the top, over a caption or on-screen text, as
+.bench lib.en.srt does for 17 lines (a place caption, an interview under a name card); its official Swedish keeps
+them (18). Clean drops every {…} tag, so Asubz's translations put them at the bottom, over that text. As for italics
+(run 169), the reader marks a line that begins with a top tag; CueTranslator translates it without the tag, as a
+unit of its own, and sets "{\an8}" again on each output cue whose middle falls in a top English cue (italics inside
+it kept: "{\an8}<i>…</i>"). The GPU engine gets the English without tags (Placement.Plain). lib to Swedish: 17 top
+English lines, 17 top Swedish ones, no stray braces. Tests: the reader (top, top + italic, {\an2} dropped);
+CueTranslator with a recording translator (no "{" or "<" reaches it).

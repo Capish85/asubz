@@ -106,6 +106,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     private static partial Regex NotDialogueName();
 
     [GeneratedRegex(@"\{[^}]*\}")] private static partial Regex AssTag();
+    [GeneratedRegex(@"^\s*\{\\an[789]\}")] private static partial Regex TopTag();
     [GeneratedRegex(@"<[^>]+>")] private static partial Regex HtmlTag();
     [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)")] private static partial Regex SoundDescription();
     // not a time ("AT 10:30" in captions written in capitals lost "AT 10:", run 164): the colon is not followed by a digit
@@ -198,16 +199,20 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             {
                 return (null, $"could not read them: {x.Message.Split('\n')[0]}");
             }
-            var kept = raw.Select(c => (Cue: new Cue(c.Start, c.End, Clean(c.Text)), Italic: WhollyItalic().IsMatch(c.Text)))
+            var kept = raw.Select(c => (Cue: new Cue(c.Start, c.End, Clean(c.Text)), Italic: WhollyItalic().IsMatch(TopTag().Replace(c.Text, "")),
+                    Top: TopTag().IsMatch(c.Text)))
                 .Where(x => x.Cue.Text.Length > 0 && x.Cue.End > x.Cue.Start).ToList();
             var cues = kept.Select(x => x.Cue).ToList();
             var italic = kept.Select(x => x.Italic).ToList();   // same order as cues, through the steps below
+            var top = kept.Select(x => x.Top).ToList();
             // closed captions in capitals: sentence case first, the translations score ~9 chrF++ points better (run 165)
             if (MostlyCapitals(cues)) cues = cues.Select(c => new Cue(c.Start, c.End, SentenceCase(c.Text))).ToList();
             var why = Unusable(cues, runTimeTicks);
             if (why is not null) return (null, why);
             // lines wholly in italics stay italic in the translations (run 169: 163 of Dune's 1,285 lines)
             if (italic.Contains(true)) cues = cues.Select((c, i) => italic[i] ? new Cue(c.Start, c.End, Italics.Wrap(c.Text)) : c).ToList();
+            // lines at the top of the picture ({\an7}-{\an9}: over a caption or on-screen text) stay there (run 174)
+            if (top.Contains(true)) cues = cues.Select((c, i) => top[i] ? new Cue(c.Start, c.End, Placement.Top + c.Text) : c).ToList();
             return (cues, "");
         }
 

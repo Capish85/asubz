@@ -310,3 +310,44 @@ public class SubtitleEncodingTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+public class TopPlacementTests
+{
+    [Fact]
+    public void Lines_at_the_top_are_translated_without_the_tag_and_go_back_to_the_top()
+    {
+        var seen = new List<string>();
+        var cues = new List<Cue> { new(1, 3, "Where are you going?"), new(3.2, 6, "{\\an8}<i>I knew then that he was lying.</i>"), new(6.2, 8, "{\\an8}CORFU, GREECE") };
+        var o = CueTranslator.Translate(cues, t => { seen.AddRange(t); return t.Select(x => x.ToUpperInvariant()).ToArray(); });
+        Assert.DoesNotContain(seen, s => s.Contains('{') || s.Contains('<'));
+        Assert.Equal("WHERE ARE YOU GOING?", o[0].Text);
+        Assert.Equal("{\\an8}<i>I KNEW THEN THAT HE WAS LYING.</i>", o[1].Text.Replace('\n', ' '));
+        Assert.Equal("{\\an8}CORFU, GREECE", o[2].Text);
+        Assert.Equal("I knew.", Placement.Plain("{\\an8}<i>I knew.</i>"));
+    }
+
+    [Fact]
+    public void The_reader_keeps_top_placement()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-top").FullName;
+        try
+        {
+            var srt = Path.Combine(dir, "Film.en.srt");
+            var lines = Enumerable.Range(0, 40).Select(i => i switch
+            {
+                3 => "{\\an8}CORFU, GREECE",
+                4 => "{\\an8}<i>Long ago, on a desert world.</i>",
+                5 => "{\\an2}At the bottom, as always.",
+                _ => $"This is the line number {i} of the film's dialogue.",
+            });
+            File.WriteAllText(srt, string.Concat(lines.Select((l, i) => $"{i + 1}\n00:00:{i:00},000 --> 00:00:{i:00},900\n{l}\n\n")));
+            var (got, why) = new EnglishText.Reader("ffmpeg", dir).ReadAsync(Path.Combine(dir, "Film.mkv"),
+                new EnglishText(null, srt, "Film.en.srt", false), null, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.True(got is not null, why);
+            Assert.Equal("{\\an8}CORFU, GREECE", got![3].Text);
+            Assert.Equal("{\\an8}<i>Long ago, on a desert world.</i>", got[4].Text);
+            Assert.Equal("At the bottom, as always.", got[5].Text);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
