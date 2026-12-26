@@ -2315,3 +2315,11 @@ SubtitleNaming.FromFileName decides which languages a video already has from ext
 against title words ("It", "No", "Film.DE", "English.Teacher", runs 63/117/123/127). Property: every name PathFor
 writes reads back as its language, for 16 awkward video names, 11 language codes (no and nb included), tagged
 (.asubz) or not, beside the video or in the metadata folder: 704 cases, all right. Kept as OwnNamesReadBackTests.
+
+## Run 187 — the two translators agree on random input too: checked, no fault (2026-12-26)
+
+Run 181 compared CueTranslator and engine/translate.py on six real files. Now 1,500 random cue lists (italics,
+{\an8}, ♪ and #, dashes, "..." carried over, lower-case continuations, abbreviations, quotes, long lines, overlapping
+times), written by Srt.Write and read the way the engine reads them, each translated by both with their guards and an
+upper-case stand-in model: all 1,500 identical in line count, text and timing (to 2 ms). Not kept as a test: it needs
+both the plugin and the engine's Python.
