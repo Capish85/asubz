@@ -2341,3 +2341,11 @@ starting over, and Asubz took its own subtitles for the user's: never replaced w
 checked. Now the .tmp is flushed to disk before the move, the file it replaces is kept as .bak, and a damaged or empty
 file loads the .bak (still copied to .bad for inspection). Tests: a broken and an empty generated.json fall back to
 the previous save; without a .bak it starts over as before. The first two fail on the old code.
+
+## Run 190 — subtitle files flushed to disk before they are renamed into place (2026-12-27)
+
+WriteSubtitleAsync wrote name.srt.tmp and renamed it, without flushing it first. After a power cut a file left
+empty would no longer match its recorded hash, so GeneratedStore would call it edited by the user and it would never
+be made again. The .tmp is now flushed to disk before the rename, as StoreFile does since run 189. Leftover .tmp files
+were already removed when an item finishes, whatever the outcome. Covered by the existing write tests (FixesTests,
+LibraryMonitorTests).

@@ -516,7 +516,13 @@ public sealed class SubtitleGenerator : IDisposable
             try
             {
                 if (folder is not null) Directory.CreateDirectory(folder);
-                await File.WriteAllTextAsync(dest + ".tmp", srt, new System.Text.UTF8Encoding(false), ct).ConfigureAwait(false);
+                // on the disk before the rename: after a power cut an empty file would read as edited by the user (its
+                // content no longer the recorded one) and never be made again (run 190)
+                await using (var fs = new FileStream(dest + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+                {
+                    await fs.WriteAsync(new System.Text.UTF8Encoding(false).GetBytes(srt), ct).ConfigureAwait(false);
+                    fs.Flush(flushToDisk: true);
+                }
                 File.Move(dest + ".tmp", dest, overwrite: false);
                 Generated.Record(dest, item.Path, lang, srt);
                 _log.LogInformation("Asubz: wrote {Dest}", dest);
