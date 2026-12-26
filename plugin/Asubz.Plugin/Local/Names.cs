@@ -112,7 +112,9 @@ public static partial class Names
     {
         var core = Letters(Split(w.Text).Core);
         if (core.Length == 0) return false;
-        return Words.Contains(core) ? w.Prob < 0.6 : w.Prob < 0.95;
+        // a short common word is never a misheard name: "let's" became "Leto's", "lies" "Liet" with Leto and Liet in the
+        // cast (run 179, Dune: Part Two transcripts with the first film's cast added)
+        return Words.Contains(core) ? core.Length >= 5 && w.Prob < 0.6 : w.Prob < 0.95;
     }
 
     /// <summary>A word as leading punctuation, the word, and what follows it (punctuation, "'s").</summary>

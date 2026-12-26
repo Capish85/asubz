@@ -546,3 +546,14 @@ public class ContinuedSentenceTests
             Asubz.Plugin.Local.CueTranslator.Units(cues).Select(u => u.ToArray()).ToArray());
     }
 }
+
+public class ShortCommonWordNameTests
+{
+    [Fact]
+    public void A_short_common_word_is_not_taken_for_a_name_even_when_unsure()
+    {
+        var names = Asubz.Plugin.Local.Names.FromRoles(new[] { "Leto Atreides", "Liet Kynes", "Rabban" });
+        var words = new List<Asubz.Plugin.Local.Word> { new(0, 0.3, "Let's", 1, 0.4), new(0.4, 0.7, "lies?", 1, 0.4), new(1, 1.4, "Raban,", 1, 0.5) };
+        Assert.Equal(new[] { "Let's", "lies?", "Rabban," }, Asubz.Plugin.Local.Names.Fix(words, names).Select(w => w.Text));
+    }
+}

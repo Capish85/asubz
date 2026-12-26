@@ -2237,3 +2237,14 @@ OtherLanguageEndToEndTests (it sets the plugin too; needs models, so it never ra
 SubtitleReadYieldTests created its named pipe inside the server task, so under load ffmpeg sometimes looked before it
 existed and the read ended at once with no yield; the pipe is made before the read starts. Here, full-parallel runs
 failed 2 of 6 before and 0 of 12 after. Note for later passes: run the suite once without MaxParallelThreads=2 too, as CI does.
+
+## Run 179 — a short common word is never taken for a character name (2026-12-26)
+
+Names.Fix changes a common word heard with under 0.6 confidence when it is a letter or two from a cast name. Run 106
+measured it on Dune: Part Two's cast, which has no short names. With the first film's cast added (Leto, Liet, Yueh,
+Piter, Harah...), the same transcripts got "let's" -> "Leto's" (Parakeet once, Cohere twice) and "lies?" -> "Liet?".
+A common word of 4 letters or fewer is now never changed; longer ones as before. Every right fix stays (they are all
+from words that aren't common: Ejamis, Raban, Stogar, Garney, Channi, chai...). Official-subtitle words matched, wider
+cast: Parakeet 4,460 -> 4,461, Cohere 5,208 -> 5,209; the film's own cast unchanged (4,461; 5,209, the same as before
+this change). Test: "Let's" and "lies?" kept with Leto and Liet in the cast, "Raban," still fixed. Full suite also run
+at full parallelism, as CI does: 501 pass.
