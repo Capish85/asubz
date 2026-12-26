@@ -2144,3 +2144,13 @@ cue in italics whose middle falls in an italic English cue. Italics inside a lin
 gets the English without tags (an engine older than this would translate them as text). Dune to Swedish: 162 italic
 English cues (one is empty after cleaning), 162 italic Swedish ones, no stray tags. Tests: the reader on an .srt file,
 CueTranslator with a recording translator (no "<" reaches it).
+
+## Run 170 — review of everything changed since v0.6.1.0 (2026-12-26)
+
+Read the whole diff since the last release (26 files, +460/−128) for bugs the passes themselves brought in. Checked:
+the italic marks reach only CueTranslator, the English .srt written for a missing English track (valid there) and the
+time-only steps (SubtitleSync, BurnedIn); they are stripped before the GPU engine; lyrics inside italics keep both
+marks; the speaker-label regex still sees "- JOHN:" after the attached dash is spaced; GeneratedStore trusts a stamp
+only after a hash confirmed it; the release workflow's push loop survives `bash -e` (a failed push in `&&` does not
+exit). A "Multi.French" release name looked missed, but a language word in ordinary case is never taken for a tag, so
+there is nothing to skip. No change.
