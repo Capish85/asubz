@@ -2166,3 +2166,15 @@ Device paths ("\\.\pipe\…") are not read ahead: on Windows even a size query t
 (found by the run-56 yield test, which feeds the reader through a pipe). The generated-file checks read only
 Asubz's own UTF-8 files and are unchanged. Tests: Decode on all four encodings; a Windows-1252 .srt through the
 reader; a Windows-1252 .vtt through the reader and ffmpeg. The GPU engine gets the English as UTF-8 from the plugin.
+
+## Run 172 — overlapping lines are no longer "damaged"; small overlaps trimmed (2026-12-26)
+
+"Check and remake subtitles" called a file damaged when two lines overlapped by more than 0.05 s. But translations
+made from English subtitles keep the source's overlaps (often ~0.1 s), and a burned-in sign during the dialogue
+overlaps by design (BurnedIn.WithBurned merges by start). A remake writes them the same, so every check removed the
+file and made it again for nothing. Overlap is dropped from SubtitleCheck.Problem (no lines, a line ending before it
+starts and out of order stay). CueTranslator.TrimOverlaps ends a line where the next begins when it runs up to 0.5 s
+into it and the next starts 0.5 s or more later: the two lines no longer flicker on screen together; a longer
+overlap (the sign) is kept. CheckSubtitlesTask also saves the file stamps its review confirmed (SaveLearned, as run
+148 for the Generate task), so the next check doesn't hash every file again. Tests: overlaps through CueTranslator;
+the check rule; the old test that asserted the overlap rule now asserts the opposite.

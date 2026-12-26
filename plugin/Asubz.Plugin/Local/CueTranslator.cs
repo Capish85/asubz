@@ -128,6 +128,19 @@ public static class CueTranslator
 
     /// <param name="translate">Translates a list of texts, keeping their order.</param>
     /// Lyrics ("♪ … ♪") are translated without the marks, apart from the spoken lines round them, and marked again.
+    /// <summary>A line that runs up to half a second into the next one ends where the next begins (English subtitles
+    /// often overlap by ~0.1 s: the two lines flickered on screen together). A longer overlap, a sign shown during the
+    /// dialogue, is meant and kept (run 172).</summary>
+    public static List<Cue> TrimOverlaps(List<Cue> cues)
+    {
+        for (var i = 0; i + 1 < cues.Count; i++)
+        {
+            var over = cues[i].End - cues[i + 1].Start;
+            if (over > 0 && over <= 0.5 && cues[i + 1].Start - cues[i].Start >= 0.5) cues[i].End = cues[i + 1].Start;
+        }
+        return cues;
+    }
+
     public static List<Cue> Translate(IReadOnlyList<Cue> original, Func<IReadOnlyList<string>, string[]> translate)
     {
         var italic = original.Select(c => Italics.IsWhole(c.Text)).ToArray();
@@ -148,7 +161,7 @@ public static class CueTranslator
             for (var p = 0; p < u.Count; p++)
                 outp[u[p]] = new Cue(cues[u[p]].Start, cues[u[p]].End, sung[u[p]] && parts[p].Trim().Length > 0 ? Lyrics.Wrap(CueBuilder.Wrap(parts[p])) : CueBuilder.Wrap(parts[p]));
         }
-        var res = ReadingTime(SplitLong(MergeEmpty(outp)));
+        var res = TrimOverlaps(ReadingTime(SplitLong(MergeEmpty(outp))));
         if (italic.Any(x => x))
             foreach (var c in res)   // after merging and splitting: the style of the English cue under the cue's middle
             {

@@ -24,7 +24,8 @@ public static class SubtitleCheck
             var c = cues[i];
             if (c.End <= c.Start) return $"a line ends before it starts ({Srt.Timestamp(c.Start)})";
             if (i > 0 && c.Start < cues[i - 1].Start) return $"lines are out of order ({Srt.Timestamp(c.Start)})";
-            if (i > 0 && c.Start < cues[i - 1].End - 0.05) return $"lines overlap ({Srt.Timestamp(c.Start)})";
+            // overlapping lines are not damage: they come from the English subtitles or a burned-in sign during the
+            // dialogue, and a remake writes them the same, so each check removed and remade the file again (run 172)
         }
         if (e.WrittenUtc < GuardsSinceUtc) return "made before 0.5.8.0, which added the guards against invented translations";
         return null;

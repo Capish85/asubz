@@ -211,7 +211,7 @@ public class BuiltInOnlySkipTests
         const string ok = "1\n00:00:01,000 --> 00:00:02,000\nHej.\n\n2\n00:00:03,000 --> 00:00:04,000\nNej, nej, nej, nej, nej, nej.\n";
         Assert.Null(SubtitleCheck.Problem(now, ok));   // a real repetition today's version writes too: not flagged
         Assert.Contains("0.5.8.0", SubtitleCheck.Problem(old, ok));
-        Assert.Contains("overlap", SubtitleCheck.Problem(now, "1\n00:00:01,000 --> 00:00:03,000\nA.\n\n2\n00:00:02,000 --> 00:00:04,000\nB.\n"));
+        Assert.Null(SubtitleCheck.Problem(now, "1\n00:00:01,000 --> 00:00:03,000\nA.\n\n2\n00:00:02,000 --> 00:00:04,000\nB.\n"));   // run 172: a remake writes it the same
         Assert.Contains("no subtitle lines", SubtitleCheck.Problem(now, ""));
     }
 
@@ -483,5 +483,26 @@ public class LyricMarksTests
         Assert.Contains("HAPPY BIRTHDAY TO YOU", seen.Select(s => s.ToUpperInvariant()));
         Assert.DoesNotContain(seen, s => s.Contains('♪') || s.Contains('♫') || s.Contains('#'));
         Assert.Equal("♪ HAPPY BIRTHDAY TO YOU ♪", o[1].Text);
+    }
+}
+
+public class OverlapTests
+{
+    [Fact]
+    public void Small_overlaps_are_trimmed_and_a_sign_during_dialogue_is_kept()
+    {
+        var cues = new List<Asubz.Plugin.Local.Cue> { new(1, 4, "We have to go now."), new(2, 3.5, "DANGER: KEEP OUT"),
+            new(5, 7, "Where?"), new(6.9, 9, "Out of here, before they come back.") };
+        var t = Asubz.Plugin.Local.CueTranslator.Translate(cues, x => x.ToArray());
+        Assert.Equal(4.0, t[0].End);     // the sign inside the line: meant, kept
+        Assert.Equal(6.9, t[2].End, 3);  // 0.1 s into the next line: trimmed
+    }
+
+    [Fact]
+    public void An_overlap_is_not_a_reason_to_remake_a_file()
+    {
+        var srt = "1\n00:00:01,000 --> 00:00:04,000\nWe have to go.\n\n2\n00:00:02,000 --> 00:00:03,500\nDANGER\n";
+        Assert.Null(SubtitleCheck.Problem(new GeneratedStore.Entry { WrittenUtc = DateTime.UtcNow }, srt));
+        Assert.NotNull(SubtitleCheck.Problem(new GeneratedStore.Entry { WrittenUtc = DateTime.UtcNow }, "1\n00:00:04,000 --> 00:00:01,000\nBack.\n"));
     }
 }
