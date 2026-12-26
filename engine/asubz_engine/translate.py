@@ -257,7 +257,17 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", tr
     for u, hyp in zip(units, hyps):
         for i, part in zip(u, _split(hyp, [len(cues[i].text) for i in u])):
             out[i] = Cue(cues[i].start, cues[i].end, f"♪ {_wrap(part).strip()} ♪" if sung[i] and part.strip() else _wrap(part))
-    return _reading_time(_split_long(_merge_empty(out)))
+    return _trim_overlaps(_reading_time(_split_long(_merge_empty(out))))
+
+def _trim_overlaps(cues: list[Cue]) -> list[Cue]:
+    """CueTranslator.TrimOverlaps: a line running up to 0.5 s into the next ends where the next begins (they flickered
+    on screen together); a longer overlap, a sign during the dialogue, is kept (run 173)."""
+    res = list(cues)
+    for i in range(len(res) - 1):
+        a, b = res[i], res[i + 1]
+        if 0 < a.end - b.start <= 0.5 and b.start - a.start >= 0.5:
+            res[i] = Cue(a.start, b.start, a.text)
+    return res
 
 def _split_long(cues: list[Cue]) -> list[Cue]:
     """Like CueTranslator.SplitLong: a translation too long for two lines, on screen 2 x MIN_DUR or more, becomes two

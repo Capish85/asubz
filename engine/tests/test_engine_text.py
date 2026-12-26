@@ -282,3 +282,10 @@ def test_lyrics_marked_with_eighth_notes_or_hashes_count_as_sung():
     from asubz_engine.translate import _is_marked
     assert _is_marked("♫ Happy birthday ♫") and _is_marked("# Happy birthday #") and _is_marked("♪ La la ♪")
     assert not _is_marked("#1 fan") and not _is_marked("Hello")
+
+
+def test_small_overlaps_are_trimmed_and_a_sign_during_dialogue_is_kept():
+    from asubz_engine.translate import _trim_overlaps
+    from asubz_engine.cues import Cue
+    out = _trim_overlaps([Cue(1, 4, "We go."), Cue(2, 3.5, "DANGER"), Cue(5, 7, "Where?"), Cue(6.9, 9, "Out.")])
+    assert out[0].end == 4 and abs(out[2].end - 6.9) < 1e-9 and out[3].end == 9

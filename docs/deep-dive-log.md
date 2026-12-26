@@ -2178,3 +2178,10 @@ into it and the next starts 0.5 s or more later: the two lines no longer flicker
 overlap (the sign) is kept. CheckSubtitlesTask also saves the file stamps its review confirmed (SaveLearned, as run
 148 for the Generate task), so the next check doesn't hash every file again. Tests: overlaps through CueTranslator;
 the check rule; the old test that asserted the overlap rule now asserts the opposite.
+
+## Run 173 — the GPU engine trims small overlaps too (2026-12-26)
+
+The engine's translate_cues now ends with _trim_overlaps, the port of run 172's CueTranslator.TrimOverlaps: a line
+that runs up to 0.5 s into the next ends where the next begins, when the next starts 0.5 s or more later; a longer
+overlap (a sign during the dialogue) is kept. Test: tests/test_engine_text.py, the same four cues as the plugin's test.
+CI green for run 172.
