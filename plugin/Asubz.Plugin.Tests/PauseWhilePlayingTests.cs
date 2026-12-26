@@ -120,9 +120,12 @@ public class SubtitleReadYieldTests
         if (!OperatingSystem.IsWindows()) return;
         var name = $"asubz-test-{Guid.NewGuid():N}.ass";
         using var stop = new CancellationTokenSource();
+        // made before the read starts: created inside the task, under load ffmpeg sometimes looked for it first, found
+        // nothing and the read ended at once without a yield (flaky after run 177)
+        var pipe = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         var server = Task.Run(async () =>
         {
-            await using var pipe = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            await using var _ = pipe;
             await pipe.WaitForConnectionAsync(stop.Token);
             try
             {

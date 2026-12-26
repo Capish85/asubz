@@ -302,6 +302,7 @@ public class EngineOutageTests
     }
 }
 
+[Collection("Plugin.Instance")]   // Plugin.Instance is global: tests that set it must not run in parallel
 public class OtherLanguageEndToEndTests
 {
     /// <summary>Run 119: Swedish speech, no English subtitles: transcribed in Swedish (the Swedish subtitle is the
@@ -403,6 +404,8 @@ public class OtherLanguageEndToEndTests
 
 /// <summary>Run 139: the speech-model migration (run 138) against Jellyfin's real BasePlugin, with an XML serializer that
 /// works like Jellyfin's (System.Xml.Serialization; a missing file fails to load).</summary>
+[Collection("Plugin.Instance")]   // a new Plugin replaces Plugin.Instance: it ran beside the controller tests, which
+                                  // then saw the built-in engine (CI failure after run 177)
 public class SettingsMigrationTests
 {
     private sealed class RealXml : IXmlSerializer

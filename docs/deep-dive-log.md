@@ -2226,3 +2226,14 @@ scar 70.20 → 70.25, ad 62.42 → 62.37; removing the dots at the join: 62.81 /
 better: "de goda, gammaldags värderingarna" where the halves lost "goda", "slå bronsåldern i röven vilken dag som
 helst" for a cut-off idiom, "Jag väntade mig inte att se er båda här" for a truncated line. Dots kept as written. The
 engine's _units the same (_continues). Tests: Units in the plugin, _units in the engine.
+
+## Run 178 — two flaky tests (CI failed on run 177's commit) (2026-12-26)
+
+CI failed on 1cb85f7, not on its change: ControllerTests.Reports_unreachable_engine saw the built-in engine
+("ok = True, builtIn = True"). SettingsMigrationTests makes a new Plugin, which replaces Plugin.Instance with default
+settings, and wasn't in the "Plugin.Instance" collection, so under full parallelism it could run during the
+controller tests (pre-existing; run 160's test added one more exposed). Now in the collection, as is
+OtherLanguageEndToEndTests (it sets the plugin too; needs models, so it never ran in CI). Also flaky here:
+SubtitleReadYieldTests created its named pipe inside the server task, so under load ffmpeg sometimes looked before it
+existed and the read ended at once with no yield; the pipe is made before the read starts. Here, full-parallel runs
+failed 2 of 6 before and 0 of 12 after. Note for later passes: run the suite once without MaxParallelThreads=2 too, as CI does.
