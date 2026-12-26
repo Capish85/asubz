@@ -135,11 +135,19 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         {
             var l = raw;
             // broadcast captions mark a new speaker with ">>" (">>>": a new subject): a dialogue dash, not text to translate (run 164)
-            l = CaptionSpeaker().Replace(l.Trim(), "- ");
             // "-Who is it?" / "-It's me.": the dash written apart, so the line wrap gives each speaker his own line (half
             // the .bench files write it attached; run 167). Not a minus ("-10 degrees")
-            l = AttachedDash().Replace(l, "- ");
-            l = SpeakerLabel().Replace(l, m => m.Groups[1].Value);
+            // The three line-start steps until none changes: one can uncover another's ("JOHN: -Who?", "JOHN: >>"),
+            // which a second cleaning then changed (run 185)
+            l = l.Trim();
+            for (var pass = 0; pass < 3; pass++)
+            {
+                var before = l;
+                l = CaptionSpeaker().Replace(l, "- ");
+                l = SpeakerLabel().Replace(l, m => m.Groups[1].Value);
+                l = AttachedDash().Replace(l, "- ");
+                if (l == before) break;
+            }
             l = Spaces().Replace(l, " ").Trim();
             if (l.Trim('-', ' ', '.', '…', '♪', '♫', '#').Length == 0) continue;
             lines.Add(l);

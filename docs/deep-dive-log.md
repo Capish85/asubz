@@ -2298,3 +2298,13 @@ words, pauses up to 4 s, words up to 3 s long, a fifth of zero length, overlappi
 shuffled) through CueBuilder.Build, Lyrics.Mark, ShotChanges.Snap (random cuts), BurnedIn.WithBurned (random signs)
 and CueTranslator with OpusMtTranslator's guards. At every stage: no crash, every line ending after it starts, start
 order, no negative time, no empty line, two lines at most. Nothing found; kept as TranscriptChainFuzzTests (1,500).
+
+## Run 185 — text cleanup gives the same result when run again (2026-12-26)
+
+Property tests: EnglishText.Clean on 20,000 random strings (speaker labels, ">>", attached dashes, ASS and HTML tags,
+\N and \h, drawings, notes, brackets, capitals) should give what a second cleaning keeps; Srt.Write then Srt.Read
+on 5,000 random files should give the same lines (it does, to the 0.5 ms the format holds). Clean failed the first
+on 85: the line-start steps ran in a fixed order and one could uncover another's mark. "JOHN: -Who?" lost its label
+after the dash step had run, so "-Who?" stayed attached; "JOHN: >> Hi" kept its ">>" caption mark. The three
+steps (">>", label, attached dash) now repeat until none changes, at most three times. Kept as
+CleanAndSrtPropertyTests (5,000 strings, 2,000 files) and LineStartStepsTests (the four orders).
