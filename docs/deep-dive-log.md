@@ -2273,3 +2273,9 @@ guarded()). Without the plugin's guards scar differed on 26 lines (the engine ke
 plugin's guard), and one difference was real: "-♪ The nights are mine..." / "- Dorothy." kept its attached dash,
 since run 167's AttachedDash looked only for a letter or quote after it, so the plugin's wrap put both speakers on
 one line. ♪, ♫ and # now count. After that, all 4,277 cues identical in text and timing. Test: Clean spaces "-♪".
+
+## Run 182 — README brought up to date with runs 169-175 (2026-12-26)
+
+The README's "Subtitles from elsewhere" item now says that italic and top-placed lines stay so in the translations
+(the GPU engine from its version with the "styles" feature on) and which file encodings are read. The settings page
+and DESIGN.md describe nothing these runs changed. Character names: the README's wording still holds after run 179.

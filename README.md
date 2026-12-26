@@ -28,7 +28,9 @@ the plugin catalog and it works, no other software needed.
 - **Shot changes:** transcribed subtitles end on nearby cuts in the picture, as subtitlers time them.
 - **Subtitles from elsewhere:** a video's English subtitles are checked against the speech before they are translated;
   early, late or wrong-frame-rate ones are corrected in the translations, and, if you tick the box, in the .srt itself
-  (the file as it was is kept as name.srt.asubz-original).
+  (the file as it was is kept as name.srt.asubz-original). Lines in italics (narration, voices off screen) and lines
+  placed at the top of the picture stay so in the translations (with the GPU engine, from its version of 2026-12-26
+  on); files in UTF-8, UTF-16 or the older Windows-1252 are all read.
 - **Quality list:** the plugin page lists how sure the speech model was per video, least sure first.
 - **Image subtitles:** a video whose only English subtitles are Blu-ray images (PGS) gets its translations from those,
   read with the same text reader (Dune, 2021: 99.4% of the words of its text track, every line at the same time).
