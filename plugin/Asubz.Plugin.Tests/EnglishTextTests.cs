@@ -258,3 +258,55 @@ public class ItalicLinesTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+public class SubtitleEncodingTests
+{
+    [FfmpegFact]
+    public async Task A_windows_1252_vtt_file_is_converted_by_ffmpeg_instead_of_refused()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-enc").FullName;
+        try
+        {
+            var vtt = Path.Combine(dir, "Film.en.vtt");
+            var body = "WEBVTT\n\n" + string.Concat(Enumerable.Range(0, 40).Select(i =>
+                $"00:00:{i:00}.000 --> 00:00:{i:00}.900\n{(i == 2 ? "I don\u2019t know\u2026 caf\u00e9." : $"This is the line number {i} of the film.")}\n\n"));
+            System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+            await File.WriteAllBytesAsync(vtt, System.Text.Encoding.GetEncoding(1252).GetBytes(body));
+            var (got, why) = await new EnglishText.Reader("ffmpeg", dir).ReadAsync(Path.Combine(dir, "Film.mkv"),
+                new EnglishText(null, vtt, "Film.en.vtt", false), null, CancellationToken.None);
+            Assert.True(got is not null, why);
+            Assert.Equal("I don\u2019t know\u2026 caf\u00e9.", got![2].Text);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Decode_reads_utf8_utf16_and_windows_1252()
+    {
+        const string text = "I don\u2019t know\u2026 caf\u00e9 \u2013 \u201cyes\u201d";
+        Assert.Equal(text, Srt.Decode(System.Text.Encoding.UTF8.GetBytes(text)));
+        Assert.Equal(text, Srt.Decode(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(text)).ToArray()));
+        Assert.Equal(text, Srt.Decode(System.Text.Encoding.Unicode.GetPreamble().Concat(System.Text.Encoding.Unicode.GetBytes(text)).ToArray()));
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        Assert.Equal(text, Srt.Decode(System.Text.Encoding.GetEncoding(1252).GetBytes(text)));
+    }
+
+    [Fact]
+    public void A_windows_1252_srt_file_is_read_without_broken_characters()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-enc").FullName;
+        try
+        {
+            var srt = Path.Combine(dir, "Film.en.srt");
+            var body = string.Concat(Enumerable.Range(0, 40).Select(i =>
+                $"{i + 1}\r\n00:00:{i:00},000 --> 00:00:{i:00},900\r\n{(i == 2 ? "I don\u2019t know\u2026 caf\u00e9." : $"This is the line number {i} of the film.")}\r\n\r\n"));
+            System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+            File.WriteAllBytes(srt, System.Text.Encoding.GetEncoding(1252).GetBytes(body));
+            var (got, why) = new EnglishText.Reader("ffmpeg", dir).ReadAsync(Path.Combine(dir, "Film.mkv"),
+                new EnglishText(null, srt, "Film.en.srt", false), null, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.True(got is not null, why);
+            Assert.Equal("I don\u2019t know\u2026 caf\u00e9.", got![2].Text);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

@@ -245,11 +245,17 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         {
             if (e.ExternalPath is { } file && Path.GetExtension(file).Equals(e.Image ? ".sup" : ".srt", StringComparison.OrdinalIgnoreCase))
                 return e.Image ? await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false)
-                               : System.Text.Encoding.UTF8.GetBytes(await File.ReadAllTextAsync(file, ct).ConfigureAwait(false));
+                               : System.Text.Encoding.UTF8.GetBytes(Srt.Decode(await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false)));
             var tmp = Path.Combine(tempFolder, $"asubz-{Guid.NewGuid():N}" + (e.Image ? ".sup" : ".srt"));
             try
             {
                 var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+                // an external .ass or .vtt that isn't UTF-8: ffmpeg would refuse it or garble it, so name the likely encoding
+                if (!e.Image && e.ExternalPath is { } ext
+                    && !ext.StartsWith(@"\\.\", StringComparison.Ordinal)   // a pipe or device: even a size query takes its one connection
+                    && new FileInfo(ext).Length is > 0 and < 20_000_000
+                    && !Srt.IsUnicode(await File.ReadAllBytesAsync(ext, ct).ConfigureAwait(false)))
+                    foreach (var a in new[] { "-sub_charenc", "CP1252" }) psi.ArgumentList.Add(a);
                 foreach (var a in new[] { "-v", "error", "-y", "-i", e.ExternalPath ?? mediaPath, "-map", e.ExternalPath is null ? $"0:{e.FileIndex}" : "0:s:0",
                              "-vn", "-an", "-dn", "-c:s", e.Image ? "copy" : "srt", "-f", e.Image ? "sup" : "srt", tmp })
                     psi.ArgumentList.Add(a);

@@ -119,6 +119,37 @@ public static class CueBuilder
 
 public static class Srt
 {
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    /// <summary>Whether the bytes are text in UTF-8 (or carry a UTF-16 byte-order mark), which ffmpeg and
+    /// <see cref="Decode"/> read as it is.</summary>
+    public static bool IsUnicode(ReadOnlySpan<byte> b)
+    {
+        if (b.StartsWith(new byte[] { 0xFF, 0xFE }) || b.StartsWith(new byte[] { 0xFE, 0xFF })) return true;
+        try { StrictUtf8.GetCharCount(b); return true; } catch (DecoderFallbackException) { return false; }
+    }
+
+    /// <summary>A subtitle file's text: UTF-8 or UTF-16 by its byte-order mark, else UTF-8 when it is valid, else
+    /// Windows-1252, the encoding of most older English .srt files. Read as UTF-8 their curly quotes, "…", dashes and
+    /// accents all became "�" before translating (run 171).</summary>
+    public static string Decode(byte[] b)
+    {
+        if (b.AsSpan().StartsWith(new byte[] { 0xEF, 0xBB, 0xBF })) return Encoding.UTF8.GetString(b, 3, b.Length - 3);
+        if (b.AsSpan().StartsWith(new byte[] { 0xFF, 0xFE })) return Encoding.Unicode.GetString(b, 2, b.Length - 2);
+        if (b.AsSpan().StartsWith(new byte[] { 0xFE, 0xFF })) return Encoding.BigEndianUnicode.GetString(b, 2, b.Length - 2);
+        if (IsUnicode(b)) return Encoding.UTF8.GetString(b);
+        return Windows1252.GetString(b);
+    }
+
+    private static Encoding Windows1252
+    {
+        get
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);   // idempotent; .NET has only Latin-1 built in
+            return Encoding.GetEncoding(1252);
+        }
+    }
+
     public static string Timestamp(double t)
     {
         var ms = (long)Math.Round(t * 1000, MidpointRounding.ToEven);

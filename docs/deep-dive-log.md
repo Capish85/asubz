@@ -2154,3 +2154,15 @@ marks; the speaker-label regex still sees "- JOHN:" after the attached dash is s
 only after a hash confirmed it; the release workflow's push loop survives `bash -e` (a failed push in `&&` does not
 exit). A "Multi.French" release name looked missed, but a language word in ordinary case is never taken for a tag, so
 there is nothing to skip. No change.
+
+## Run 171 — English subtitle files in Windows-1252 (2026-12-26)
+
+An external English .srt was read as UTF-8 whatever it was. Many older .srt files are Windows-1252: their curly
+apostrophes ("don’t"), "…", dashes and accents all became "�" in the English handed to the translator. Srt.Decode now
+goes by a byte-order mark (UTF-8, UTF-16 LE/BE), then strict UTF-8, then Windows-1252. An external .ass or .vtt goes
+through ffmpeg, which refused a Windows-1252 one outright ("Invalid UTF-8 in decoded subtitles text", exit 69), so the
+video's English subtitles were not used at all; it now gets "-sub_charenc CP1252" when the file isn't valid UTF-8.
+Device paths ("\\.\pipe\…") are not read ahead: on Windows even a size query takes a named pipe's one connection
+(found by the run-56 yield test, which feeds the reader through a pipe). The generated-file checks read only
+Asubz's own UTF-8 files and are unchanged. Tests: Decode on all four encodings; a Windows-1252 .srt through the
+reader; a Windows-1252 .vtt through the reader and ffmpeg. The GPU engine gets the English as UTF-8 from the plugin.
