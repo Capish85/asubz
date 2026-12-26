@@ -214,6 +214,7 @@ public class AttachedDashTests
         Assert.Equal("- Vem är det där ute i mörkret?\n- Det är bara jag, öppna dörren.",
             CueBuilder.Wrap("- Vem är det där ute i mörkret? - Det är bara jag, öppna dörren."));
         Assert.Equal("-10 degrees tonight.", EnglishText.Clean("-10 degrees tonight."));   // a minus, not a dash
+        Assert.Equal("- ♪ The nights are mine ♪\n- Dorothy.", EnglishText.Clean("-♪ The nights are mine ♪\n- Dorothy."));   // run 181
         Assert.Equal("- Är skyddsanordningen fortfarande aktuell?\n- Runt klockan.",   // 43 characters: still one speaker a line
             CueBuilder.Wrap("- Är skyddsanordningen fortfarande aktuell? - Runt klockan."));
     }

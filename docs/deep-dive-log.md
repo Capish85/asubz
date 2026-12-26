@@ -2263,3 +2263,13 @@ With Cohere's words our ends are within 0.06 s of the official ones (median); th
 longer after the last word (0.23 against our 0.12). Parakeet's later ends come from line breaks, not the tail: the
 official line often ends before our last word, which belongs to their next line. A longer tail is a style choice,
 as the lead-in was (run 35): not changed without the user.
+
+## Run 181 — the plugin's and the engine's translators agree line for line; "-♪" spaced (2026-12-26)
+
+Runs 167-177 changed CueTranslator and its port in engine/translate.py side by side. Checked together: six .bench
+English files (Dune's italics, lib's {\an8} lines, fg, scar, cm, ad) read by the plugin's reader, then translated by
+both with the same stand-in model (upper case) inside each side's guards (OpusMtTranslator.Guarded; the engine's
+guarded()). Without the plugin's guards scar differed on 26 lines (the engine keeps "Um..." as it is; so does the
+plugin's guard), and one difference was real: "-♪ The nights are mine..." / "- Dorothy." kept its attached dash,
+since run 167's AttachedDash looked only for a letter or quote after it, so the plugin's wrap put both speakers on
+one line. ♪, ♫ and # now count. After that, all 4,277 cues identical in text and timing. Test: Clean spaces "-♪".

@@ -114,7 +114,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     [GeneratedRegex(@"\s{2,}")] private static partial Regex Spaces();
     [GeneratedRegex(@"^>{2,3}\s*")] private static partial Regex CaptionSpeaker();
     [GeneratedRegex(@"^\s*(<i>[^<]*(<(?!/?i>)[^<]*)*</i>\s*)+$", RegexOptions.IgnoreCase)] private static partial Regex WhollyItalic();
-    [GeneratedRegex(@"^-(?=[\p{L}""'¿¡])")] private static partial Regex AttachedDash();
+    [GeneratedRegex(@"^-(?=[\p{L}""'¿¡♪♫#])")] private static partial Regex AttachedDash();
     [GeneratedRegex(@"(?<![\p{L}'’\d])m(\s+-?\d+(\.\d+)?){2}(\s+([mnlbspc]|-?\d+(\.\d+)?)(?![\p{L}\d]))*")] private static partial Regex AssDrawing();
 
     /// <summary>A subtitle line as spoken words: formatting tags, sound descriptions ("[door closes]", "(laughs)") and
