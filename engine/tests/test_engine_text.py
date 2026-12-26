@@ -276,3 +276,9 @@ def test_srt_upload_is_only_translated(engine, monkeypatch, tmp_path):
 def test_two_speakers_keep_their_own_lines_a_little_over_the_limit():
     from asubz_engine.cues import _wrap
     assert _wrap("- Är skyddsanordningen fortfarande aktuell? - Runt klockan.") == "- Är skyddsanordningen fortfarande aktuell?\n- Runt klockan."
+
+
+def test_lyrics_marked_with_eighth_notes_or_hashes_count_as_sung():
+    from asubz_engine.translate import _is_marked
+    assert _is_marked("♫ Happy birthday ♫") and _is_marked("# Happy birthday #") and _is_marked("♪ La la ♪")
+    assert not _is_marked("#1 fan") and not _is_marked("Hello")

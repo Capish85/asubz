@@ -222,9 +222,14 @@ def guarded(texts: list[str], translate) -> list[str]:
         res[i] = parts[0] if len(spans) == 1 and not texts[i].lstrip().startswith("-") else " ".join("- " + p for p in parts)
     return res
 
+def _is_marked(text: str) -> bool:
+    """Lyrics.IsMarked: starts with ♪, ♫ or "#" and a space (run 168; "#1 fan" is not a song)."""
+    t = text.lstrip()
+    return t.startswith(("♪", "♫")) or (t.startswith("#") and (len(t) == 1 or t[1].isspace()))
+
 def _strip_notes(text: str) -> str:
     """Lyrics.Strip: the text without ♪ and #, or the text itself when nothing else is left."""
-    flat = " ".join(text.replace("♪", " ").replace("#", " ").split())
+    flat = " ".join(text.replace("♪", " ").replace("♫", " ").replace("#", " ").split())
     return flat or text
 
 def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", translate=None) -> list[Cue]:
@@ -239,7 +244,7 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", tr
             return [sp.decode(r.hypotheses[0][1:]) for r in res]
     # lyrics ("♪ ... ♪") are translated without the marks, apart from spoken lines, and marked again (CueTranslator)
     original = cues
-    sung = [c.text.lstrip().startswith("♪") and _strip_notes(c.text) != c.text for c in original]
+    sung = [_is_marked(c.text) and _strip_notes(c.text) != c.text for c in original]
     cues = [Cue(c.start, c.end, _strip_notes(c.text)) if s else c for c, s in zip(original, sung)]
     units = []
     for u in _units(cues):

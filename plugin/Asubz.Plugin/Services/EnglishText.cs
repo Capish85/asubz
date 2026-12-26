@@ -139,7 +139,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             l = AttachedDash().Replace(l, "- ");
             l = SpeakerLabel().Replace(l, m => m.Groups[1].Value);
             l = Spaces().Replace(l, " ").Trim();
-            if (l.Trim('-', ' ', '.', '…', '♪', '#').Length == 0) continue;
+            if (l.Trim('-', ' ', '.', '…', '♪', '♫', '#').Length == 0) continue;
             lines.Add(l);
         }
         return string.Join('\n', lines);

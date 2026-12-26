@@ -467,3 +467,21 @@ public class RetimeFormatsTests
         Assert.Contains("Short times.\r\n", after);   // text and line ends untouched
     }
 }
+
+public class LyricMarksTests
+{
+    [Theory]
+    [InlineData("♪ Happy birthday to you ♪")]
+    [InlineData("♫ Happy birthday to you ♫")]
+    [InlineData("# Happy birthday to you #")]
+    [InlineData("♪♪ Happy birthday to you")]
+    public void Any_common_lyric_mark_is_kept_out_of_the_translation_and_put_back(string line)
+    {
+        var seen = new List<string>();
+        var cues = new List<Asubz.Plugin.Local.Cue> { new(1, 3, "Where are you going?"), new(4, 7, line), new(8, 9, "Home.") };
+        var o = Asubz.Plugin.Local.CueTranslator.Translate(cues, t => { seen.AddRange(t); return t.Select(x => x.ToUpperInvariant()).ToArray(); });
+        Assert.Contains("HAPPY BIRTHDAY TO YOU", seen.Select(s => s.ToUpperInvariant()));
+        Assert.DoesNotContain(seen, s => s.Contains('♪') || s.Contains('♫') || s.Contains('#'));
+        Assert.Equal("♪ HAPPY BIRTHDAY TO YOU ♪", o[1].Text);
+    }
+}

@@ -54,13 +54,19 @@ public static class Lyrics
         return n;
     }
 
-    public static bool IsMarked(string text) => text.TrimStart().StartsWith(Note, StringComparison.Ordinal);
+    /// <summary>Starts with a lyric mark: ♪, ♫ or a "#" with a space after it ("# Happy birthday #"; not "#1 fan"). Only ♪
+    /// was known before run 168, so lyrics marked the other ways went to the translator marks and all.</summary>
+    public static bool IsMarked(string text)
+    {
+        var t = text.TrimStart();
+        return t.StartsWith(Note, StringComparison.Ordinal) || t.StartsWith('♫') || (t.StartsWith('#') && (t.Length == 1 || char.IsWhiteSpace(t[1])));
+    }
 
     /// <summary>The text without the ♪ marks (and #, which some subtitles use), or the text itself when nothing else is
     /// left ("♪ ♪" stays a sound).</summary>
     public static string Strip(string text)
     {
-        var t = text.Replace(Note, " ").Replace('#', ' ');
+        var t = text.Replace(Note, " ").Replace('♫', ' ').Replace('#', ' ');
         var flat = string.Join(' ', t.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries));
         return flat.Length == 0 ? text : flat;
     }

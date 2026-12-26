@@ -2124,3 +2124,12 @@ speaker's line may now run up to 8 over (SpeakerSlack; the engine's _wrap the sa
 | scar | 11 → 58 | 1 → 1 (the model's own dash) | 70.38 → 70.20 |
 
 Tests: Clean spaces an attached dash, not a minus; Wrap's slack in the plugin and the engine.
+
+## Run 168 — lyrics marked with ♫ or # are translated as lyrics (2026-12-26)
+
+Lyrics.IsMarked knew only a leading ♪, so lines from English subtitles that mark songs with ♫ or "#" were joined with
+the spoken lines round them and sent to the translator marks and all (Strip already dropped "#", not ♫). Now ♪, ♫ and
+"#" followed by a space ("#1 fan" is not a song) mark a lyric: translated on its own without the marks and marked ♪
+again; Clean drops a line of only ♫ as it did ♪ and #. The engine's translate.py (_is_marked, _strip_notes) the same.
+Tests: all four mark styles through CueTranslator with a recording translator; the engine's _is_marked. CI green for
+runs 166-167.
