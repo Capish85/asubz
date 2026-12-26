@@ -2206,3 +2206,12 @@ the tags, a unit of their own, tagged again on each output cue whose middle fall
 (EngineClient.HasFeatureAsync) and keeps the tags only for an engine that lists the feature; an older engine, or one
 that can't be asked, gets them stripped as before. Tests: engine translate_cues with a recording translator (no tag
 reaches it; top + italic, italic alone), the health answer; plugin HasFeature on four health answers.
+
+## Run 176 — fixing the timing of a UTF-16 English .srt (2026-12-26)
+
+SubtitleSync.Retime edits an English .srt byte for byte through Latin-1, which keeps UTF-8 and Windows-1252 files
+as they are. A UTF-16 file has a zero byte between letters, so no time line matched: the "fix" changed nothing, the
+file kept its wrong timing and nothing was logged (FixEnglishFile returns quietly when the bytes are the same), while
+the translations were timed right. Retime now reads a file with a UTF-16 byte-order mark (little or big endian) as
+UTF-16 and writes it back the same, mark included. Tests: both byte orders shifted by a second, mark and text kept;
+both fail on the old code.

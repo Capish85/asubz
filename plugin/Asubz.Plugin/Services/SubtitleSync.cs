@@ -107,8 +107,12 @@ public static class SubtitleSync
     /// encoding (UTF-8 or not) stay byte for byte (Latin-1 maps every byte to one character and back).</summary>
     public static byte[] Retime(byte[] srt, Result r)
     {
-        var latin1 = System.Text.Encoding.Latin1;
-        var text = latin1.GetString(srt);
+        // UTF-16 (by its byte-order mark): two bytes a character, so read as such, or no time line matched and the
+        // file kept its wrong timing without a word (run 176); the mark is kept as the first character
+        var enc = srt.AsSpan().StartsWith(new byte[] { 0xFF, 0xFE }) ? new System.Text.UnicodeEncoding(false, false)
+            : srt.AsSpan().StartsWith(new byte[] { 0xFE, 0xFF }) ? new System.Text.UnicodeEncoding(true, false)
+            : (System.Text.Encoding)System.Text.Encoding.Latin1;
+        var text = enc.GetString(srt);
         string T(System.Text.RegularExpressions.Match m)
         {
             var t = int.Parse(m.Groups[1].Value) * 3600 + int.Parse(m.Groups[2].Value) * 60 + int.Parse(m.Groups[3].Value)
@@ -121,7 +125,7 @@ public static class SubtitleSync
         // left such times where they were while the rest moved, and the user's file came out half shifted (run 158)
         var res = System.Text.RegularExpressions.Regex.Replace(text, @"^[^\n]*?\d{1,3}:\d{1,2}:\d{1,2}[,.]\d{1,3}[^\S\n]*-->[^\S\n]*\d{1,3}:\d{1,2}:\d{1,2}[,.]\d{1,3}[^\n]*$", line =>
             System.Text.RegularExpressions.Regex.Replace(line.Value, @"(?<!\d)(\d{1,3}):(\d{1,2}):(\d{1,2})([,.])(\d{1,3})(?!\d)", T), System.Text.RegularExpressions.RegexOptions.Multiline);
-        return latin1.GetBytes(res);
+        return enc.GetBytes(res);
     }
 
     /// <summary>Where <see cref="Retime"/> keeps a subtitle file as it was before its timing was corrected: not a

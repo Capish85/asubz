@@ -466,6 +466,19 @@ public class RetimeFormatsTests
         Assert.Equal(want.Select(c => (c.Start, c.End, c.Text)), got.Select(c => (c.Start, c.End, c.Text)));
         Assert.Contains("Short times.\r\n", after);   // text and line ends untouched
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_utf16_file_is_retimed_and_stays_utf16(bool bigEndian)
+    {
+        var srt = "1\r\n00:00:01,000 --> 00:00:02,000\r\nI don\u2019t know.\r\n";
+        var enc = new System.Text.UnicodeEncoding(bigEndian, true);
+        var bytes = enc.GetPreamble().Concat(enc.GetBytes(srt)).ToArray();
+        var after = Asubz.Plugin.Services.SubtitleSync.Retime(bytes, new Asubz.Plugin.Services.SubtitleSync.Result(1.0, 1.0, 0.9, 0.2, 1, 6));
+        Assert.Equal(enc.GetPreamble(), after.Take(2));
+        Assert.Equal("1\r\n00:00:02,000 --> 00:00:03,000\r\nI don\u2019t know.\r\n", enc.GetString(after, 2, after.Length - 2));
+    }
 }
 
 public class LyricMarksTests
