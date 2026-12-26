@@ -2308,3 +2308,10 @@ on 85: the line-start steps ran in a fixed order and one could uncover another's
 after the dash step had run, so "-Who?" stayed attached; "JOHN: >> Hi" kept its ">>" caption mark. The three
 steps (">>", label, attached dash) now repeat until none changes, at most three times. Kept as
 CleanAndSrtPropertyTests (5,000 strings, 2,000 files) and LineStartStepsTests (the four orders).
+
+## Run 186 — Asubz's own subtitle names always read back as their language: checked, no fault (2026-12-26)
+
+SubtitleNaming.FromFileName decides which languages a video already has from external file names, with guards
+against title words ("It", "No", "Film.DE", "English.Teacher", runs 63/117/123/127). Property: every name PathFor
+writes reads back as its language, for 16 awkward video names, 11 language codes (no and nb included), tagged
+(.asubz) or not, beside the video or in the metadata folder: 704 cases, all right. Kept as OwnNamesReadBackTests.
