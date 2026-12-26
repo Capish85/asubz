@@ -189,7 +189,9 @@ public static class CueTranslator
             for (var p = 0; p < u.Count; p++)
                 outp[u[p]] = new Cue(cues[u[p]].Start, cues[u[p]].End, sung[u[p]] && parts[p].Trim().Length > 0 ? Lyrics.Wrap(CueBuilder.Wrap(parts[p])) : CueBuilder.Wrap(parts[p]));
         }
-        var res = TrimOverlaps(ReadingTime(SplitLong(MergeEmpty(outp))));
+        // in start order: a long line split in two beside a line overlapping it (a sign during the dialogue) left its second
+        // half after the next line, and the check task would call the file damaged and remake it again (run 183)
+        var res = TrimOverlaps(ReadingTime(SplitLong(MergeEmpty(outp)).OrderBy(c => c.Start).ToList()));
         if (italic.Any(x => x) || top.Any(x => x))
             foreach (var c in res)   // after merging and splitting: the style of the English cue under the cue's middle
             {

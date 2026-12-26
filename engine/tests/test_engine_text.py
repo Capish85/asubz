@@ -313,3 +313,11 @@ def test_a_sentence_carried_over_after_dots_is_one_unit():
     from asubz_engine.translate import _units
     from asubz_engine.cues import Cue
     assert _units([Cue(1, 2, "I was going to..."), Cue(2.1, 3, "...the store."), Cue(3.1, 4, "Wait..."), Cue(4.1, 5, "What?")]) == [[0, 1], [2], [3]]
+
+
+def test_a_long_line_split_beside_an_overlapping_one_stays_in_start_order():
+    from asubz_engine.translate import translate_cues
+    from asubz_engine.cues import Cue
+    out = translate_cues([Cue(12.8, 15.8, "A very long sentence that goes on and on well past the limit of a line, and then some more words."),
+                          Cue(12.8, 12.9, "Sign.")], "en", "sv", translate=lambda ts: list(ts))
+    assert len(out) > 2 and [c.start for c in out] == sorted(c.start for c in out)

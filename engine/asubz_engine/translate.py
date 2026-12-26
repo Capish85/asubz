@@ -269,7 +269,8 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", tr
     for u, hyp in zip(units, hyps):
         for i, part in zip(u, _split(hyp, [len(cues[i].text) for i in u])):
             out[i] = Cue(cues[i].start, cues[i].end, f"♪ {_wrap(part).strip()} ♪" if sung[i] and part.strip() else _wrap(part))
-    res = _trim_overlaps(_reading_time(_split_long(_merge_empty(out))))
+    # in start order: a split long line beside one overlapping it ended up after the next (run 183)
+    res = _trim_overlaps(_reading_time(sorted(_split_long(_merge_empty(out)), key=lambda c: c.start)))
     if any(italic) or any(top):   # after merging and splitting: the style of the English cue under the cue's middle
         for n, c in enumerate(res):
             mid = (c.start + c.end) / 2

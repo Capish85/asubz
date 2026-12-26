@@ -2279,3 +2279,14 @@ one line. ♪, ♫ and # now count. After that, all 4,277 cues identical in text
 The README's "Subtitles from elsewhere" item now says that italic and top-placed lines stay so in the translations
 (the GPU engine from its version with the "styles" feature on) and which file encodings are read. The settings page
 and DESIGN.md describe nothing these runs changed. Character names: the README's wording still holds after run 179.
+
+## Run 183 — translator fuzzing; output kept in start order (2026-12-26)
+
+5,000 random cue lists, with the marks the reader sets (whole-line italics, {\an8}, ♪ and #, dashes, "...", empty
+and very long lines, overlapping times), through CueTranslator with a stand-in model. Checked: no crash, no line
+ending before it starts, start order, no tag left inside a line, two lines at most. One real failure: a long line
+split in two (SplitLong) beside a line overlapping it (a sign during the dialogue, both from 12.8 s) left its second
+half after the next line, so the file was out of order, and the check task's "out of order" rule would remove and
+remake it on every run (as overlaps did before run 172). The output is now sorted by start before the timing steps,
+in the plugin and in the engine's translate_cues. The fuzz is kept as a test (2,000 lists, TranslatorFuzzTests),
+with the case found as its own test in both; all three fail on the old code.
