@@ -2290,3 +2290,11 @@ half after the next line, so the file was out of order, and the check task's "ou
 remake it on every run (as overlaps did before run 172). The output is now sorted by start before the timing steps,
 in the plugin and in the engine's translate_cues. The fuzz is kept as a test (2,000 lists, TranslatorFuzzTests),
 with the case found as its own test in both; all three fail on the old code.
+
+## Run 184 — transcript chain fuzzing: no fault found (2026-12-26)
+
+As run 183 did for the translator, the whole chain after the speech model: 8,000 random word streams (up to 60
+words, pauses up to 4 s, words up to 3 s long, a fifth of zero length, overlapping times, repeated starts, a quarter
+shuffled) through CueBuilder.Build, Lyrics.Mark, ShotChanges.Snap (random cuts), BurnedIn.WithBurned (random signs)
+and CueTranslator with OpusMtTranslator's guards. At every stage: no crash, every line ending after it starts, start
+order, no negative time, no empty line, two lines at most. Nothing found; kept as TranscriptChainFuzzTests (1,500).
