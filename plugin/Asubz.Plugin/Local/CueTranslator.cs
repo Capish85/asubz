@@ -37,6 +37,18 @@ public static class CueTranslator
 {
     private static readonly string[] End = { ".", "?", "!", "…", "\"", "”" };
 
+    /// <summary>A sentence carried over to the next line: "I was going to..." / "...the store", or a next line that
+    /// starts in lower case. One unit then, not two halves each translated alone (run 177: about 70 of 4,400 .bench lines;
+    /// "de goda, gammaldags värderingarna" where the halves lost "goda").</summary>
+    public static bool Continues(IReadOnlyList<Cue> cues, int i)
+    {
+        if (i + 1 >= cues.Count) return false;
+        var a = cues[i].Text.Replace('\n', ' ').TrimEnd();
+        var b = cues[i + 1].Text.TrimStart();
+        if (!(a.EndsWith("...", StringComparison.Ordinal) || a.EndsWith('…'))) return false;
+        return b.StartsWith("...", StringComparison.Ordinal) || b.StartsWith('…') || (b.Length > 0 && char.IsLower(b[0]));
+    }
+
     public static List<List<int>> Units(IReadOnlyList<Cue> cues)
     {
         var units = new List<List<int>>();
@@ -46,7 +58,7 @@ public static class CueTranslator
             cur.Add(i);
             var flat = cues[i].Text.Replace('\n', ' ').TrimEnd();
             var gap = i + 1 < cues.Count ? cues[i + 1].Start - cues[i].End : 99;
-            if (End.Any(e => flat.EndsWith(e, StringComparison.Ordinal)) || gap > 1.5 || cur.Count >= 4)
+            if ((End.Any(e => flat.EndsWith(e, StringComparison.Ordinal)) && !Continues(cues, i)) || gap > 1.5 || cur.Count >= 4)
             {
                 units.Add(cur); cur = new List<int>();
             }

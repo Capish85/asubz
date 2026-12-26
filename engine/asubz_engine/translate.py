@@ -28,13 +28,19 @@ def unload():
     global _tr, _sp
     _tr = _sp = None
 
+def _continues(cues: list[Cue], i: int) -> bool:
+    """CueTranslator.Continues: "I was going to..." / "...the store" (or a next line in lower case) is one sentence (run 177)."""
+    if i + 1 >= len(cues): return False
+    a, b = cues[i].text.replace("\n", " ").rstrip(), cues[i + 1].text.lstrip()
+    return a.endswith(("...", "…")) and (b.startswith(("...", "…")) or (b[:1].islower()))
+
 def _units(cues: list[Cue]) -> list[list[int]]:
     units, cur = [], []
     for i, c in enumerate(cues):
         cur.append(i)
         flat = c.text.replace("\n", " ").rstrip()
         gap = cues[i + 1].start - c.end if i + 1 < len(cues) else 99
-        if flat.endswith(_END) or gap > 1.5 or len(cur) >= 4:
+        if (flat.endswith(_END) and not _continues(cues, i)) or gap > 1.5 or len(cur) >= 4:
             units.append(cur); cur = []
     if cur: units.append(cur)
     return units

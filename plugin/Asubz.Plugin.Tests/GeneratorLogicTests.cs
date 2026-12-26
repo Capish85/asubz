@@ -533,3 +533,16 @@ public class EngineFeatureTests
         Assert.Equal(expected, EngineClient.HasFeature(doc.RootElement, "styles"));
     }
 }
+
+
+public class ContinuedSentenceTests
+{
+    [Fact]
+    public void A_sentence_carried_over_after_dots_is_translated_as_one()
+    {
+        var cues = new List<Asubz.Plugin.Local.Cue> { new(1, 2, "I was going to..."), new(2.1, 3, "...the store."),
+            new(3.1, 4, "Wait..."), new(4.1, 5, "What?"), new(5.1, 6, "You know..."), new(6.1, 7, "maybe not.") };
+        Assert.Equal(new[] { new[] { 0, 1 }, new[] { 2 }, new[] { 3 }, new[] { 4, 5 } },
+            Asubz.Plugin.Local.CueTranslator.Units(cues).Select(u => u.ToArray()).ToArray());
+    }
+}

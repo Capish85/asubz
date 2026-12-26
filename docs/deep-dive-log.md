@@ -2215,3 +2215,14 @@ file kept its wrong timing and nothing was logged (FixEnglishFile returns quietl
 the translations were timed right. Retime now reads a file with a UTF-16 byte-order mark (little or big endian) as
 UTF-16 and writes it back the same, mark included. Tests: both byte orders shifted by a second, mark and text kept;
 both fail on the old code.
+
+## Run 177 — a sentence carried over after "..." is translated as one (2026-12-26)
+
+CueTranslator.Units ended a unit at any end mark, "..." and "…" included, so "Is it all you see today..." /
+"...violence in movies" went to the translator as two halves. Continues() now keeps them one unit when a line ends
+in dots and the next starts with dots or in lower case (still at most 4 cues, no gap over 1.5 s). About 70 of the
+4,400 .bench English lines (fg 28, scar 17). chrF++ against the official Swedish moves within noise (fg 62.70 → 62.82,
+scar 70.20 → 70.25, ad 62.42 → 62.37; removing the dots at the join: 62.81 / 70.39 / 62.14), but the changed lines read
+better: "de goda, gammaldags värderingarna" where the halves lost "goda", "slå bronsåldern i röven vilken dag som
+helst" for a cut-off idiom, "Jag väntade mig inte att se er båda här" for a truncated line. Dots kept as written. The
+engine's _units the same (_continues). Tests: Units in the plugin, _units in the engine.

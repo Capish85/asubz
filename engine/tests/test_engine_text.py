@@ -307,3 +307,9 @@ def test_health_lists_the_styles_feature():
     import inspect
     from asubz_engine import server
     assert '"features": ["styles"]' in inspect.getsource(server.health)
+
+
+def test_a_sentence_carried_over_after_dots_is_one_unit():
+    from asubz_engine.translate import _units
+    from asubz_engine.cues import Cue
+    assert _units([Cue(1, 2, "I was going to..."), Cue(2.1, 3, "...the store."), Cue(3.1, 4, "Wait..."), Cue(4.1, 5, "What?")]) == [[0, 1], [2], [3]]
