@@ -2332,3 +2332,12 @@ still works, one with control characters is refused with a message. Numbers: Cpu
 and is capped at the core count; the allowed hours are clamped to 0-23, a window past midnight works, equal hours mean
 all day; MaxItemsPerRun and RunHourLimit 0 mean no limit; the log size has a 1 MB floor and backups 0-20; the job
 timeout has a 5-minute floor. No change.
+
+## Run 189 — state files survive an interrupted save (2026-12-26)
+
+StoreFile (generated.json, failures, quality) wrote a .tmp and moved it over the file, but without flushing it to
+disk first: after a power cut some file systems leave the moved file empty. A damaged generated.json then meant
+starting over, and Asubz took its own subtitles for the user's: never replaced when the video is upgraded, never
+checked. Now the .tmp is flushed to disk before the move, the file it replaces is kept as .bak, and a damaged or empty
+file loads the .bak (still copied to .bad for inspection). Tests: a broken and an empty generated.json fall back to
+the previous save; without a .bak it starts over as before. The first two fail on the old code.

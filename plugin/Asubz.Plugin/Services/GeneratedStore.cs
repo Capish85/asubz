@@ -36,7 +36,15 @@ public static class PathCompare
 /// <summary>Load/save of the plugin's small JSON state files.</summary>
 internal static class StoreFile
 {
+    /// <summary>The saved entries; when the file is damaged or missing, the copy kept by the save before (run 189: losing
+    /// the list of generated files made Asubz take its own subtitles for the user's, never replaced after an upgrade).</summary>
     public static Dictionary<string, T> Load<T>(string file)
+    {
+        if (TryLoad<T>(file, keepBad: true) is { } d) return d;
+        return TryLoad<T>(file + ".bak", keepBad: false) ?? new(PathCompare.Comparer);
+    }
+
+    private static Dictionary<string, T>? TryLoad<T>(string file, bool keepBad)
     {
         try
         {
@@ -46,19 +54,26 @@ internal static class StoreFile
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
             // keep the damaged file for inspection instead of overwriting it with the next save
-            try { File.Copy(file, file + ".bad", overwrite: true); } catch (Exception) { /* best effort */ }
+            if (keepBad) try { File.Copy(file, file + ".bad", overwrite: true); } catch (Exception) { /* best effort */ }
         }
-        return new(PathCompare.Comparer);
+        return null;
     }
 
-    /// <summary>Writes atomically. False when the data folder can't be written (disk full, permissions): the state stays
-    /// in memory, and a finished subtitle must never fail because its bookkeeping could not be saved.</summary>
+    /// <summary>Writes atomically: the new text is on the disk before it replaces the file (a power cut can't leave an
+    /// empty one), and the file it replaces is kept as .bak. False when the data folder can't be written (disk full,
+    /// permissions): the state stays in memory, and a finished subtitle must never fail because its bookkeeping could not
+    /// be saved.</summary>
     public static bool TrySave<T>(string file, Dictionary<string, T> entries)
     {
         var tmp = file + ".tmp";
         try
         {
-            File.WriteAllText(tmp, JsonSerializer.Serialize(entries, new JsonSerializerOptions { WriteIndented = true }));
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                JsonSerializer.Serialize(fs, entries, new JsonSerializerOptions { WriteIndented = true });
+                fs.Flush(flushToDisk: true);
+            }
+            if (File.Exists(file)) try { File.Copy(file, file + ".bak", overwrite: true); } catch (IOException) { /* no backup this time */ }
             File.Move(tmp, file, overwrite: true);
             return true;
         }
@@ -119,7 +134,7 @@ public sealed class GeneratedStore
     {
         Directory.CreateDirectory(folder);
         _file = Path.Combine(folder, "generated.json");
-        _entries = StoreFile.Load<Entry>(_file);   // damaged: kept as .bad, start over (old files of ours count as someone else's)
+        _entries = StoreFile.Load<Entry>(_file);   // damaged: kept as .bad, the previous save (.bak) used, else start over (old files of ours count as someone else's)
     }
 
     private bool _learned;

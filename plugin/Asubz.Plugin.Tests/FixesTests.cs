@@ -276,3 +276,40 @@ public class MemoryTests
         Assert.True(SubtitleGenerator.SpeechMemoryNeeded(16000L * 7200) > SubtitleGenerator.SpeechMemoryNeeded(0));
     }
 }
+
+public class StoreBackupTests
+{
+    [Theory]
+    [InlineData("{ \"broken")]
+    [InlineData("")]                 // what a power cut can leave
+    public void A_damaged_list_of_generated_files_falls_back_to_the_previous_save(string damage)
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-bak").FullName;
+        try
+        {
+            var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "video");
+            var a = Path.Combine(dir, "Film.sv.srt"); File.WriteAllText(a, "1\n00:00:01,000 --> 00:00:02,000\nHej.\n");
+            var b = Path.Combine(dir, "Film.es.srt"); File.WriteAllText(b, "1\n00:00:01,000 --> 00:00:02,000\nHola.\n");
+            var store = new Asubz.Plugin.Services.GeneratedStore(dir);
+            store.Record(a, media, "sv", File.ReadAllText(a));
+            store.Record(b, media, "es", File.ReadAllText(b));   // the save before this one is kept as .bak
+            File.WriteAllText(Path.Combine(dir, "generated.json"), damage);
+            var again = new Asubz.Plugin.Services.GeneratedStore(dir);
+            Assert.True(again.IsOurs(a));    // from the backup
+            Assert.True(File.Exists(Path.Combine(dir, "generated.json.bad")) || damage.Length == 0);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void Without_a_backup_a_damaged_list_starts_over()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-bak").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "generated.json"), "{ \"broken");
+            Assert.False(new Asubz.Plugin.Services.GeneratedStore(dir).IsOurs(Path.Combine(dir, "x.srt")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
