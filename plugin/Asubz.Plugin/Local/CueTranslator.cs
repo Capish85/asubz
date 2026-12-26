@@ -1,5 +1,21 @@
 namespace Asubz.Plugin.Local;
 
+/// <summary>A cue shown wholly in italics (narration, a voice off screen, a phone call), marked "&lt;i&gt;…&lt;/i&gt;" by
+/// <see cref="Services.EnglishText.Reader"/>: the tags stay out of the translation, which is set in italics again (run 169).</summary>
+public static class Italics
+{
+    public static bool IsWhole(string text)
+    {
+        var t = text.Trim();
+        return t.Length > 7 && t.StartsWith("<i>", StringComparison.Ordinal) && t.EndsWith("</i>", StringComparison.Ordinal)
+               && t.IndexOf("<i>", 3, StringComparison.Ordinal) < 0;
+    }
+
+    public static string Strip(string text) => IsWhole(text) ? text.Trim()[3..^4].Trim() : text;
+
+    public static string Wrap(string text) => $"<i>{text}</i>";
+}
+
 /// <summary>Cue-aware translation (port of engine/asubz_engine/translate.py, keep the two in step): cues are grouped
 /// into sentence units so a sentence split over two cues is translated whole, then the translated words are spread
 /// back over the original cues by length. Timing never changes; empty parts merge into the previous cue.</summary>
@@ -114,12 +130,14 @@ public static class CueTranslator
     /// Lyrics ("♪ … ♪") are translated without the marks, apart from the spoken lines round them, and marked again.
     public static List<Cue> Translate(IReadOnlyList<Cue> original, Func<IReadOnlyList<string>, string[]> translate)
     {
-        var sung = original.Select(c => Lyrics.IsMarked(c.Text) && Lyrics.Strip(c.Text) != c.Text).ToArray();
-        var cues = original.Select((c, i) => sung[i] ? new Cue(c.Start, c.End, Lyrics.Strip(c.Text)) : c).ToList();
+        var italic = original.Select(c => Italics.IsWhole(c.Text)).ToArray();
+        var plain = original.Select((c, i) => italic[i] ? new Cue(c.Start, c.End, Italics.Strip(c.Text)) : c).ToList();
+        var sung = plain.Select(c => Lyrics.IsMarked(c.Text) && Lyrics.Strip(c.Text) != c.Text).ToArray();
+        var cues = plain.Select((c, i) => sung[i] ? new Cue(c.Start, c.End, Lyrics.Strip(c.Text)) : c).ToList();
         var units = new List<List<int>>();
-        foreach (var u in Units(cues))   // a unit never mixes sung and spoken lines
+        foreach (var u in Units(cues))   // a unit never mixes sung and spoken lines, nor italic and upright ones
             for (var p = 0; p < u.Count; p++)
-                if (p == 0 || sung[u[p]] != sung[u[p - 1]]) units.Add(new List<int> { u[p] }); else units[^1].Add(u[p]);
+                if (p == 0 || sung[u[p]] != sung[u[p - 1]] || italic[u[p]] != italic[u[p - 1]]) units.Add(new List<int> { u[p] }); else units[^1].Add(u[p]);
         var texts = units.Select(u => string.Join(' ', u.Select(i => cues[i].Text.Replace('\n', ' ')))).ToList();
         var hyp = translate(texts);
         var outp = cues.Select(c => new Cue(c.Start, c.End, c.Text)).ToList();
@@ -130,7 +148,15 @@ public static class CueTranslator
             for (var p = 0; p < u.Count; p++)
                 outp[u[p]] = new Cue(cues[u[p]].Start, cues[u[p]].End, sung[u[p]] && parts[p].Trim().Length > 0 ? Lyrics.Wrap(CueBuilder.Wrap(parts[p])) : CueBuilder.Wrap(parts[p]));
         }
-        return ReadingTime(SplitLong(MergeEmpty(outp)));
+        var res = ReadingTime(SplitLong(MergeEmpty(outp)));
+        if (italic.Any(x => x))
+            foreach (var c in res)   // after merging and splitting: the style of the English cue under the cue's middle
+            {
+                var mid = (c.Start + c.End) / 2;
+                var k = cues.FindIndex(x => x.Start <= mid && mid < x.End);
+                if (k >= 0 && italic[k]) c.Text = Italics.Wrap(c.Text);
+            }
+        return res;
     }
 
     /// <summary>A translation too long for two lines of <see cref="CueBuilder.MaxCharsLine"/> (Wrap then gives two

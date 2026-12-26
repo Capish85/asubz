@@ -112,6 +112,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     [GeneratedRegex(@"^(-\s*)?[A-Z][A-Z0-9 .'\-]{0,24}:(?!\d)\s*")] private static partial Regex SpeakerLabel();
     [GeneratedRegex(@"\s{2,}")] private static partial Regex Spaces();
     [GeneratedRegex(@"^>{2,3}\s*")] private static partial Regex CaptionSpeaker();
+    [GeneratedRegex(@"^\s*(<i>[^<]*(<(?!/?i>)[^<]*)*</i>\s*)+$", RegexOptions.IgnoreCase)] private static partial Regex WhollyItalic();
     [GeneratedRegex(@"^-(?=[\p{L}""'¿¡])")] private static partial Regex AttachedDash();
     [GeneratedRegex(@"(?<![\p{L}'’\d])m(\s+-?\d+(\.\d+)?){2}(\s+([mnlbspc]|-?\d+(\.\d+)?)(?![\p{L}\d]))*")] private static partial Regex AssDrawing();
 
@@ -197,11 +198,17 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             {
                 return (null, $"could not read them: {x.Message.Split('\n')[0]}");
             }
-            var cues = raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
+            var kept = raw.Select(c => (Cue: new Cue(c.Start, c.End, Clean(c.Text)), Italic: WhollyItalic().IsMatch(c.Text)))
+                .Where(x => x.Cue.Text.Length > 0 && x.Cue.End > x.Cue.Start).ToList();
+            var cues = kept.Select(x => x.Cue).ToList();
+            var italic = kept.Select(x => x.Italic).ToList();   // same order as cues, through the steps below
             // closed captions in capitals: sentence case first, the translations score ~9 chrF++ points better (run 165)
             if (MostlyCapitals(cues)) cues = cues.Select(c => new Cue(c.Start, c.End, SentenceCase(c.Text))).ToList();
             var why = Unusable(cues, runTimeTicks);
-            return why is null ? (cues, "") : (null, why);
+            if (why is not null) return (null, why);
+            // lines wholly in italics stay italic in the translations (run 169: 163 of Dune's 1,285 lines)
+            if (italic.Contains(true)) cues = cues.Select((c, i) => italic[i] ? new Cue(c.Start, c.End, Italics.Wrap(c.Text)) : c).ToList();
+            return (cues, "");
         }
 
         /// <summary>A forced track's lines (a few, by design: not checked for covering the video). Null when unreadable.</summary>

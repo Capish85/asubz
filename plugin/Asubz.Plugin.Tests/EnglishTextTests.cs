@@ -218,3 +218,43 @@ public class AttachedDashTests
             CueBuilder.Wrap("- Är skyddsanordningen fortfarande aktuell? - Runt klockan."));
     }
 }
+
+public class ItalicLinesTests
+{
+    [Fact]
+    public void Italic_lines_are_translated_without_tags_and_come_back_italic()
+    {
+        var seen = new List<string>();
+        var cues = new List<Cue> { new(1, 3, "Where are you going?"), new(3.2, 6, "<i>I knew then that he was lying.</i>"), new(6.2, 8, "Home.") };
+        var o = CueTranslator.Translate(cues, t => { seen.AddRange(t); return t.Select(x => x.ToUpperInvariant()).ToArray(); });
+        Assert.DoesNotContain(seen, s => s.Contains('<'));
+        Assert.Equal(3, seen.Count);   // the italic line is a unit of its own
+        Assert.Equal("WHERE ARE YOU GOING?", o[0].Text);
+        Assert.Equal("<i>I KNEW THEN THAT HE WAS LYING.</i>", o[1].Text.Replace('\n', ' '));
+        Assert.Equal("HOME.", o[2].Text);
+    }
+
+    [Fact]
+    public void The_reader_marks_only_wholly_italic_lines()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-italic").FullName;
+        try
+        {
+            var srt = Path.Combine(dir, "Film.en.srt");
+            var lines = Enumerable.Range(0, 40).Select(i => i switch
+            {
+                3 => "<i>Long ago, on a desert world,</i>\n<i>a war began.</i>",
+                5 => "He said <i>never</i> again.",
+                _ => $"This is the line number {i} of the film's dialogue.",
+            });
+            File.WriteAllText(srt, string.Concat(lines.Select((l, i) => $"{i + 1}\n00:00:{i:00},000 --> 00:00:{i:00},900\n{l}\n\n")));
+            var (got, why) = new EnglishText.Reader("ffmpeg", dir).ReadAsync(Path.Combine(dir, "Film.mkv"),
+                new EnglishText(null, srt, "Film.en.srt", false), null, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.True(got is not null, why);
+            Assert.Equal("<i>Long ago, on a desert world,\na war began.</i>", got![3].Text);
+            Assert.Equal("He said never again.", got[5].Text);   // italics inside a line: not marked
+            Assert.Equal(1, got.Count(c => c.Text.StartsWith("<i>")));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

@@ -2133,3 +2133,14 @@ the spoken lines round them and sent to the translator marks and all (Strip alre
 again; Clean drops a line of only ♫ as it did ♪ and #. The engine's translate.py (_is_marked, _strip_notes) the same.
 Tests: all four mark styles through CueTranslator with a recording translator; the engine's _is_marked. CI green for
 runs 166-167.
+
+## Run 169 — lines wholly in italics stay italic in the translations (2026-12-26)
+
+EnglishText.Clean removes every tag, so narration, voices off screen and phone calls set in italics lost them in the
+Swedish and Spanish. Of the six .bench English files only Dune: Part One's uses italics: 163 of 1,285 lines wholly,
+23 partly. The reader now marks a line that is wholly italic (after the English check, so the tags can't sway it);
+CueTranslator translates it as a unit of its own without the tags, and after merging and splitting sets each output
+cue in italics whose middle falls in an italic English cue. Italics inside a line are still dropped. The GPU engine
+gets the English without tags (an engine older than this would translate them as text). Dune to Swedish: 162 italic
+English cues (one is empty after cleaning), 162 italic Swedish ones, no stray tags. Tests: the reader on an .srt file,
+CueTranslator with a recording translator (no "<" reaches it).
