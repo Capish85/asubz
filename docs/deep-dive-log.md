@@ -2248,3 +2248,18 @@ from words that aren't common: Ejamis, Raban, Stogar, Garney, Channi, chai...). 
 cast: Parakeet 4,460 -> 4,461, Cohere 5,208 -> 5,209; the film's own cast unchanged (4,461; 5,209, the same as before
 this change). Test: "Let's" and "lies?" kept with Leto and Liet in the cast, "Raban," still fixed. Full suite also run
 at full parallelism, as CI does: 501 pass.
+
+## Run 180 — cue end timing against a film's official subtitles: measured, no change (2026-12-26)
+
+Open since run 35 (which measured starts): cue ends on a real film. Dune: Part Two, transcript words through
+CueBuilder.Build, each cue paired with the official line it overlaps most (at least half its length):
+
+| | pairs | start, ours − official (p10 / median / p90) | end, ours − official | ours: end after last word | official: end after our last word |
+|---|---|---|---|---|---|
+| Parakeet | 707 of 963 | −0.43 / −0.19 / +0.32 | −0.28 / +0.29 / +0.94 | +0.08 / +0.12 / +0.72 | −0.81 / −0.06 / +0.88 |
+| Cohere | 872 of 1,144 | −0.37 / −0.12 / +0.08 | −0.58 / −0.06 / +0.38 | +0.12 / +0.12 / +0.44 | −0.14 / +0.23 / +0.80 |
+
+With Cohere's words our ends are within 0.06 s of the official ones (median); the official lines hold about 0.1 s
+longer after the last word (0.23 against our 0.12). Parakeet's later ends come from line breaks, not the tail: the
+official line often ends before our last word, which belongs to their next line. A longer tail is a style choice,
+as the lead-in was (run 35): not changed without the user.
