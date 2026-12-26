@@ -83,6 +83,16 @@ public sealed class AsubzController : ControllerBase
         await _auto.GenerateNowAsync(itemId, HttpContext?.RequestAborted ?? CancellationToken.None).ConfigureAwait(false) is { } why
             ? BadRequest(new { problem = why }) : Accepted();
 
+    /// <summary>Make one movie's, episode's, season's or show's subtitles again (Asubz's own unchanged files); 400 with the
+    /// reason when nothing can be done.</summary>
+    [HttpPost("Remake/{itemId}")]
+    public async Task<ActionResult<object>> RemakeNow([FromRoute] Guid itemId)
+    {
+        var r = await _auto.RemakeNowAsync(itemId, HttpContext?.RequestAborted ?? CancellationToken.None).ConfigureAwait(false);
+        return r.Problem is { } why ? BadRequest(new { problem = why, removed = r.Removed, kept = r.Kept })
+                                    : Ok(new { removed = r.Removed, kept = r.Kept, videos = r.Videos });
+    }
+
     public sealed record FailureDto(string Path, int Attempts, bool Skipped, string LastError, DateTime LastAttemptUtc);
 
     [HttpGet("Failures")]

@@ -361,6 +361,69 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         return null;
     }
 
+    /// <summary>What <see cref="RemakeNowAsync"/> did: why nothing could be done, or how many of Asubz's files were removed,
+    /// how many were kept because someone edited them, and how many videos are being made again.</summary>
+    public sealed record RemakeResult(string? Problem, int Removed = 0, int Kept = 0, int Videos = 0);
+
+    /// <summary>"Make again" for a movie, an episode, a season or a whole show: removes Asubz's own unchanged subtitles of
+    /// each video (never a file someone edited, nor anyone else's), lets subtitles the user deleted be made again, and
+    /// makes the missing ones right away, as "Generate now" does. The engine is checked first, so nothing is removed
+    /// while it can't make them again.</summary>
+    public async Task<RemakeResult> RemakeNowAsync(Guid id, CancellationToken ct)
+    {
+        if (Plugin.Instance?.Configuration is not { } cfg) return new("Asubz is not initialised");
+        var root = _library.GetItemById(id);
+        if (root is null) return new("item not found");
+        var videos = root is Video ? new List<BaseItem> { root }
+            : _library.GetItemList(new InternalItemsQuery
+            {
+                AncestorIds = new[] { root.Id },
+                IncludeItemTypes = new[] { Jellyfin.Data.Enums.BaseItemKind.Episode, Jellyfin.Data.Enums.BaseItemKind.Movie },
+                IsVirtualItem = false,
+                Recursive = true,
+            }).ToList();
+        var items = videos.SelectMany(v => ItemRefresher.WithVersions(v, _library)).DistinctBy(i => i.Id).Where(SubtitleGenerator.IsCandidate)
+            .OrderBy(i => i.ParentIndexNumber ?? 0).ThenBy(i => i.IndexNumber ?? 0).ThenBy(i => i.Path, StringComparer.Ordinal).ToList();
+        if (items.Count == 0) return new("no video file Asubz can process here (only movies and episodes; no disc folders, .strm or multi-part films)");
+        EngineClient? engine;
+        try { engine = _generator.CreateEngine(cfg); }
+        catch (EngineUnavailableException e) { return new(e.Message); }
+        if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
+            return new($"the separate engine at {cfg.EngineUrl} does not answer, so nothing was removed (start it, or untick \"Use a separate Asubz engine\")");
+        var (removed, kept) = RemoveOwnSubtitles(items, cfg);
+        var todo = items.Where(i => _generator.Missing(i, cfg).Count > 0).ToList();
+        _log.LogInformation("Asubz: make again: {Removed} subtitle(s) removed, {Kept} edited one(s) kept, {Videos} video(s) queued", removed, kept, todo.Count);
+        if (todo.Count == 0)
+            return new(kept > 0 ? "every subtitle here was edited by someone or isn't Asubz's, so none was made again"
+                                : "nothing to make: the subtitles here aren't Asubz's (they were there before, or someone else made them)", removed, kept);
+        Start(todo, cfg);
+        return new(null, removed, kept, todo.Count);
+    }
+
+    /// <summary>Removes the videos' subtitles that Asubz made and nobody changed, in the languages it makes now, and lets
+    /// deleted ones be made again. Returns how many were removed and how many were kept because they were edited.</summary>
+    public (int Removed, int Kept) RemoveOwnSubtitles(IEnumerable<BaseItem> items, PluginConfiguration cfg)
+    {
+        int removed = 0, kept = 0;
+        var store = _generator.Generated;
+        // only languages it makes now: a file of a language unticked since (or one the GPU engine refuses) would be
+        // deleted and never made again
+        var makeable = SubtitleGenerator.MakeableLanguages(cfg);
+        foreach (var item in items)
+        {
+            var changed = false;
+            foreach (var (sub, e) in store.Snapshot().Where(kv => PathCompare.Comparer.Equals(kv.Value.Media, item.Path)
+                                                                  && makeable.Contains(SubtitleNaming.Normalize(kv.Value.Lang) ?? kv.Value.Lang)))
+            {
+                if (store.RemoveForRemake(sub)) { removed++; changed = true; }
+                else if (store.Check(sub) == GeneratedStore.State.Edited) kept++;
+            }
+            store.ForgetDeleted(item.Path);
+            if (changed) _refresher?.Refresh(item);   // the listing drops the removed files now
+        }
+        return (removed, kept);
+    }
+
     private string? Start(List<BaseItem> items, PluginConfiguration cfg)
     {
         foreach (var i in items) _generator.Failures.Clear(i.Path);   // asked for explicitly: try again even after 3 failures

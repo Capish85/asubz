@@ -115,4 +115,56 @@ public class WorkGateTests
         Assert.Contains("does not answer", why);
         Assert.Equal("item not found", await ap.GenerateNowAsync(Guid.NewGuid(), CancellationToken.None));   // cheap checks first
     }
+
+    private static (AutoProcessor, SubtitleGenerator, Mock<ILibraryManager>) MakeAgainSetup(PluginConfiguration cfg)
+    {
+        PluginWiringTests.EnsurePlugin(cfg);
+        var lib = new Mock<ILibraryManager>();
+        var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient());
+        var gen = new SubtitleGenerator(new Mock<IMediaSourceManager>().Object, new Mock<IMediaEncoder>().Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
+        return (new AutoProcessor(lib.Object, gen, null!, null!, NullLogger<AutoProcessor>.Instance), gen, lib);
+    }
+
+    [Fact]
+    public void Make_again_removes_only_asubz_unchanged_files_in_languages_it_makes_now()
+    {
+        var cfg = new PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = false };
+        var (ap, gen, _) = MakeAgainSetup(cfg);
+        var dir = Directory.CreateTempSubdirectory("asubz-again").FullName;
+        var film = new Movie { Id = Guid.NewGuid(), Path = Path.Combine(dir, "Film.mkv") };
+        File.WriteAllText(film.Path, "video");
+        const string Srt = "1\n00:00:01,000 --> 00:00:02,000\nHej.\n";
+        string Make(string name, string lang) { var p = Path.Combine(dir, name); File.WriteAllText(p, Srt); gen.Generated.Record(p, film.Path, lang, Srt); return p; }
+        var sv = Make("Film.sv.srt", "sv");
+        var edited = Make("Film.sv.hi.srt", "sv"); File.WriteAllText(edited, Srt + "\n2\n00:00:03,000 --> 00:00:04,000\nRättad.\n");
+        var es = Make("Film.es.srt", "es");                  // Spanish unticked since: not made again, so kept
+        var users = Path.Combine(dir, "Film.en.srt"); File.WriteAllText(users, Srt);   // not ours
+
+        var (removed, kept) = ap.RemoveOwnSubtitles(new[] { film }, cfg);
+
+        Assert.Equal((1, 1), (removed, kept));
+        Assert.False(File.Exists(sv));
+        Assert.True(File.Exists(edited));
+        Assert.True(File.Exists(es));
+        Assert.True(File.Exists(users));
+    }
+
+    [Fact]
+    public async Task Make_again_removes_nothing_while_the_separate_engine_does_not_answer()
+    {
+        var (ap, gen, lib) = MakeAgainSetup(new PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = false,
+            UseRemoteEngine = true, EngineUrl = "http://127.0.0.1:9" });
+        var dir = Directory.CreateTempSubdirectory("asubz-again2").FullName;
+        var film = new Movie { Id = Guid.NewGuid(), Path = Path.Combine(dir, "Film.mkv") };
+        File.WriteAllText(film.Path, "video");
+        lib.Setup(l => l.GetItemById(film.Id)).Returns(film);
+        var sv = Path.Combine(dir, "Film.sv.srt"); File.WriteAllText(sv, "1\n00:00:01,000 --> 00:00:02,000\nHej.\n");
+        gen.Generated.Record(sv, film.Path, "sv", File.ReadAllText(sv));
+
+        var r = await ap.RemakeNowAsync(film.Id, CancellationToken.None);
+
+        Assert.Contains("does not answer", r.Problem);
+        Assert.True(File.Exists(sv));
+        Assert.Equal("item not found", (await ap.RemakeNowAsync(Guid.NewGuid(), CancellationToken.None)).Problem);
+    }
 }

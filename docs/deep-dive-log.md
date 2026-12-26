@@ -2349,3 +2349,14 @@ empty would no longer match its recorded hash, so GeneratedStore would call it e
 be made again. The .tmp is now flushed to disk before the rename, as StoreFile does since run 189. Leftover .tmp files
 were already removed when an item finishes, whatever the outcome. Covered by the existing write tests (FixesTests,
 LibraryMonitorTests).
+
+## Run 191 — "Make again" for a movie, episode, season or whole show (2026-12-27)
+
+Asked for by the user: remaking one title's subtitles meant deleting the files by hand, then "Allow regenerating
+deleted subtitles" (for the whole library), then "Generate now" per episode. Now the Generate now tab also finds shows
+and seasons, and every result has "Make again" (POST Asubz/Remake/{id}): it checks the engine first (nothing is deleted
+while it can't make them again), removes Asubz's own unchanged subtitles of each video in the languages it makes now
+(edited files, other people's subtitles and languages unticked since are kept), clears the deleted mark for those
+videos, and queues them as Generate now does, in season/episode order. Found while writing the tests: the first draft
+would have deleted subtitles of an unticked language and never made them again. Tests: what is removed and kept; an
+engine that doesn't answer removes nothing.

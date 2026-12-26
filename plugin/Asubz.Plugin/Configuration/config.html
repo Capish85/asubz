@@ -148,11 +148,13 @@
                 <div class="az-tab" data-tab="generate">
                     <fieldset class="az-section">
                         <legend><i class="material-icons">play_circle</i>Generate now</legend>
-                        <label class="az-search"><i class="material-icons">search</i><input type="search" id="AsubzSearch" placeholder="Search movies and episodes…" autocomplete="off" /></label>
+                        <label class="az-search"><i class="material-icons">search</i><input type="search" id="AsubzSearch" placeholder="Search movies, shows and episodes…" autocomplete="off" /></label>
                         <div class="az-hint">Makes the subtitles for one movie or episode right away (after the item in progress, if any), without waiting
                             for the schedule, playback or the allowed hours. Also retries an item listed under failed items.
                             The same is on every video's page: <b>⋯ → Edit subtitles → Search</b>, pick a language, and choose
-                            "Make … subtitles with Asubz". Jellyfin then says the download is queued; the file appears when Asubz is done.</div>
+                            "Make … subtitles with Asubz". Jellyfin then says the download is queued; the file appears when Asubz is done.<br/>
+                            <b>Make again</b> (also for a whole show or season) deletes the subtitles Asubz made there and makes new ones right
+                            away, for example after changing the speech model. Files someone edited, and subtitles from elsewhere, are kept.</div>
                         <div class="az-list" id="AsubzSearchResults"></div>
                     </fieldset>
                 </div>
@@ -533,9 +535,11 @@
 
         // ── generate now ──
         function itemLabel(i) {
-            return i.Type === 'Episode'
-                ? (i.SeriesName || '') + ' S' + ('0' + (i.ParentIndexNumber || 0)).slice(-2) + 'E' + ('0' + (i.IndexNumber || 0)).slice(-2) + ' · ' + (i.Name || '')
-                : (i.Name || '') + (i.ProductionYear ? ' (' + i.ProductionYear + ')' : '');
+            if (i.Type === 'Episode')
+                return (i.SeriesName || '') + ' S' + ('0' + (i.ParentIndexNumber || 0)).slice(-2) + 'E' + ('0' + (i.IndexNumber || 0)).slice(-2) + ' · ' + (i.Name || '');
+            if (i.Type === 'Season') return (i.SeriesName || '') + ' · ' + (i.Name || '') + ' (all episodes)';
+            if (i.Type === 'Series') return (i.Name || '') + (i.ProductionYear ? ' (' + i.ProductionYear + ')' : '') + ' · whole show';
+            return (i.Name || '') + (i.ProductionYear ? ' (' + i.ProductionYear + ')' : '');
         }
         q('#AsubzSearch').addEventListener('input', function () {
             clearTimeout(searchTimer);
@@ -543,18 +547,33 @@
             if (term.length < 2) { searchSeq++; out.innerHTML = ''; return; }
             var mine = ++searchSeq;   // a slower, older search must not replace the newer one's results
             searchTimer = setTimeout(function () {
-                ApiClient.getItems(ApiClient.getCurrentUserId(), { SearchTerm: term, IncludeItemTypes: 'Movie,Episode', Recursive: true, Limit: 15 })
+                ApiClient.getItems(ApiClient.getCurrentUserId(), { SearchTerm: term, IncludeItemTypes: 'Movie,Series,Season,Episode', Recursive: true, Limit: 20 })
                     .then(function (r) {
                         if (mine !== searchSeq) return;
                         var items = r.Items || [];
                         out.innerHTML = items.length ? items.map(function (i) {
                             return '<div class="az-row"><div class="az-row-main">' + esc(itemLabel(i)) + '<div class="az-row-sub asubzGenResult"></div></div>' +
-                                '<button is="emby-button" type="button" class="raised asubzGen" data-id="' + esc(i.Id) + '"><span>Generate now</span></button></div>';
+                                (i.Type === 'Movie' || i.Type === 'Episode' ? '<button is="emby-button" type="button" class="raised asubzGen" data-id="' + esc(i.Id) + '"><span>Generate now</span></button>' : '') +
+                                '<button is="emby-button" type="button" class="raised asubzRemake" data-id="' + esc(i.Id) + '" data-name="' + esc(itemLabel(i)) + '"><span>Make again</span></button></div>';
                         }).join('') : '<div class="az-row"><div class="az-row-main">Nothing found.</div></div>';
                     });
             }, 300);
         });
         q('#AsubzSearchResults').addEventListener('click', function (e) {
+            var m = e.target.closest ? e.target.closest('.asubzRemake') : null;
+            if (m) {
+                if (!confirm('Make the subtitles of "' + m.getAttribute('data-name') + '" again?\n\nAsubz deletes the subtitle files it made there and makes new ones right away. ' +
+                             'Files someone edited, and subtitles that came from elsewhere, are kept.')) return;
+                var out = m.parentNode.querySelector('.asubzGenResult'); out.textContent = 'Starting…';
+                ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Remake/' + m.getAttribute('data-id')), dataType: 'json' }).then(function (r) {
+                    out.textContent = 'Started: ' + r.removed + ' subtitle file(s) removed' + (r.kept ? ', ' + r.kept + ' edited one(s) kept' : '') +
+                        '; ' + r.videos + ' video(s) being made again (see the Overview tab).'; refresh();
+                }, function (r) {
+                    if (r && r.json) r.json().then(function (j) { out.textContent = 'Not started: ' + (j.problem || 'error'); }, function () { out.textContent = 'Not started'; });
+                    else out.textContent = 'Not started';
+                });
+                return;
+            }
             var b = e.target.closest ? e.target.closest('.asubzGen') : null; if (!b) return;
             var res = b.parentNode.querySelector('.asubzGenResult'); res.textContent = 'Starting…';
             ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Generate/' + b.getAttribute('data-id')) }).then(function () {

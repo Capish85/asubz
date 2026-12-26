@@ -84,6 +84,10 @@ metadata folder for the item when the media folder is read-only); Jellyfin shows
 - Items that fail 3 times are listed on the plugin page and skipped until the file changes.
 - Background work stays out of the way: before each item it waits while someone is watching a video (on by default), and
   optionally only starts items within set hours (e.g. 01-07).
+- **Make again** on the plugin page: search a movie, episode, season or whole show and have its subtitles made again
+  right away, for example after switching speech model. Asubz deletes only the files it made itself in the languages it
+  makes now; files someone edited and subtitles from elsewhere are kept. If the separate engine doesn't answer, nothing
+  is deleted.
 - **Generate now** on the plugin page: search a movie or episode and make its subtitles right away, without waiting
   for the schedule, playback or the allowed hours (also retries an item that failed 3 times). The same from a video's own
   page: **⋯ → Edit subtitles → Search**, then "Make … subtitles with Asubz" (Jellyfin logs this as a subtitle that
