@@ -213,4 +213,60 @@ public class WorkGateTests
         Assert.True(File.Exists(Path.ChangeExtension(eps[1].Path, ".sv.srt")));
         Assert.True(File.Exists(Path.ChangeExtension(eps[2].Path, ".sv.srt")));
     }
+
+    private sealed class SwitchEngine : HttpMessageHandler
+    {
+        public volatile bool Up = true;
+        public int Health;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith("/v1/health") && Interlocked.Increment(ref Health) > 0 && Up
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("{\"status\":\"ok\"}") }
+                : new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Queued_make_again_episodes_lose_their_old_files_only_when_the_engine_answers(bool engineUp)
+    {
+        // runs 202 and 204: removed when the queue reaches them, after the engine check
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = false,
+            UseRemoteEngine = true, EngineUrl = "http://engine.invalid:8765", AutoProcessNewItems = false });
+        var engine = new SwitchEngine();
+        var lib = new Mock<ILibraryManager>();
+        var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(engine, false));
+        var gen = new SubtitleGenerator(new Mock<IMediaSourceManager>().Object, new Mock<IMediaEncoder>().Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
+        var gate = new WorkGate(new Mock<ISessionManager>().Object, NullLogger<WorkGate>.Instance);
+        var ap = new AutoProcessor(lib.Object, gen, null!, gate, NullLogger<AutoProcessor>.Instance) { SizeCheck = TimeSpan.FromMilliseconds(20) };
+        var dir = Directory.CreateTempSubdirectory("asubz-showq").FullName;
+        var show = new MediaBrowser.Controller.Entities.TV.Series { Id = Guid.NewGuid(), Path = dir };
+        var eps = Enumerable.Range(1, 2).Select(n =>
+        {
+            var e = new MediaBrowser.Controller.Entities.TV.Episode { Id = Guid.NewGuid(), Path = Path.Combine(dir, $"Show S01E0{n}.mkv"), ParentIndexNumber = 1, IndexNumber = n };
+            File.WriteAllText(e.Path, "video"); File.SetLastWriteTimeUtc(e.Path, DateTime.UtcNow.AddHours(-1));   // settled
+            var sv = Path.ChangeExtension(e.Path, ".sv.srt"); const string Srt = "1\n00:00:01,000 --> 00:00:02,000\nHej.\n";
+            File.WriteAllText(sv, Srt); gen.Generated.Record(sv, e.Path, "sv", Srt);
+            lib.Setup(l => l.GetItemById(e.Id)).Returns(e);
+            return e;
+        }).ToList();
+        lib.Setup(l => l.GetItemById(show.Id)).Returns(show);
+        lib.Setup(l => l.GetItemList(It.IsAny<MediaBrowser.Controller.Entities.InternalItemsQuery>())).Returns(eps.Cast<MediaBrowser.Controller.Entities.BaseItem>().ToList());
+        var second = Path.ChangeExtension(eps[1].Path, ".sv.srt");
+
+        Assert.Null((await ap.RemakeNowAsync(show.Id, CancellationToken.None)).Problem);
+        Assert.True(File.Exists(second));
+        engine.Up = engineUp;
+        await Task.Delay(500);   // the first episode's own run asks the engine too
+        var before = Volatile.Read(ref engine.Health);
+        await ap.StartAsync(CancellationToken.None);
+        try
+        {
+            // until the queue has asked the engine about the second episode (and, when up, removed its file)
+            for (var i = 0; i < 100 && Volatile.Read(ref engine.Health) == before; i++) await Task.Delay(50);
+            for (var i = 0; i < 40 && engineUp && File.Exists(second); i++) await Task.Delay(50);
+            await Task.Delay(200);
+            Assert.Equal(!engineUp, File.Exists(second));
+        }
+        finally { await ap.StopAsync(CancellationToken.None); }
+    }
 }

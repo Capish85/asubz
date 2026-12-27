@@ -197,6 +197,9 @@ public sealed class AutoProcessor : IHostedService, IDisposable
 
     public static readonly TimeSpan SizeCheckInterval = TimeSpan.FromSeconds(30);
 
+    /// <summary>The wait between two looks at a new file's size (tests shorten it).</summary>
+    public TimeSpan SizeCheck { get; init; } = SizeCheckInterval;
+
     /// <summary>A video Jellyfin hasn't read yet (no streams listed) is tried again this often, up to this many times.</summary>
     public static TimeSpan NotReadyDelay { get; set; } = TimeSpan.FromMinutes(2);
     public const int NotReadyAttempts = 10;
@@ -245,7 +248,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                     var size = first.Exists ? first.Length : -1;
                     for (var i = 0; i < 120; i++)   // up to an hour
                     {
-                        await Task.Delay(SizeCheckInterval, ct).ConfigureAwait(false);
+                        await Task.Delay(SizeCheck, ct).ConfigureAwait(false);
                         var f = new FileInfo(item.Path);
                         if (IsStable(size, f, DateTime.UtcNow)) break;
                         size = f.Exists ? f.Length : -1;
@@ -254,9 +257,8 @@ public sealed class AutoProcessor : IHostedService, IDisposable
 
                     await _gate.WaitAsync(ct).ConfigureAwait(false);   // nobody watching, inside the allowed hours
                     var cfg = Plugin.Instance!.Configuration;
-                    bool remake; lock (_burstLock) remake = _remake.Remove(item.Id);
-                    if (remake) RemoveOwnSubtitles(new[] { item }, cfg);   // "Make again": its old files go only now (run 202)
-                    if (_generator.Missing(item, cfg).Count == 0)
+                    bool remake; lock (_burstLock) remake = _remake.Contains(item.Id);   // "Make again" (run 202)
+                    if (!remake && _generator.Missing(item, cfg).Count == 0)
                     {
                         // said out loud: a new video passed over in silence looks like a stuck queue (run 66: Ray Gunn and
                         // A Deadly Affair came with English, Swedish and Spanish built in)
@@ -279,6 +281,13 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                     {
                         EngineDown(newItem.Id, item.Path, "the engine is unreachable");
                         break;
+                    }
+                    if (remake)
+                    {
+                        // its old files go only now, with the engine known to answer: an engine down meanwhile must not
+                        // leave it with none until it is back (run 204); the mark stays for the retry until then
+                        lock (_burstLock) _remake.Remove(item.Id);
+                        RemoveOwnSubtitles(new[] { item }, cfg);
                     }
                     while (true)
                     {

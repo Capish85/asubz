@@ -2457,3 +2457,12 @@ stopped" messages are limited to once per reason per 6 h, and some reasons name 
 <id>", "has not started job <id> in 24 h") or an amount ("Tried to allocate 2.00 GiB"): different every time, so an
 outage sent one message per video. Reasons are now compared with 32-hex ids and numbers left out, and the list of
 reasons is cleared past 100. Test cases added to the existing rate-limit test; they fail on the old code.
+
+## Run 204 — a queued Make again episode keeps its files while the engine is down (2026-12-27)
+
+Run 202's removal when the queue reaches an item came before the engine check: an engine that went down after Make
+again was clicked left that episode with no subtitles until it came back (it is retried every so often). Now its old
+files go only after the engine has answered, and the mark stays for the retry. The removal is now tested end to end:
+the real queue and work gate, a stand-in engine that is up or down (SizeCheck, the wait between two looks at a new
+file's size, is an init property so the test needn't wait 30 s). Up: the second episode's file is replaced; down: it
+is kept. The down case fails with the old order.
