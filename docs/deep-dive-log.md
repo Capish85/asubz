@@ -2494,3 +2494,14 @@ shifted the backups once more and dropped the oldest, and after as many lines as
 gone. Now the current file is moved aside (asubz.log.rolling) first; when it is held open nothing has moved. A roll
 that stopped after that (a backup held open) is finished at the next one. Test: a reader holds the log open for five
 lines, both backups survive, and the roll happens once it is closed; it fails with the old order.
+
+## Run 207
+Same gap as run 190, in the model files: a downloaded model file (.part) and a weight file rebuilt for Cohere (1.5 GB
+.tmp) were renamed into place without being flushed to the disk, and both count as ready by their size alone. After a
+power cut such a file can have the right size but unwritten content; the load then fails, the hash check deletes it and
+it is fetched (up to 910 MB) or rebuilt again. Both are now flushed to the disk before the rename, as are the small
+graph and config files written next to them. The download and build tests run through the changed code; a power cut
+itself can't be tested.
+Checked and fine: resuming downloads (range ignored by the server, a resumed part that doesn't verify), the state
+files' load and save, the leftover .tmp of a subtitle that failed to be written (the caller removes it), the English
+subtitle timing fix (its kept copy isn't an .srt, so it can't be taken for a subtitle).

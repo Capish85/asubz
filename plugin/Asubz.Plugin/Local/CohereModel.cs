@@ -98,7 +98,11 @@ public static class CohereModel
     private static void WriteIfChanged(string path, byte[] data)
     {
         if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(data)) return;
-        File.WriteAllBytes(path + ".tmp", data);
+        using (var fs = new FileStream(path + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            fs.Write(data);
+            fs.Flush(flushToDisk: true);   // on the disk before the rename (run 207)
+        }
         File.Move(path + ".tmp", path, overwrite: true);
     }
 
@@ -160,6 +164,9 @@ public static class CohereModel
                     sha.AppendData(bytes);
                     dst.Write(bytes);
                 }
+                // on the disk before the rename: a file of the right size counts as built, and after a power cut one
+                // with unwritten content would fail every load until it is rebuilt (run 207)
+                dst.Flush(flushToDisk: true);
             }
             var hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
             if (hash != p.Sha256 || new FileInfo(tmp).Length != p.Size)

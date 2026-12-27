@@ -480,6 +480,10 @@ public sealed class ModelStore
                     if (have > 0) throw new IOException($"resumed download of {f.Name} did not verify; starting it over");
                     throw new InvalidDataException($"download of {f.Name} is corrupt (size {got}, sha256 {hash})");
                 }
+                // on the disk before the rename: after a power cut a file of the right size but unwritten content would
+                // count as downloaded, fail every load and be fetched again in full (run 207)
+                await dst.FlushAsync(ct).ConfigureAwait(false);
+                dst.Flush(flushToDisk: true);
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
