@@ -351,7 +351,10 @@ public sealed class SubtitleGenerator : IDisposable
                                       // "Swedish (Forced)", "Signs & Songs", "Commentary" in the title only: not the dialogue,
                                       // so not a reason to skip the language (run 67, as run 60 for the English source)
                                       && !EnglishText.NotDialogue(s, mediaPath)
-                                      && !(s.IsExternal && s.Path is not null && generated?.IsOurs(s.Path) == true))   // ours: judged below
+                                      && !(s.IsExternal && s.Path is not null && generated?.IsOurs(s.Path) == true)   // ours: judged below
+                                      // a file deleted since Jellyfin last listed the video (Make again, the check's remake,
+                                      // the user) isn't there; a share that's down proves nothing (run 192)
+                                      && !(s.IsExternal && s.Path is not null && PathCompare.IsGone(s.Path)))
             .Select(s => SubtitleNaming.Normalize(s.Language)
                          ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null))
             .OfType<string>().ToHashSet();

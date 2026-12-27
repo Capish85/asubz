@@ -2360,3 +2360,13 @@ while it can't make them again), removes Asubz's own unchanged subtitles of each
 videos, and queues them as Generate now does, in season/episode order. Found while writing the tests: the first draft
 would have deleted subtitles of an unticked language and never made them again. Tests: what is removed and kept; an
 engine that doesn't answer removes nothing.
+
+## Run 192 — a deleted subtitle that Jellyfin still lists no longer counts as present (2026-12-27)
+
+Missing() takes the languages a video has from Jellyfin's stored listing. "Make again" (run 191) and the check task's
+remake delete our file, forget it, queue a refresh and then ask what is missing, usually before the refresh has run:
+the deleted file was still listed, no longer ours, so it counted as present and nothing was made again (Make again
+would report "nothing to make" after deleting the files). A subtitle the user deleted since the last scan had the
+same effect. Now a listed external file that is gone (PathCompare.IsGone: a share that is down proves nothing) doesn't
+count. Test: a listed, deleted Film.sv.srt counts as missing, and as present once it exists; fails on the old code.
+An older test listed files it never created and now creates them.

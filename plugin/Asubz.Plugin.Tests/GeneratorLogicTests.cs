@@ -38,8 +38,11 @@ public class MissingLanguageTests
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
         var media = Path.Combine(dir, "Futurama - S01E02 - The Series Has Landed WEBDL-1080p.mkv"); File.WriteAllText(media, "");
-        MediaStream Ext(string? lang, string suffix, string? title = null) => new()
-            { Type = MediaStreamType.Subtitle, Language = lang, IsExternal = true, Title = title, Path = Path.ChangeExtension(media, suffix + ".srt") };
+        MediaStream Ext(string? lang, string suffix, string? title = null)
+        {
+            var p = Path.ChangeExtension(media, suffix + ".srt"); File.WriteAllText(p, "");   // listed files exist (run 192)
+            return new() { Type = MediaStreamType.Subtitle, Language = lang, IsExternal = true, Title = title, Path = p };
+        }
         // as Jellyfin stored them on the server: es-MX has no language, only the title "es-MX"
         var streams = new[] { Ext("eng", "en"), Ext(null, "es-MX", "es-MX"), Ext("swe", "sv") };
         Assert.Empty(SubtitleGenerator.Missing(streams, media, new PluginConfiguration()));

@@ -313,3 +313,25 @@ public class StoreBackupTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+public class StaleListingTests
+{
+    [Fact]
+    public void A_listed_subtitle_file_that_was_deleted_does_not_count_as_present()
+    {
+        // run 192: "Make again" and the check task delete our file and then ask what is missing before Jellyfin has
+        // refreshed the video, so its listing still shows the deleted file and nothing was made again
+        var dir = Directory.CreateTempSubdirectory("asubz-stale").FullName;
+        try
+        {
+            var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "video");
+            var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = false };
+            var gone = new MediaBrowser.Model.Entities.MediaStream { Type = MediaBrowser.Model.Entities.MediaStreamType.Subtitle, IsExternal = true,
+                Language = "swe", Path = Path.Combine(dir, "Film.sv.srt") };
+            Assert.Equal(new[] { "sv" }, Asubz.Plugin.Services.SubtitleGenerator.Missing(new[] { gone }, media, cfg));
+            File.WriteAllText(gone.Path, "1\n00:00:01,000 --> 00:00:02,000\nHej.\n");
+            Assert.Empty(Asubz.Plugin.Services.SubtitleGenerator.Missing(new[] { gone }, media, cfg));   // there: present
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
