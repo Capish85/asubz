@@ -39,11 +39,15 @@ public sealed class AsubzController : ControllerBase
         });
     }
 
-    /// <summary>Sends a test message to the webhook given (the settings page's value, saved or not).</summary>
+    public sealed record NotifyTestBody(string? Url);
+
+    /// <summary>Sends a test message to the webhook given (the settings page's value, saved or not).
+    /// The address comes in the body: webhook addresses hold their secret (a Discord token), and Jellyfin writes a slow
+    /// request's full URL, query included, to its log (run 197). The query form still works.</summary>
     [HttpPost("Notify/Test")]
-    public async Task<ActionResult> NotifyTest([FromQuery] string? url)
+    public async Task<ActionResult> NotifyTest([FromQuery] string? url, [FromBody] NotifyTestBody? body = null)
     {
-        var problem = await _generator.Notify.TestAsync(url ?? Plugin.Instance?.Configuration.NotifyUrl).ConfigureAwait(false);
+        var problem = await _generator.Notify.TestAsync(body?.Url ?? url ?? Plugin.Instance?.Configuration.NotifyUrl).ConfigureAwait(false);
         return problem is null ? NoContent() : BadRequest(new { problem });
     }
 

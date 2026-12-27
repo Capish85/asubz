@@ -2400,3 +2400,10 @@ looked for it first (Windows only, about 1 run in 4 at full parallelism); it is 
 One lock covers rolling and writing, a failed roll (file open in a viewer) still writes the line, and logging never
 throws into the work. Gap: lowering "log backups" (say 5 to 2) left asubz.log.3-.5 on disk forever. The roll now
 deletes numbered backups past the limit. Test: five old backups, limit 2, one roll leaves .1 and .2.
+
+## Run 197 — the webhook test sends the address in the body, not the URL (2026-12-27)
+
+Asubz's log never contains the webhook address (refusals log only the status code). But "Send test" on the settings
+page put it in the query string, and Jellyfin logs a slow request's full URL: a Discord webhook's token would end up
+in Jellyfin's log, and a webhook test is often slow. The page now sends {"Url": ...} in the body; the query form still
+works. Test: the body's address is the one checked. Not tried in a running Jellyfin.

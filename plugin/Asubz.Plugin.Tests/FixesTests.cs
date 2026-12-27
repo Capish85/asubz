@@ -396,3 +396,23 @@ public class LogBackupLimitTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+[Collection("Plugin.Instance")]
+public class NotifyTestBodyTests
+{
+    [Fact]
+    public async Task The_test_webhook_address_is_taken_from_the_body()
+    {
+        // run 197: the page now sends it in the body (Jellyfin logs slow requests' URLs with their query)
+        PluginWiringTests.EnsurePlugin(new Asubz.Plugin.Configuration.PluginConfiguration());
+        var http = new Moq.Mock<IHttpClientFactory>();
+        var gen = new Asubz.Plugin.Services.SubtitleGenerator(new Moq.Mock<MediaBrowser.Controller.Library.IMediaSourceManager>().Object,
+            new Moq.Mock<MediaBrowser.Controller.MediaEncoding.IMediaEncoder>().Object, http.Object,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Asubz.Plugin.Services.SubtitleGenerator>.Instance);
+        var c = new Asubz.Plugin.Api.AsubzController(gen, null!, null!);
+        var r = await c.NotifyTest(null, new Asubz.Plugin.Api.AsubzController.NotifyTestBody("not an address"));
+        var bad = Assert.IsType<Microsoft.AspNetCore.Mvc.BadRequestObjectResult>(r);
+        Assert.Contains("webhook address", bad.Value!.ToString());
+        Assert.Contains("not an address", bad.Value!.ToString());   // the body's value was the one checked
+    }
+}

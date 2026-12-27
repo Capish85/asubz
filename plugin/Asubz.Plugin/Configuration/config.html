@@ -658,7 +658,9 @@
 
         q('#AsubzNotifyTest').addEventListener('click', function () {
             var out = q('#AsubzNotifyResult'); out.textContent = 'Sending…';
-            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Notify/Test', { url: q('#NotifyUrl').value.trim() }) }).then(function () {
+            // in the body, not the URL: Jellyfin logs slow requests' URLs, and a webhook address holds its token
+            ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Notify/Test'), contentType: 'application/json',
+                             data: JSON.stringify({ Url: q('#NotifyUrl').value.trim() }) }).then(function () {
                 out.textContent = 'Sent.';
             }, function (r) {
                 if (r && r.json) r.json().then(function (j) { out.textContent = 'Not sent: ' + (j.problem || 'error'); }, function () { out.textContent = 'Not sent'; });
