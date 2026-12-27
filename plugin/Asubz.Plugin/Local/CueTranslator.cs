@@ -167,6 +167,9 @@ public static class CueTranslator
         return cues;
     }
 
+    /// <summary>A line that gives speakers dashes ("- Where?\n- Here.", or "- Here." answering the line before).</summary>
+    public static bool Speakers(string text) => text.Split('\n').Any(l => l.TrimStart().StartsWith("- ", StringComparison.Ordinal));
+
     public static List<Cue> Translate(IReadOnlyList<Cue> original, Func<IReadOnlyList<string>, string[]> translate)
     {
         var top = original.Select(c => Placement.IsTop(c.Text)).ToArray();
@@ -176,9 +179,12 @@ public static class CueTranslator
         var sung = plain.Select(c => Lyrics.IsMarked(c.Text) && Lyrics.Strip(c.Text) != c.Text).ToArray();
         var cues = plain.Select((c, i) => sung[i] ? new Cue(c.Start, c.End, Lyrics.Strip(c.Text)) : c).ToList();
         var units = new List<List<int>>();
+        // a line with speaker dashes is a unit of its own: shared with its neighbour, the words were dealt out by length
+        // and the dashes landed anywhere ("I never told -" / "Told what? - Anything…", run 215)
+        var turns = cues.Select(c => Speakers(c.Text)).ToArray();
         foreach (var u in Units(cues))   // a unit never mixes sung and spoken lines, nor italic and upright ones
             for (var p = 0; p < u.Count; p++)
-                if (p == 0 || sung[u[p]] != sung[u[p - 1]] || italic[u[p]] != italic[u[p - 1]] || top[u[p]] != top[u[p - 1]]) units.Add(new List<int> { u[p] }); else units[^1].Add(u[p]);
+                if (p == 0 || turns[u[p]] || turns[u[p - 1]] || sung[u[p]] != sung[u[p - 1]] || italic[u[p]] != italic[u[p - 1]] || top[u[p]] != top[u[p - 1]]) units.Add(new List<int> { u[p] }); else units[^1].Add(u[p]);
         var texts = units.Select(u => string.Join(' ', u.Select(i => cues[i].Text.Replace('\n', ' ')))).ToList();
         var hyp = translate(texts);
         var outp = cues.Select(c => new Cue(c.Start, c.End, c.Text)).ToList();

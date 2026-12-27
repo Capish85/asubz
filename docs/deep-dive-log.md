@@ -2575,3 +2575,12 @@ shift was formatted in the server's language (Swedish) inside an otherwise invar
 dialogue". The note is one invariant function now (tested under sv-SE), and the count says line(s).
 Also checked: the server's engine setting (built-in) was already so under 0.5.18 that morning ("loaded the speech
 model" at 14:22), so the update didn't change it; the speech model setting reads and saves correctly on the page.
+
+## Run 215
+Translation (now the server's most common path, from the videos' own English subtitles): a line with speaker dashes
+("- Told what? - Anything.") was put in one translation unit with the line before it when that line didn't end a
+sentence, and the translated words were dealt back out by length, so the dashes landed anywhere: "I never told -" /
+"Told what? - Anything…", "So when I went down there - Did" / "you see him? - No…", "Well, - Yes." / "- No.". A line with
+speaker dashes is its own unit now, in the plugin and the engine (translate.py, checked by hand with the models
+stubbed). Tests: three such pairs keep each turn on its own dashed line (all fail on the old code), and a sentence over
+two plain lines is still translated whole.

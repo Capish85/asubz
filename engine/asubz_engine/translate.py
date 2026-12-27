@@ -258,10 +258,12 @@ def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", tr
     original = cues
     sung = [_is_marked(c.text) and _strip_notes(c.text) != c.text for c in original]
     cues = [Cue(c.start, c.end, _strip_notes(c.text)) if s else c for c, s in zip(original, sung)]
+    # a line with speaker dashes is a unit of its own: shared with its neighbour, the dashes landed anywhere (run 215)
+    turns = [any(l.lstrip().startswith("- ") for l in c.text.split("\n")) for c in cues]
     units = []
     for u in _units(cues):
         for p, i in enumerate(u):
-            if p == 0 or sung[i] != sung[u[p - 1]] or italic[i] != italic[u[p - 1]] or top[i] != top[u[p - 1]]: units.append([i])
+            if p == 0 or turns[i] or turns[u[p - 1]] or sung[i] != sung[u[p - 1]] or italic[i] != italic[u[p - 1]] or top[i] != top[u[p - 1]]: units.append([i])
             else: units[-1].append(i)
     texts = [" ".join(cues[i].text.replace("\n", " ") for i in u) for u in units]
     hyps = guarded(texts, translate)
