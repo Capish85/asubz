@@ -372,3 +372,27 @@ public class DeletedAskedForTests
         Assert.Equal(id.ToString("N") + "-sv", Assert.Single(o).Id);
     }
 }
+
+public class LogBackupLimitTests
+{
+    [Fact]
+    public void Lowering_the_number_of_log_backups_removes_the_extra_ones_at_the_next_roll()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-logroll").FullName;
+        try
+        {
+            var log = new Asubz.Plugin.Logging.AsubzLog(dir);
+            var file = Path.Combine(dir, Asubz.Plugin.Logging.AsubzLog.FileName);
+            for (var i = 1; i <= 5; i++) File.WriteAllText(file + "." + i, "old");   // kept with 5 backups
+            File.WriteAllText(file, new string('x', 1024 * 1024 + 10));             // over 1 MB
+            log.Configure(1, 2);
+            log.Info("roll now");
+            Assert.True(File.Exists(file + ".1"));
+            Assert.True(File.Exists(file + ".2"));
+            Assert.False(File.Exists(file + ".3"));
+            Assert.False(File.Exists(file + ".5"));
+            Assert.Contains("roll now", File.ReadAllText(file));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

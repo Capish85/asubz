@@ -2394,3 +2394,9 @@ deletedCounts, ForgetDeleted a language filter. Tests: deleted counts as present
 asked for, the mark lifts for one language only, the id carries the language. (The new test can't build against the
 old code: the parameters are new.) Also: PauseWhilePlayingTests' pipe was made inside its task and ffmpeg sometimes
 looked for it first (Windows only, about 1 run in 4 at full parallelism); it is now made before, as in run 178.
+
+## Run 196 — Asubz's log: rotation reviewed; extra backups removed after lowering the limit (2026-12-27)
+
+One lock covers rolling and writing, a failed roll (file open in a viewer) still writes the line, and logging never
+throws into the work. Gap: lowering "log backups" (say 5 to 2) left asubz.log.3-.5 on disk forever. The roll now
+deletes numbered backups past the limit. Test: five old backups, limit 2, one roll leaves .1 and .2.

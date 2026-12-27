@@ -77,6 +77,9 @@ public sealed class AsubzLog
     {
         var info = new FileInfo(FilePath);
         if (!info.Exists || info.Length < _maxBytes) return;
+        // backups past the limit (it was lowered since) would stay forever (run 196)
+        foreach (var f in Directory.EnumerateFiles(Path.GetDirectoryName(FilePath)!, FileName + ".*"))
+            if (int.TryParse(Path.GetExtension(f).TrimStart('.'), out var n) && n > _maxBackups) File.Delete(f);
         if (_maxBackups == 0) { File.Delete(FilePath); return; }
         File.Delete(FilePath + "." + _maxBackups);
         for (var i = _maxBackups - 1; i >= 1; i--)
