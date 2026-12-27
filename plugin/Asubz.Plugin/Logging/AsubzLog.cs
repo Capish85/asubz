@@ -81,10 +81,16 @@ public sealed class AsubzLog
         foreach (var f in Directory.EnumerateFiles(Path.GetDirectoryName(FilePath)!, FileName + ".*"))
             if (int.TryParse(Path.GetExtension(f).TrimStart('.'), out var n) && n > _maxBackups) File.Delete(f);
         if (_maxBackups == 0) { File.Delete(FilePath); return; }
+        // The current file is moved aside first: when another program holds it open, that fails before any backup moved.
+        // Run 206: the backups were shifted first and the last move failed, so every further line shifted them again and
+        // after a few lines with the log open in a viewer all of them were gone. A file left aside by a failed shift is
+        // finished at the next roll.
+        var aside = FilePath + ".rolling";
+        if (!File.Exists(aside)) File.Move(FilePath, aside);
         File.Delete(FilePath + "." + _maxBackups);
         for (var i = _maxBackups - 1; i >= 1; i--)
             if (File.Exists(FilePath + "." + i)) File.Move(FilePath + "." + i, FilePath + "." + (i + 1));
-        File.Move(FilePath, FilePath + ".1");
+        File.Move(aside, FilePath + ".1");
     }
 
     /// <summary>The last <paramref name="maxLines"/> lines (at most the last 256 KB of the file), for the settings page.</summary>

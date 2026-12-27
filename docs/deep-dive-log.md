@@ -2485,3 +2485,12 @@ now removes meta.json last, so a folder with a file still in use keeps it. Tests
 master's id-first one) on the server's folders: it gives 0.5.18.0 and deletes 0.6.2.1, 0.5.23.0, 0.5.14.0 in the log's
 order; after the tidy the next version is loaded under both rules. A version before this fix can't repair anything,
 so the server needs its old folders removed once with the service stopped (README).
+
+## Run 206
+asubz.log's roll shifted the backups (.1 → .2, …) before moving the current file to .1. On Windows that last move
+fails while another program has the log open without delete sharing (a log viewer, an editor), and the line still goes
+into the current file, which stays over the limit, so the next line rolled again: each line while the log was open
+shifted the backups once more and dropped the oldest, and after as many lines as there are backups all of them were
+gone. Now the current file is moved aside (asubz.log.rolling) first; when it is held open nothing has moved. A roll
+that stopped after that (a backup held open) is finished at the next one. Test: a reader holds the log open for five
+lines, both backups survive, and the roll happens once it is closed; it fails with the old order.

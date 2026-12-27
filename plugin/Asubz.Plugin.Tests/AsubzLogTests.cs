@@ -26,6 +26,45 @@ public class AsubzLogTests
     }
 
     [Fact]
+    public void Backups_survive_while_a_viewer_holds_the_log_open()
+    {
+        if (!OperatingSystem.IsWindows()) return;   // only Windows refuses to move a file opened without delete sharing
+        var log = NewLog();
+        log.Configure(maxSizeMb: 1, maxBackups: 2);
+        File.WriteAllText(log.FilePath + ".1", "backup one");
+        File.WriteAllText(log.FilePath + ".2", "backup two");
+        File.WriteAllText(log.FilePath, new string('x', 1024 * 1024 + 10));
+
+        using (new FileStream(log.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))   // run 206
+            for (var i = 0; i < 5; i++) log.Info("while open");
+
+        Assert.Equal("backup one", File.ReadAllText(log.FilePath + ".1"));
+        Assert.Equal("backup two", File.ReadAllText(log.FilePath + ".2"));
+        Assert.Contains("while open", File.ReadAllText(log.FilePath));   // the lines still went in
+
+        log.Info("closed");   // rolls now
+        Assert.Contains("while open", File.ReadAllText(log.FilePath + ".1"));
+        Assert.Equal("backup one", File.ReadAllText(log.FilePath + ".2"));
+        Assert.False(File.Exists(log.FilePath + ".rolling"));
+    }
+
+    [Fact]
+    public void A_roll_that_stopped_halfway_is_finished_at_the_next_one()
+    {
+        var log = NewLog();
+        log.Configure(maxSizeMb: 1, maxBackups: 2);
+        File.WriteAllText(log.FilePath + ".1", "backup one");
+        File.WriteAllText(log.FilePath + ".rolling", "set aside");
+        File.WriteAllText(log.FilePath, new string('x', 1024 * 1024 + 10));
+
+        log.Info("a"); log.Info("b");
+
+        Assert.False(File.Exists(log.FilePath + ".rolling"));
+        Assert.Equal("set aside", File.ReadAllText(log.FilePath + ".2"));   // two rolls with two backups: only the oldest went
+        Assert.Contains("x", File.ReadAllText(log.FilePath + ".1"));
+    }
+
+    [Fact]
     public void Rolls_past_the_size_and_keeps_the_configured_backups()
     {
         var log = NewLog();
