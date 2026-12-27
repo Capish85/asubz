@@ -169,8 +169,7 @@ public sealed class LocalTranscriber : IDisposable
             if (got.Count == 0) continue;
             res.AddRange(got); LastHolesFilled++;
         }
-        res.Sort((x, y) => x.Start.CompareTo(y.Start));
-        return res;
+        return res.OrderBy(w => w.Start).ToList();   // stable: words heard at the same frame keep their order (run 213)
     }
 
     /// <summary>Mean probability of the tokens the last <see cref="TranscribeWords"/> kept (null: none). Logged per
@@ -245,8 +244,9 @@ public sealed class LocalTranscriber : IDisposable
             }
             progress?.Report(Math.Min(reg.Count, g + group) / (double)reg.Count);
         }
-        words.Sort((x, y) => x.Start.CompareTo(y.Start));
-        words = Derepeat(words);
+        // stable: Parakeet's times are whole 80 ms frames, and two short words can start in the same one; List.Sort may
+        // swap such words in a list this long ("I'm a" → "a I'm") (run 213)
+        words = Derepeat(words.OrderBy(w => w.Start).ToList());
         if (_o.SilentVad > 0) words = DropSilent(words, probs, _o.SilentVad, _o.SilentProb);
         LastConfidence = probCount > 0 ? probSum / probCount : null;
         LastTokenCount = probCount;

@@ -160,7 +160,8 @@ public static class Srt
     }
 
     private static readonly System.Text.RegularExpressions.Regex Timing = new(
-        @"(\d{1,3}):(\d{1,2}):(\d{1,2})[,.](\d{1,3})\s*-->\s*(\d{1,3}):(\d{1,2}):(\d{1,2})[,.](\d{1,3})", System.Text.RegularExpressions.RegexOptions.Compiled);
+        // [0-9], not \d: \d also matches other scripts' digits, which int.Parse refused, failing the whole video (run 213)
+        @"([0-9]{1,3}):([0-9]{1,2}):([0-9]{1,2})[,.]([0-9]{1,3})\s*-->\s*([0-9]{1,3}):([0-9]{1,2}):([0-9]{1,2})[,.]([0-9]{1,3})", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>Cues of an SRT file: tolerates a BOM, CRLF, missing or wrong numbers, "." before the milliseconds and blank
     /// lines inside a block (a block runs to the next timing line). Sorted by start.</summary>
@@ -196,8 +197,9 @@ public static class Srt
             else if (cur is not null) text.Add(l);
         }
         Flush();
-        res.Sort((x, y) => x.Start.CompareTo(y.Start));
-        return res;
+        // stable: cues starting together (a sign at the top, the dialogue below) keep the file's order; List.Sort doesn't
+        // past 16 cues (run 213)
+        return res.OrderBy(c => c.Start).ToList();
     }
 
     private static void TrimBlank(List<string> text)

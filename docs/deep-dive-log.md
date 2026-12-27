@@ -2553,3 +2553,15 @@ folder the manifest the fix writes (Asubz's id, its version, Deleted) is enough:
 shows a restart before updating keeps 0.5.18.0, and installing 0.6.3.0 then loads it and deletes the old three. Also
 found: the server's autoUpdate is false only because that manifest was made by Jellyfin for a folder that had lost its
 own (Jellyfin's default is true); a fresh install of 0.6.3.0 gets true again.
+
+## Run 213
+Reading an .srt that isn't ours (the video's own English subtitles, Bazarr downloads): the timing pattern used \d,
+which in .NET also matches other scripts' digits (Arabic-Indic, full width), and int.Parse with the invariant culture
+then threw, so one odd line failed the whole video. It is [0-9] now: such a line is just text. The cues were sorted
+with List.Sort, which is not stable past 16 items, so cues starting at the same time (a sign at the top and the
+dialogue) could swap; the built-in transcriber sorted its words the same way, and Parakeet's times are whole 80 ms
+frames, so two short words can start in the same one and could swap ("I'm a" → "a I'm"). All three sorts are stable
+now. Tests: the odd timing line is skipped and the next cue read; 40 cues in pairs with equal starts keep the file's
+order (both fail on the old code). The word sort has no test of its own (LINQ's OrderBy is stable by contract).
+Checked and fine: the audio track choice and release-name language, the settings' numeric limits, the scheduled
+run's loop (yield, outage, item limits).
