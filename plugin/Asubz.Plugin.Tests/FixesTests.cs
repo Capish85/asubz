@@ -416,3 +416,21 @@ public class NotifyTestBodyTests
         Assert.Contains("not an address", bad.Value!.ToString());   // the body's value was the one checked
     }
 }
+
+public class AdminOnlyApiTests
+{
+    [Fact]
+    public void Every_asubz_endpoint_needs_an_administrator()
+    {
+        // run 198: the log, Make again, clearing failures: none of it for ordinary users or anonymous callers
+        var t = typeof(Asubz.Plugin.Api.AsubzController);
+        var auth = t.GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), true)
+            .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().Single();
+        Assert.Equal(MediaBrowser.Common.Api.Policies.RequiresElevation, auth.Policy);
+        var open = t.GetMethods().Where(m => m.GetCustomAttributes(true).Any(a =>
+            a is Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute
+            || (a is Microsoft.AspNetCore.Authorization.AuthorizeAttribute x && x.Policy != MediaBrowser.Common.Api.Policies.RequiresElevation)))
+            .Select(m => m.Name).ToList();
+        Assert.Empty(open);
+    }
+}

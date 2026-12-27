@@ -2407,3 +2407,9 @@ Asubz's log never contains the webhook address (refusals log only the status cod
 page put it in the query string, and Jellyfin logs a slow request's full URL: a Discord webhook's token would end up
 in Jellyfin's log, and a webhook test is often slow. The page now sends {"Url": ...} in the body; the query form still
 works. Test: the body's address is the one checked. Not tried in a running Jellyfin.
+
+## Run 198 — who can call Asubz's API: reviewed, no fault (2026-12-27)
+
+AsubzController is admin-only (RequiresElevation) and no action opts out. The video page's "Make … with Asubz" goes
+through Jellyfin's own subtitle endpoints, which need the user's subtitle-management permission. Nothing guarded the
+admin rule, so a test now fails if the policy changes or any action gets AllowAnonymous or another policy.
