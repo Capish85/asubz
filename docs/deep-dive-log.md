@@ -2466,3 +2466,22 @@ files go only after the engine has answered, and the mark stays for the retry. T
 the real queue and work gate, a stand-in engine that is up or down (SizeCheck, the wait between two looks at a new
 file's size, is an init property so the test needn't wait 30 s). Up: the second episode's file is replaced; down: it
 is kept. The down case fails with the old order.
+
+## Run 205
+The server never ran 0.6: after 0.6.0.0 (24 December) it loaded 0.5.14.0, after 0.6.2.1 (27 December) 0.5.18.0, and
+both new folders were gone. Read from Jellyfin 12.4's own code (PluginManager.DiscoverPlugins, LoadManifest,
+LocalPlugin.Compare) and the server's log and folders: a dashboard restart keeps the process, so every Asubz loaded
+before keeps its DLLs locked (and ONNX Runtime's native library is never unloaded). Jellyfin's recursive delete of
+such an old folder fails on the DLL but still removes meta.json. A folder without a manifest gets an id made from its
+name (MD5 of "Asubz"), and 12.4 sorts plugins by name, then id, then version: that id sorts after Asubz's real one, so
+the leftover, whatever its version, is the first enabled one from the end. It is loaded and every other Asubz folder is
+deleted; the new version, not locked, goes without a warning. Both days match line by line (24 December: 0.5.14.0 had
+no manifest, the deletes of 0.5.23.0 and 0.5.18.0 failed; 27 December: 0.5.18.0 had none, 0.5.23.0 and 0.5.14.0
+failed). 0.5.23.0 has none now, so the next update would have been lost too.
+Fix: at start-up, an older folder that can't be deleted gets a manifest with Asubz's id, its version and status
+Deleted (unless it has one; an unreadable one counts as none, as for Jellyfin); the newest version then sorts first and
+the old one is never loaded. The delete itself
+now removes meta.json last, so a folder with a file still in use keeps it. Tests run 12.4's selection rule (and
+master's id-first one) on the server's folders: it gives 0.5.18.0 and deletes 0.6.2.1, 0.5.23.0, 0.5.14.0 in the log's
+order; after the tidy the next version is loaded under both rules. A version before this fix can't repair anything,
+so the server needs its old folders removed once with the service stopped (README).

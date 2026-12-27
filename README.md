@@ -71,6 +71,15 @@ released (with their memory, about 1.5 GB) after 2 minutes without work.
 Manual install instead: download `asubz_<version>.zip` from the GitHub Releases page and unzip it into
 `<jellyfin data>/plugins/Asubz_<version>/`, then restart Jellyfin.
 
+**An update that doesn't take** (Jellyfin keeps showing the old version, or the new one disappears after the restart):
+restart the Jellyfin *service* after an update, not only the server from the dashboard. A dashboard restart keeps the
+old version's files locked, so Jellyfin can't remove the old version folder, and on Jellyfin 12.4 a half-removed old
+folder (no `meta.json`) can win over the new version, which Jellyfin then deletes. Since 0.6.3.0 Asubz repairs such
+folders at start-up so the next update loads. Versions before that can't, so if an update into 0.6.3.0 doesn't take:
+stop the Jellyfin service, delete every `Asubz_<version>` folder in `<jellyfin data>/plugins/` (keep the `Asubz.Plugin`
+folder: models, settings and the list of made subtitles are there), unzip the release into `Asubz_<version>/` as above,
+and start the service.
+
 Output: `Movie.en.asubz.srt`, `Movie.sv.asubz.srt` and `Movie.es.asubz.srt` next to the video (or in Jellyfin's
 metadata folder for the item when the media folder is read-only); Jellyfin shows them as "English - asubz" and so on.
 - Existing subtitle files are never overwritten; languages that already have a (non-forced) subtitle are skipped.

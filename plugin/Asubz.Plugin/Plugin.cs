@@ -45,9 +45,12 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         try
         {
             if (Path.GetDirectoryName(typeof(Plugin).Assembly.Location) is not { Length: > 0 } dir) return;
-            var r = PluginFolders.Tidy(dir, Version, Local.NativeLoader.Rid());
+            var r = PluginFolders.Tidy(dir, Version, Local.NativeLoader.Rid(), Id);
             if (r.Runtimes + r.Folders > 0)
                 Logging.AsubzLog.Instance?.Info($"Tidied the plugins folder: {r.Runtimes} unused platform runtime(s), {r.Folders} old version folder(s), {r.Bytes / 1048576} MB freed");
+            if (r.Marked > 0)
+                Logging.AsubzLog.Instance?.Info($"{r.Marked} old version folder(s) are still in use and marked for Jellyfin to delete; " +
+                    "restart the Jellyfin service (not just the server from the dashboard) to remove them");
             if (r.Newer is { } newer)
                 Logging.AsubzLog.Instance?.Warn($"Asubz {newer} is installed, but Jellyfin loaded this older {Version}. " +
                     "Restart the Jellyfin service (not just the server from the dashboard) to load the newer one.");
