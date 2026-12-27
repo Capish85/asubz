@@ -2376,3 +2376,10 @@ An older test listed files it never created and now creates them.
 POST Asubz/Remake/{id} took any item: a library folder's or a collection's id would have removed and remade every
 subtitle Asubz made in it in one call. The page only offers those four kinds, and now the server refuses the rest
 with a message. Test: a folder is refused.
+
+## Run 194 — fewer file lookups when listing the library (2026-12-27)
+
+Run 192 looked up every listed external subtitle on disk, for every video, on every listing: on a share with
+thousands of videos that is thousands of extra lookups per run. Now only languages Asubz would make are looked up,
+tracks inside the video count first (no lookup), and a language stops being looked up once one file of it is found.
+Same results; all tests pass.

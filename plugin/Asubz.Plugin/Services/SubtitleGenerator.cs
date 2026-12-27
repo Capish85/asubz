@@ -347,18 +347,22 @@ public sealed class SubtitleGenerator : IDisposable
     public static List<string> Missing(IEnumerable<MediaStream> streams, string mediaPath, PluginConfiguration cfg,
         GeneratedStore? generated = null, string? metadataFolder = null)
     {
-        var have = (streams ?? Enumerable.Empty<MediaStream>()).Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced
+        var listed = (streams ?? Enumerable.Empty<MediaStream>()).Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced
                                       // "Swedish (Forced)", "Signs & Songs", "Commentary" in the title only: not the dialogue,
                                       // so not a reason to skip the language (run 67, as run 60 for the English source)
                                       && !EnglishText.NotDialogue(s, mediaPath)
-                                      && !(s.IsExternal && s.Path is not null && generated?.IsOurs(s.Path) == true)   // ours: judged below
-                                      // a file deleted since Jellyfin last listed the video (Make again, the check's remake,
-                                      // the user) isn't there; a share that's down proves nothing (run 192)
-                                      && !(s.IsExternal && s.Path is not null && PathCompare.IsGone(s.Path)))
-            .Select(s => SubtitleNaming.Normalize(s.Language)
-                         ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null))
-            .OfType<string>().ToHashSet();
+                                      && !(s.IsExternal && s.Path is not null && generated?.IsOurs(s.Path) == true))   // ours: judged below
+            .Select(s => (Stream: s, Lang: SubtitleNaming.Normalize(s.Language)
+                         ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null)))
+            .Where(x => x.Lang is not null).OrderBy(x => x.Stream.IsExternal).ToList();   // tracks in the video need no lookup
         var wanted = MakeableLanguages(cfg);
+        var have = new HashSet<string>();
+        // a file deleted since Jellyfin last listed the video (Make again, the check's remake, the user) isn't there; a
+        // share that's down proves nothing (run 192). Only wanted languages are looked up, and only until one file is
+        // found, so listing a large library on a share costs few extra lookups (run 194).
+        foreach (var (st, lang) in listed)
+            if (wanted.Contains(lang!) && !have.Contains(lang!) && !(st.IsExternal && st.Path is not null && PathCompare.IsGone(st.Path)))
+                have.Add(lang!);
         foreach (var l in wanted)
             foreach (var p in OurPaths(mediaPath, l, cfg, metadataFolder))
             {
