@@ -42,8 +42,8 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
         if (SubtitleGenerator.WantedLanguages(cfg).Count == 0) { _log.LogInformation("Asubz: no languages selected"); return; }
 
         var engine = _generator.CreateEngine(cfg);   // null: built-in engine
-        if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
-            throw new InvalidOperationException($"Asubz engine not reachable at {cfg.EngineUrl} (or turn off 'Use a separate engine' to use the built-in one)");
+        if (engine is not null && await engine.CheckAsync(ct).ConfigureAwait(false) is { Ok: false } down)
+            throw new InvalidOperationException("Asubz: " + EngineClient.Explain(cfg.EngineUrl, down.Problem, "or turn off 'Use a separate engine' to use the built-in one"));
 
         _generator.CleanTempFiles();
         var orphans = _generator.Generated.CleanOrphans();

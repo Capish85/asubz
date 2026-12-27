@@ -277,9 +277,9 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                         EngineDown(newItem.Id, item.Path, e.Message);
                         break;
                     }
-                    if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
+                    if (engine is not null && await engine.CheckAsync(ct).ConfigureAwait(false) is { Ok: false } down)
                     {
-                        EngineDown(newItem.Id, item.Path, "the engine is unreachable");
+                        EngineDown(newItem.Id, item.Path, EngineClient.Explain(cfg.EngineUrl, down.Problem));
                         break;
                     }
                     if (remake)
@@ -354,8 +354,8 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         EngineClient? engine;
         try { engine = _generator.CreateEngine(cfg); }
         catch (EngineUnavailableException e) { return e.Message; }   // run 160: was a bare 500 on the settings page
-        if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
-            return $"the separate engine at {cfg.EngineUrl} does not answer (start it, or untick \"Use a separate Asubz engine\" to use the built-in one)";
+        if (engine is not null && await engine.CheckAsync(ct).ConfigureAwait(false) is { Ok: false } down)
+            return EngineClient.Explain(cfg.EngineUrl, down.Problem, "start it, or untick \"Use a separate Asubz engine\" to use the built-in one");
         return Start(items, cfg);
     }
 
@@ -402,8 +402,8 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         EngineClient? engine;
         try { engine = _generator.CreateEngine(cfg); }
         catch (EngineUnavailableException e) { return new(e.Message); }
-        if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
-            return new($"the separate engine at {cfg.EngineUrl} does not answer, so nothing was removed (start it, or untick \"Use a separate Asubz engine\")");
+        if (engine is not null && await engine.CheckAsync(ct).ConfigureAwait(false) is { Ok: false } down)
+            return new(EngineClient.Explain(cfg.EngineUrl, down.Problem, "start it, or untick \"Use a separate Asubz engine\"") + ", so nothing was removed");
         // what each video would get: its files are only removed when it is about to be made again, so the queued part
         // of a show, lost by a restart, keeps its old subtitles instead of none (run 202)
         var plans = items.Select(i => (Item: i, Plan: Plan(i, cfg))).ToList();
@@ -481,8 +481,8 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                 try
                 {
                     var engine = _generator.CreateEngine(cfg);
-                    if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
-                    { _log.LogWarning("Asubz: engine unreachable, {Path} not generated", item.Path); return; }
+                    if (engine is not null && await engine.CheckAsync(ct).ConfigureAwait(false) is { Ok: false } down)
+                    { _log.LogWarning("Asubz: {Path} not generated: {Why}", item.Path, EngineClient.Explain(cfg.EngineUrl, down.Problem)); return; }
                     _log.LogInformation("Asubz: generating now: {Path}", item.Path);
                     if (await _generator.ProcessAsync(item, engine, null, ct).ConfigureAwait(false)) _refresher.Refresh(item);
                 }

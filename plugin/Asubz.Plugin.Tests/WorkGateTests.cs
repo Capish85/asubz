@@ -116,6 +116,45 @@ public class WorkGateTests
         Assert.Equal("item not found", await ap.GenerateNowAsync(Guid.NewGuid(), CancellationToken.None));   // cheap checks first
     }
 
+    private sealed class KeyRefusingEngine : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                { Content = new StringContent("{\"status\":\"ok\",\"key_ok\":false}") });
+    }
+
+    [Fact]
+    public async Task A_refused_key_is_named_instead_of_an_engine_that_does_not_answer()
+    {
+        // run 209: "does not answer (start it …)" sent the user restarting an engine that was running and refused the key
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration { GenerateEnglish = true, GenerateSwedish = false, GenerateSpanish = false,
+            UseRemoteEngine = true, EngineUrl = "http://engine.test:8765", EngineApiKey = "wrong" });
+        var lib = new Mock<ILibraryManager>();
+        var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(new KeyRefusingEngine()));
+        var gen = new SubtitleGenerator(new Mock<IMediaSourceManager>().Object, new Mock<IMediaEncoder>().Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
+        var ap = new AutoProcessor(lib.Object, gen, null!, null!, NullLogger<AutoProcessor>.Instance);
+        var film = new Movie { Id = Guid.NewGuid(), Path = Path.Combine(Directory.CreateTempSubdirectory("asubz-key").FullName, "Film.mkv") };
+        File.WriteAllText(film.Path, "x");
+        lib.Setup(l => l.GetItemById(film.Id)).Returns(film);
+
+        var why = await ap.GenerateNowAsync(film.Id, CancellationToken.None);
+        Assert.Contains("rejected the API key", why);
+        Assert.DoesNotContain("does not answer", why);
+        Assert.DoesNotContain("start it", why);
+
+        var again = await ap.RemakeNowAsync(film.Id, CancellationToken.None);
+        Assert.Contains("rejected the API key", again.Problem);
+        Assert.EndsWith("so nothing was removed", again.Problem);
+    }
+
+    [Fact]
+    public void An_engine_that_cannot_be_reached_is_told_with_its_reason_and_the_advice()
+    {
+        Assert.Equal("the separate engine at http://e:1 does not answer (engine answered 503) (start it)",
+            EngineClient.Explain("http://e:1", "engine answered 503", "start it"));
+        Assert.Equal("the separate engine at http://e:1 does not answer (no answer)", EngineClient.Explain("http://e:1", null));
+    }
+
     private static (AutoProcessor, SubtitleGenerator, Mock<ILibraryManager>) MakeAgainSetup(PluginConfiguration cfg)
     {
         PluginWiringTests.EnsurePlugin(cfg);

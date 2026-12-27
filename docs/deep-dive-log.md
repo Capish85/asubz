@@ -2514,3 +2514,14 @@ expired, server restarting): the list just stayed as it was. Both now say they c
 Checked and fine: the failure store (stamps, retry after an update, sidecar names of a longer-named video), the allowed
 hours across midnight, the watching check, ffmpeg arguments (passed as an argument list, no file name inside a filter),
 the next-episode order (a second copy of the same episode, double episodes), and the page's escaping of paths and errors.
+
+## Run 209
+Every check before work (new items, Generate now, Make again, the "Generate now" from a video's page, the scheduled
+task) asked the engine only whether it was usable, and said "does not answer (start it …)" when it wasn't. The health
+check also knows why: the engine answered and refused the API key, answered with an error code, or gave no answer. With
+a wrong key the engine is running, so the advice sent the user restarting it for nothing. All five now say why
+(EngineClient.Explain): a refused key is named as such with no advice to start the engine, anything else keeps
+"does not answer" with the reason. Tests: a stand-in engine that refuses the key gets "rejected the API key" from
+Generate now and Make again (and nothing is removed); an engine that isn't running still reads "does not answer".
+Checked and fine: the job polling (a dropped status poll is retried, a forgotten job, the queue limit, engine-side
+errors not counted against the video).

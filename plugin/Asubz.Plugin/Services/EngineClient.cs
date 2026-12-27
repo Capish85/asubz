@@ -85,6 +85,18 @@ public sealed class EngineClient
 
     public async Task<bool> IsHealthyAsync(CancellationToken ct) => (await CheckAsync(ct).ConfigureAwait(false)).Ok;
 
+    /// <summary><see cref="CheckAsync"/>'s problem when the engine answered but refused the configured key.</summary>
+    public const string KeyRejected = "the engine rejected the API key";
+
+    /// <summary>Why the engine at <paramref name="url"/> can't be used, from <see cref="CheckAsync"/>'s problem. Run 209: every
+    /// caller said "does not answer (start it …)" also when the engine answered and refused the key, or answered with an
+    /// error, so a wrong key sent the user restarting an engine that was running.</summary>
+    /// <param name="advice">Added when the engine can't be reached (starting it may help), not for a refused key.</param>
+    public static string Explain(string? url, string? problem, string? advice = null) =>
+        problem == KeyRejected
+            ? $"the separate engine at {url} rejected the API key (check the key on the plugin page and in the engine's settings)"
+            : $"the separate engine at {url} does not answer ({problem ?? "no answer"})" + (advice is null ? "" : $" ({advice})");
+
     /// <summary>Reachable and, when the engine requires a key, the configured key accepted (engines that don't report
     /// "key_ok" are taken as accepting it).</summary>
     public async Task<(bool Ok, string? Problem)> CheckAsync(CancellationToken ct)
@@ -96,7 +108,7 @@ public sealed class EngineClient
             if (!r.IsSuccessStatusCode) return (false, $"engine answered {(int)r.StatusCode}");
             using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
             if (doc.RootElement.TryGetProperty("key_ok", out var k) && k.ValueKind == JsonValueKind.False)
-                return (false, "the engine rejected the API key");
+                return (false, KeyRejected);
             return (true, null);
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return (false, $"no answer within {ShortTimeout.TotalSeconds:F0} s"); }
