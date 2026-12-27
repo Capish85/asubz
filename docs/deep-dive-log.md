@@ -2370,3 +2370,9 @@ would report "nothing to make" after deleting the files). A subtitle the user de
 same effect. Now a listed external file that is gone (PathCompare.IsGone: a share that is down proves nothing) doesn't
 count. Test: a listed, deleted Film.sv.srt counts as missing, and as present once it exists; fails on the old code.
 An older test listed files it never created and now creates them.
+
+## Run 193 — Make again only for a movie, episode, season or show (2026-12-27)
+
+POST Asubz/Remake/{id} took any item: a library folder's or a collection's id would have removed and remade every
+subtitle Asubz made in it in one call. The page only offers those four kinds, and now the server refuses the rest
+with a message. Test: a folder is refused.

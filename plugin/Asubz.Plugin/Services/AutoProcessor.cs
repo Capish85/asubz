@@ -374,6 +374,9 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         if (Plugin.Instance?.Configuration is not { } cfg) return new("Asubz is not initialised");
         var root = _library.GetItemById(id);
         if (root is null) return new("item not found");
+        // a library folder or a collection would remake a whole library in one click (run 193)
+        if (root is not (Video or MediaBrowser.Controller.Entities.TV.Series or MediaBrowser.Controller.Entities.TV.Season))
+            return new("only a movie, an episode, a season or a show can be made again");
         var videos = root is Video ? new List<BaseItem> { root }
             : _library.GetItemList(new InternalItemsQuery
             {

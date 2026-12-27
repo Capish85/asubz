@@ -166,5 +166,8 @@ public class WorkGateTests
         Assert.Contains("does not answer", r.Problem);
         Assert.True(File.Exists(sv));
         Assert.Equal("item not found", (await ap.RemakeNowAsync(Guid.NewGuid(), CancellationToken.None)).Problem);
+        var library = new MediaBrowser.Controller.Entities.Folder { Id = Guid.NewGuid(), Path = dir };
+        lib.Setup(l => l.GetItemById(library.Id)).Returns(library);
+        Assert.StartsWith("only a movie", (await ap.RemakeNowAsync(library.Id, CancellationToken.None)).Problem);
     }
 }
