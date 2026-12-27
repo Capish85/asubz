@@ -332,6 +332,11 @@ public class BuiltInOnlySkipTests
         Assert.False(n.StoppedDue("engine down", t0.AddHours(1)));    // every new video meets the same outage
         Assert.True(n.StoppedDue("disk full", t0.AddHours(1)));       // another reason is news
         Assert.True(n.StoppedDue("engine down", t0.AddHours(6)));
+        // run 203: the same outage with a job id or an amount in it is still the same outage
+        Assert.True(n.StoppedDue("the engine cancelled job 3f2a0c9e8b7d6a5f4e3d2c1b0a998877 (was it restarted or stopped?)", t0));
+        Assert.False(n.StoppedDue("the engine cancelled job 00112233445566778899aabbccddeeff (was it restarted or stopped?)", t0.AddMinutes(5)));
+        Assert.True(n.StoppedDue("the engine failed: CUDA out of memory. Tried to allocate 2.00 GiB", t0));
+        Assert.False(n.StoppedDue("the engine failed: CUDA out of memory. Tried to allocate 1.50 GiB", t0.AddMinutes(5)));
     }
 
     private static (List<Cue> Cues, List<SubtitleSync.Sample> Samples) SyncCase()

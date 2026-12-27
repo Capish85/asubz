@@ -48,8 +48,11 @@ public sealed class Notifier
     /// records it as sent).</summary>
     public bool StoppedDue(string reason, DateTime nowUtc)
     {
+        // the same outage in other words: "cancelled job <id>", "tried to allocate 2.00 GiB" differ per video (run 203)
+        reason = System.Text.RegularExpressions.Regex.Replace(reason, @"\b[0-9a-f]{32}\b|\d+(?:[.,]\d+)?", "#");
         lock (_stopped)
         {
+            if (_stopped.Count > 100) _stopped.Clear();   // many different reasons: never a reason to keep growing
             if (_stopped.TryGetValue(reason, out var last) && nowUtc - last < StoppedRepeat) return false;
             _stopped[reason] = nowUtc;
             return true;

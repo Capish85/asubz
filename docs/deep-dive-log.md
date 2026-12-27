@@ -2449,3 +2449,11 @@ video would get; the first video's files are removed as it starts, and a queued 
 (after the work gate). A restart leaves the queued ones with their old subtitles. Test: a three-episode show removes
 only the first episode's file at once. The removal when the queue reaches an item is not covered (the queue loop
 needs the work gate and session manager).
+
+## Run 203 — "work stopped" notifications: the same outage is told once, whatever job id it names (2026-12-27)
+
+Notification length was already handled (cut at 1,900 characters, never inside an emoji; mentions off). But "Asubz
+stopped" messages are limited to once per reason per 6 h, and some reasons name the job ("the engine cancelled job
+<id>", "has not started job <id> in 24 h") or an amount ("Tried to allocate 2.00 GiB"): different every time, so an
+outage sent one message per video. Reasons are now compared with 32-hex ids and numbers left out, and the list of
+reasons is cleared past 100. Test cases added to the existing rate-limit test; they fail on the old code.
