@@ -227,6 +227,11 @@ public sealed class SubtitleGenerator : IDisposable
     /// <summary>Removes extracted audio (asubz-*.wav/.flac, up to ~230 MB per film) left behind when Jellyfin was stopped or
     /// crashed mid-job. Only files older than <paramref name="olderThan"/>: a running job reads and deletes its own file
     /// within minutes. Returns how many were removed.</summary>
+    /// <summary>What Asubz writes to the temp folder: extracted audio (.wav, .flac; "asubz-sync-" for the timing check) and
+    /// a video's own subtitles read out of it (.srt, .sup). Run 211: only .wav and .flac named asubz-&lt;id&gt; were removed,
+    /// so after a job cut off by a restart the others (a Blu-ray's image subtitles: up to a few hundred MB) stayed.</summary>
+    private static readonly HashSet<string> TempExtensions = new(StringComparer.OrdinalIgnoreCase) { ".wav", ".flac", ".srt", ".sup" };
+
     public static int CleanTempFiles(string folder, TimeSpan olderThan, DateTime nowUtc)
     {
         var n = 0;
@@ -234,9 +239,10 @@ public sealed class SubtitleGenerator : IDisposable
         {
             foreach (var f in Directory.EnumerateFiles(folder, "asubz-*.*"))
             {
-                var ext = Path.GetExtension(f);
-                if (!ext.Equals(".wav", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".flac", StringComparison.OrdinalIgnoreCase)) continue;
-                if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(f)["asubz-".Length..], "N", out _)) continue;   // only our own names
+                if (!TempExtensions.Contains(Path.GetExtension(f))) continue;
+                var id = Path.GetFileNameWithoutExtension(f)["asubz-".Length..];
+                if (id.StartsWith("sync-", StringComparison.Ordinal)) id = id["sync-".Length..];
+                if (!Guid.TryParseExact(id, "N", out _)) continue;   // only our own names
                 try
                 {
                     if (nowUtc - File.GetLastWriteTimeUtc(f) < olderThan) continue;

@@ -2535,3 +2535,11 @@ leaves, one in an empty (maybe unmounted) folder and one that exists stay.
 Checked and fine: file-name language tags, the refresh of one item and its other versions, library selection, the
 burst limit (only videos count), the queue's release of an item after an error, the webhook body (Discord's length
 limit, no mentions).
+
+## Run 211
+The cleanup of leftovers in the temp folder (at server start and before each task run: what a job cut off by a restart
+left) removed only asubz-<id>.wav and .flac. Asubz also writes a video's own subtitles read out of it there
+(asubz-<id>.srt, and .sup for Blu-ray image subtitles: up to a few hundred MB) and the timing check's audio
+(asubz-sync-<id>.wav); those stayed for good. They are removed now by the same rule (our own name, older than 12 h).
+The run-11 test had kept an .srt on purpose from before subtitles were read out; it now checks all five kinds and that
+other names and extensions stay.

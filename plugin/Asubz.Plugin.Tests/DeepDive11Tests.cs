@@ -17,11 +17,16 @@ public class DeepDive11Tests
         var oldFlac = Make($"asubz-{Guid.NewGuid():N}.flac", TimeSpan.FromHours(13));
         var running = Make($"asubz-{Guid.NewGuid():N}.wav", TimeSpan.FromMinutes(5));      // a job in progress
         var notOurs = Make("asubz-notes.wav", TimeSpan.FromDays(9));                       // someone else's name
-        var otherExt = Make($"asubz-{Guid.NewGuid():N}.srt", TimeSpan.FromDays(9));
+        var otherExt = Make($"asubz-{Guid.NewGuid():N}.txt", TimeSpan.FromDays(9));
+        // run 211: a video's own subtitles read out of it, and the timing check's audio, were left behind too
+        var oldSrt = Make($"asubz-{Guid.NewGuid():N}.srt", TimeSpan.FromDays(1));
+        var oldSup = Make($"asubz-{Guid.NewGuid():N}.sup", TimeSpan.FromDays(1));
+        var oldSync = Make($"asubz-sync-{Guid.NewGuid():N}.wav", TimeSpan.FromDays(1));
+        var notOursSync = Make("asubz-sync-notes.wav", TimeSpan.FromDays(9));
 
-        Assert.Equal(2, SubtitleGenerator.CleanTempFiles(dir, TimeSpan.FromHours(12), now));
-        Assert.False(File.Exists(oldWav)); Assert.False(File.Exists(oldFlac));
-        Assert.True(File.Exists(running)); Assert.True(File.Exists(notOurs)); Assert.True(File.Exists(otherExt));
+        Assert.Equal(5, SubtitleGenerator.CleanTempFiles(dir, TimeSpan.FromHours(12), now));
+        Assert.False(File.Exists(oldWav) || File.Exists(oldFlac) || File.Exists(oldSrt) || File.Exists(oldSup) || File.Exists(oldSync));
+        Assert.True(File.Exists(running)); Assert.True(File.Exists(notOurs)); Assert.True(File.Exists(otherExt)); Assert.True(File.Exists(notOursSync));
     }
 
     [Fact]
