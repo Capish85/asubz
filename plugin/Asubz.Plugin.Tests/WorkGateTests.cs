@@ -207,5 +207,10 @@ public class WorkGateTests
         Assert.Null(r.Problem);
         Assert.Equal((3, 3, 2), (r.Removed, r.Videos, r.Queued));
         Assert.Equal(2, ap.QueuedCount);   // episodes 2 and 3 wait for the gate; episode 1 started
+        // run 202: only episode 1's file is gone now; the queued ones keep theirs until the queue reaches them, so a
+        // restart in between (the queue is in memory) leaves them with their old subtitles rather than none
+        Assert.False(File.Exists(Path.ChangeExtension(eps[0].Path, ".sv.srt")));
+        Assert.True(File.Exists(Path.ChangeExtension(eps[1].Path, ".sv.srt")));
+        Assert.True(File.Exists(Path.ChangeExtension(eps[2].Path, ".sv.srt")));
     }
 }

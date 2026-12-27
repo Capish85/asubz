@@ -563,11 +563,11 @@
         q('#AsubzSearchResults').addEventListener('click', function (e) {
             var m = e.target.closest ? e.target.closest('.asubzRemake') : null;
             if (m) {
-                if (!confirm('Make the subtitles of "' + m.getAttribute('data-name') + '" again?\n\nAsubz deletes the subtitle files it made there and makes new ones right away. ' +
+                if (!confirm('Make the subtitles of "' + m.getAttribute('data-name') + '" again?\n\nAsubz replaces the subtitle files it made there (each one when its video is made again). ' +
                              'Files someone edited, and subtitles that came from elsewhere, are kept.')) return;
                 var out = m.parentNode.querySelector('.asubzGenResult'); out.textContent = 'Starting…';
                 ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Remake/' + m.getAttribute('data-id')), dataType: 'json' }).then(function (r) {
-                    out.textContent = 'Started: ' + r.removed + ' subtitle file(s) removed' + (r.kept ? ', ' + r.kept + ' edited one(s) kept' : '') +
+                    out.textContent = 'Started: ' + r.removed + ' subtitle file(s) to replace' + (r.kept ? ', ' + r.kept + ' edited one(s) kept' : '') +
                         '; ' + (r.queued ? 'the first video is being made now, the other ' + r.queued + ' when nobody is watching (within the allowed hours, if set)'
                                          : r.videos + ' video(s) being made again') + ' (see the Overview tab).'; refresh();
                 }, function (r) {

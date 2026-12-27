@@ -254,6 +254,8 @@ public sealed class AutoProcessor : IHostedService, IDisposable
 
                     await _gate.WaitAsync(ct).ConfigureAwait(false);   // nobody watching, inside the allowed hours
                     var cfg = Plugin.Instance!.Configuration;
+                    bool remake; lock (_burstLock) remake = _remake.Remove(item.Id);
+                    if (remake) RemoveOwnSubtitles(new[] { item }, cfg);   // "Make again": its old files go only now (run 202)
                     if (_generator.Missing(item, cfg).Count == 0)
                     {
                         // said out loud: a new video passed over in silence looks like a stuck queue (run 66: Ray Gunn and
@@ -393,21 +395,46 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         catch (EngineUnavailableException e) { return new(e.Message); }
         if (engine is not null && !await engine.IsHealthyAsync(ct).ConfigureAwait(false))
             return new($"the separate engine at {cfg.EngineUrl} does not answer, so nothing was removed (start it, or untick \"Use a separate Asubz engine\")");
-        var (removed, kept) = RemoveOwnSubtitles(items, cfg);
-        var todo = items.Where(i => _generator.Missing(i, cfg).Count > 0).ToList();
-        _log.LogInformation("Asubz: make again: {Removed} subtitle(s) removed, {Kept} edited one(s) kept, {Videos} video(s) queued", removed, kept, todo.Count);
+        // what each video would get: its files are only removed when it is about to be made again, so the queued part
+        // of a show, lost by a restart, keeps its old subtitles instead of none (run 202)
+        var plans = items.Select(i => (Item: i, Plan: Plan(i, cfg))).ToList();
+        var todo = plans.Where(x => x.Plan.Current > 0 || x.Plan.Deleted > 0 || _generator.Missing(x.Item, cfg).Count > 0).Select(x => x.Item).ToList();
+        int replaced = plans.Sum(x => x.Plan.Current), kept = plans.Sum(x => x.Plan.Edited);
+        _log.LogInformation("Asubz: make again: {Replaced} subtitle(s) to replace, {Kept} edited one(s) kept, {Videos} video(s)", replaced, kept, todo.Count);
         if (todo.Count == 0)
             return new(kept > 0 ? "every subtitle here was edited by someone or isn't Asubz's, so none was made again"
-                                : "nothing to make: the subtitles here aren't Asubz's (they were there before, or someone else made them)", removed, kept);
+                                : "nothing to make: the subtitles here aren't Asubz's (they were there before, or someone else made them)", 0, kept);
         // the first right away, as "Generate now"; the rest of a show through the queue, which waits until nobody is
         // watching and the allowed hours (run 199: a whole show kept the CPU busy for hours while people watched)
+        RemoveOwnSubtitles(todo.Take(1), cfg);
         Start(todo.Take(1).ToList(), cfg);
         foreach (var later in todo.Skip(1))
         {
             _generator.Failures.Clear(later.Path);
+            lock (_burstLock) _remake.Add(later.Id);
             Requeue(later.Id, DateTime.UtcNow);
         }
-        return new(null, removed, kept, todo.Count, todo.Count - 1);
+        return new(null, replaced, kept, todo.Count, todo.Count - 1);
+    }
+
+    /// <summary>Queued by "Make again": their own files are removed when the queue reaches them.</summary>
+    private readonly HashSet<Guid> _remake = new();
+
+    /// <summary>The video's subtitles of ours in the languages it makes now: unchanged, edited, deleted by the user.</summary>
+    private (int Current, int Edited, int Deleted) Plan(BaseItem item, PluginConfiguration cfg)
+    {
+        int cur = 0, ed = 0, del = 0;
+        var store = _generator.Generated;
+        var makeable = SubtitleGenerator.MakeableLanguages(cfg);
+        foreach (var (sub, _) in store.Snapshot().Where(kv => PathCompare.Comparer.Equals(kv.Value.Media, item.Path)
+                                                              && makeable.Contains(SubtitleNaming.Normalize(kv.Value.Lang) ?? kv.Value.Lang)))
+            switch (store.Check(sub, verify: true))
+            {
+                case GeneratedStore.State.Current: cur++; break;
+                case GeneratedStore.State.Edited: ed++; break;
+                case GeneratedStore.State.Deleted: del++; break;
+            }
+        return (cur, ed, del);
     }
 
     /// <summary>Removes the videos' subtitles that Asubz made and nobody changed, in the languages it makes now, and lets

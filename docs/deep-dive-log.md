@@ -2439,3 +2439,13 @@ results are deleted after download, also when a download fails. But since run 20
 SystemExit or KeyboardInterrupt as failed, and the plugin's engine-fault pattern didn't know those words: three such
 failures would have skipped the video for good. Both are now engine-side. Tests: two more cases in
 Engine_side_failures_do_not_count_against_the_file.
+
+## Run 202 — Make again removes a queued video's files only when the queue reaches it (2026-12-27)
+
+Since run 199 a show's first episode is made right away and the rest wait in the automatic queue, which lives in
+memory. But every episode's files were removed up front: a Jellyfin restart in between left the queued episodes with
+no subtitles until the nightly run, and for good in a library excluded from it. Now Make again only counts what each
+video would get; the first video's files are removed as it starts, and a queued video's when the queue reaches it
+(after the work gate). A restart leaves the queued ones with their old subtitles. Test: a three-episode show removes
+only the first episode's file at once. The removal when the queue reaches an item is not covered (the queue loop
+needs the work gate and session manager).
