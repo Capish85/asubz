@@ -115,3 +115,36 @@ def test_a_lone_comma_asks_for_no_translations(monkeypatch, tmp_path):
     for field in (",", "sv,es", ""):
         assert c.post("/v1/jobs", files={"file": ("a.flac", b"x")}, data={"targets": field}).status_code == 200
     assert seen == [(), ("sv", "es"), ("sv", "es")]
+
+
+def test_a_job_that_raises_systemexit_fails_and_the_worker_goes_on(monkeypatch, tmp_path):
+    # run 200: the one worker thread ended on a BaseException, leaving every later job queued forever
+    import time
+    from fastapi.testclient import TestClient
+    srv = _server(monkeypatch, tmp_path, None)
+    calls = []
+    def process(path, targets, on_stage, cancel):
+        calls.append(path)
+        if len(calls) == 1: raise SystemExit("cuda gave up")
+        return {"language": "en", "srt": {"en": "x"}, "cues": {"en": 1}}
+    monkeypatch.setattr(srv.pipeline, "process", process)
+    c = TestClient(srv.app)
+    ids = [c.post("/v1/jobs", files={"file": ("a.flac", b"x")}, data={"targets": "sv"}).json()["id"] for _ in range(2)]
+    def wait(i):
+        for _ in range(200):
+            st = c.get(f"/v1/jobs/{i}").json()["status"]
+            if st not in ("queued", "running"): return st
+            time.sleep(0.02)
+        return st
+    assert wait(ids[0]) == "failed"
+    assert wait(ids[1]) == "done"
+    assert c.get("/v1/health").status_code == 200
+
+
+def test_health_says_503_when_the_worker_has_stopped(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    srv = _server(monkeypatch, tmp_path, None)
+    class Dead:
+        def is_alive(self): return False
+    monkeypatch.setattr(srv, "WORKER", Dead())
+    assert TestClient(srv.app).get("/v1/health").status_code == 503

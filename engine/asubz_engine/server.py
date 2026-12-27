@@ -50,11 +50,13 @@ def _worker():
             j.update(status="done", language=r["language"], srt=r["srt"], cues=r["cues"], progress=1.0)
         except pipeline.Cancelled:
             j["status"] = "cancelled"
-        except Exception as e:
+        except BaseException as e:
+            # SystemExit or the like from a GPU/C library must fail this job, not end the one worker: every later job
+            # would wait "queued" forever while health said ok (run 200)
             j.update(status="failed", error=f"{type(e).__name__}: {e}"); traceback.print_exc()
         finally:
             _unlink(j["path"])
-threading.Thread(target=_worker, daemon=True).start()
+WORKER = threading.Thread(target=_worker, daemon=True); WORKER.start()
 
 def sweep_leftovers(folder: Path = WORK, older_than_s: float = 3600) -> int:
     """Uploads left by an engine that was stopped or crashed with jobs waiting: the job list lives in memory, so nothing
@@ -78,7 +80,9 @@ def _prune():
 
 @app.get("/v1/health")
 def health(x_api_key: str | None = Header(None)):
-    """Unauthenticated, so clients can tell "unreachable" from "wrong key": key_ok says whether their key would work."""
+    """Unauthenticated, so clients can tell "unreachable" from "wrong key": key_ok says whether their key would work.
+    503 when the worker has stopped: jobs would only pile up, so clients wait as for an engine that is down."""
+    if not WORKER.is_alive(): raise HTTPException(503, "the engine's worker has stopped; restart the engine")
     with lock: running = sum(1 for j in jobs.values() if j["status"] == "running")
     # features: "styles" = an English .srt may carry {\an8} and <i>…</i> lines, kept in the translations (run 175)
     return {"ok": True, "queued": q.qsize(), "running": running, "key_ok": _key_ok(x_api_key), "features": ["styles"]}

@@ -2422,3 +2422,12 @@ starts right away and the rest go through the automatic queue, which waits for t
 the allowed hours) and stops when playback starts; their failure records are cleared as for Generate now. The page
 says how many are waiting. Test: a three-episode show removes 3 files, starts one and queues two (stand-in engine
 that answers the health check).
+
+## Run 200 — GPU engine: a job that raises SystemExit no longer stops every later job (2026-12-27)
+
+Cleanup reviewed and fine: uploads removed after every job (failed and cancelled ones too), leftovers swept at start,
+finished jobs pruned after 24 h. But the one worker thread caught only Exception: a SystemExit (or similar) from a
+GPU/C library ended it, and every later job stayed "queued" forever while /v1/health still said ok, so the plugin kept
+uploading into it until its 24 h queue limit. Now such a job fails and the worker goes on, and health answers 503
+if the worker has stopped anyway (the plugin then waits as for an engine that is down). Tests: the first job raises
+SystemExit and fails, the second is done; a stopped worker gives 503. Both fail on the old engine.
