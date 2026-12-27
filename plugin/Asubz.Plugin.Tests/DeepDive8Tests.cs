@@ -33,6 +33,8 @@ public class DeepDive8Tests
     [InlineData("{\"status\":\"failed\",\"error\":\"LocalEntryNotFoundError: cannot find the requested files in the cache\"}", true)]
     [InlineData("{\"status\":\"failed\",\"error\":\"OSError: [Errno 28] No space left on device\"}", true)]
     [InlineData("{\"status\":\"cancelled\",\"error\":null}", true)]
+    [InlineData("{\"status\":\"failed\",\"error\":\"SystemExit: 1\"}", true)]          // run 201: the engine (since run 200) fails the job instead of dying
+    [InlineData("{\"status\":\"failed\",\"error\":\"KeyboardInterrupt: \"}", true)]
     [InlineData("{\"status\":\"failed\",\"error\":\"CalledProcessError: ffmpeg returned 1 (Invalid data found when processing input)\"}", false)]
     public async Task Engine_side_failures_do_not_count_against_the_file(string status, bool engineSide)
     {

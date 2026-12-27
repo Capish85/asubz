@@ -2431,3 +2431,11 @@ GPU/C library ended it, and every later job stayed "queued" forever while /v1/he
 uploading into it until its 24 h queue limit. Now such a job fails and the worker goes on, and health answers 503
 if the worker has stopped anyway (the plugin then waits as for an engine that is down). Tests: the first job raises
 SystemExit and fails, the second is done; a stopped worker gives 503. Both fail on the old engine.
+
+## Run 201 — a job ended by SystemExit counts as the engine's fault, not the video's (2026-12-27)
+
+Job cleanup reviewed and fine: WaitAsync deletes the engine job whenever it gives up (failure, timeout, cancel), and
+results are deleted after download, also when a download fails. But since run 200 the engine reports a job ended by
+SystemExit or KeyboardInterrupt as failed, and the plugin's engine-fault pattern didn't know those words: three such
+failures would have skipped the video for good. Both are now engine-side. Tests: two more cases in
+Engine_side_failures_do_not_count_against_the_file.

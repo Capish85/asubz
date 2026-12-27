@@ -199,7 +199,7 @@ public sealed class EngineClient
 
     private static readonly System.Text.RegularExpressions.Regex EngineFault = new(
         @"cuda|out of memory|outofmemory|cudnn|cublas|nvrtc|no cuda gpus|LocalEntryNotFound|HfHubHTTPError|ConnectionError|Max retries exceeded|"
-        + @"No space left|DLL load failed|cannot open shared object|libcu|MemoryError|Killed",
+        + @"No space left|DLL load failed|cannot open shared object|libcu|MemoryError|Killed|SystemExit|KeyboardInterrupt",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>An engine error that comes from the engine machine, not from the audio it was given.</summary>
