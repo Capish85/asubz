@@ -311,6 +311,15 @@ def _split_long(cues: list[Cue]) -> list[Cue]:
     res: list[Cue] = []
     for c in cues:
         flat = c.text.replace("\n", " "); dur = c.end - c.start; w = flat.split()
+        # two speakers whose turns don't each get a line: one cue per speaker when both fit (run 216)
+        turn = w.index("-", 1) if len(w) > 2 and w[0] == "-" and w.count("-") == 2 else -1
+        lines = c.text.split("\n")
+        if (turn > 0 and dur >= 2 * MIN_DUR and not (len(lines) == 2 and all(l.startswith("- ") for l in lines))
+                and _fits(" ".join(w[:turn])) and _fits(" ".join(w[turn:]))):
+            first, second = " ".join(w[:turn]), " ".join(w[turn:])
+            cut = min(max(c.start + dur * len(first) / (len(first) + len(second)), c.start + MIN_DUR), c.end - MIN_DUR)
+            res += [Cue(c.start, cut - GAP / 2, _wrap(first)), Cue(cut + GAP / 2, c.end, _wrap(second))]
+            continue
         if _fits(flat) or dur < 2 * MIN_DUR or len(w) < 4:
             res.append(c); continue
         best, best_cost = -1, float("inf")

@@ -2584,3 +2584,11 @@ sentence, and the translated words were dealt back out by length, so the dashes 
 speaker dashes is its own unit now, in the plugin and the engine (translate.py, checked by hand with the models
 stubbed). Tests: three such pairs keep each turn on its own dashed line (all fail on the old code), and a sentence over
 two plain lines is still translated whole.
+
+## Run 216
+Following run 215: a translated two-speaker line whose turns don't each fit a line (a translation runs longer than the
+English) was wrapped by length, putting the second dash mid-line ("- Hur gick det med mötet med / advokaten och banken
+i morse? - Bra."), or, when too long for two lines, cut in two cues mid-turn ("- Ja. / - Nej, det tror jag inte alls
+på," then "för han sa något…"). Such a line on screen for 2 × MinDur or more is now one cue per speaker when both
+halves fit two lines (SplitLong, and _split_long in the engine, checked by hand). Turns that each get a line stay one
+cue. Tests: both cases (the old code gives the outputs above), and the unchanged case.

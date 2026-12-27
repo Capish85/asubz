@@ -222,6 +222,16 @@ public static class CueTranslator
             var flat = c.Text.Replace('\n', ' ');
             var dur = c.End - c.Start;
             var w = flat.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            // two speakers whose turns don't each get a line ("- Hur gick det med mötet med / advokaten och banken i
+            // morse? - Bra."): one cue per speaker when both fit, rather than a dash mid-line or a cut mid-turn (run 216)
+            var turn = w.Length > 2 && w[0] == "-" && w.Count(x => x == "-") == 2 ? Array.IndexOf(w, "-", 1) : -1;
+            var lines = c.Text.Split('\n');
+            if (turn > 0 && dur >= 2 * CueBuilder.MinDur && !(lines.Length == 2 && lines.All(l => l.StartsWith("- ", StringComparison.Ordinal)))
+                && CueBuilder.Fits(string.Join(' ', w[..turn])) && CueBuilder.Fits(string.Join(' ', w[turn..])))
+            {
+                Cut(res, c, string.Join(' ', w[..turn]), string.Join(' ', w[turn..]));
+                continue;
+            }
             if (CueBuilder.Fits(flat) || dur < 2 * CueBuilder.MinDur || w.Length < 4) { res.Add(c); continue; }
             int best = -1; var bestCost = double.MaxValue;
             for (var i = 2; i <= w.Length - 2; i++)
@@ -232,13 +242,18 @@ public static class CueTranslator
                 if (cost < bestCost) { bestCost = cost; best = i; }
             }
             if (best < 0) { res.Add(c); continue; }
-            string first = string.Join(' ', w[..best]), second = string.Join(' ', w[best..]);
-            var cut = Math.Clamp(c.Start + dur * first.Length / (first.Length + second.Length),
-                c.Start + CueBuilder.MinDur, c.End - CueBuilder.MinDur);
-            res.Add(new Cue(c.Start, cut - CueBuilder.Gap / 2, CueBuilder.Wrap(first)));
-            res.Add(new Cue(cut + CueBuilder.Gap / 2, c.End, CueBuilder.Wrap(second)));
+            Cut(res, c, string.Join(' ', w[..best]), string.Join(' ', w[best..]));
         }
         return res;
+    }
+
+    /// <summary>The cue as two, one after the other, its time shared by length.</summary>
+    private static void Cut(List<Cue> res, Cue c, string first, string second)
+    {
+        var cut = Math.Clamp(c.Start + (c.End - c.Start) * first.Length / (first.Length + second.Length),
+            c.Start + CueBuilder.MinDur, c.End - CueBuilder.MinDur);
+        res.Add(new Cue(c.Start, cut - CueBuilder.Gap / 2, CueBuilder.Wrap(first)));
+        res.Add(new Cue(cut + CueBuilder.Gap / 2, c.End, CueBuilder.Wrap(second)));
     }
 
     /// <summary>A translation runs longer than the English whose timing it keeps: a cue that reads faster than

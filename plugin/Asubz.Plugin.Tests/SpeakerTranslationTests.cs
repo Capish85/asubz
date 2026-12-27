@@ -26,4 +26,21 @@ public class SpeakerTranslationTests
         CueTranslator.Translate(cues, xs => { seen.AddRange(xs); return xs.ToArray(); });
         Assert.Equal(new[] { "I was going to the store." }, seen);
     }
+
+    [Theory]   // run 216: a translated turn too long for one line put the next dash mid-line, or the cut fell mid-turn
+    [InlineData("- Hur gick det med mötet med advokaten och banken i morse? - Bra.", "- Hur gick det med mötet med advokaten och banken i morse?", "- Bra.")]
+    [InlineData("- Ja. - Nej, det tror jag inte alls på, för han sa något helt annat till mig igår kväll.", "- Ja.", "- Nej, det tror jag inte alls på, för han sa något helt annat till mig igår kväll.")]
+    public void Two_long_turns_become_one_cue_per_speaker(string text, string first, string second)
+    {
+        var outp = CueTranslator.SplitLong(new List<Cue> { new(0, 5, CueBuilder.Wrap(text)) });
+        Assert.Equal(new[] { first, second }, outp.Select(c => c.Text.Replace('\n', ' ')));
+        Assert.True(outp[0].End < outp[1].Start);
+    }
+
+    [Fact]
+    public void Two_turns_that_each_have_a_line_stay_one_cue()
+    {
+        var c = new Cue(0, 5, CueBuilder.Wrap("- Var har du varit? - Hos min syster."));
+        Assert.Single(CueTranslator.SplitLong(new List<Cue> { c }));
+    }
 }
