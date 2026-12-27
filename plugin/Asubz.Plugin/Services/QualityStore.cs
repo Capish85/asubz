@@ -50,6 +50,19 @@ public sealed class QualityStore
         }
     }
 
+    /// <summary>Drops the entries of videos that are gone (not those on a share that is only offline). Run 210: deleted
+    /// videos stayed on the page's "check these first" list, the least sure first, until 2000 newer ones pushed them out.</summary>
+    public int ForgetGone()
+    {
+        lock (_lock)
+        {
+            var gone = _entries.Keys.Where(PathCompare.IsGone).ToList();
+            foreach (var k in gone) _entries.Remove(k);
+            if (gone.Count > 0) StoreFile.TrySave(_file, _entries);
+            return gone.Count;
+        }
+    }
+
     public Dictionary<string, Entry> Snapshot()
     {
         lock (_lock) return new Dictionary<string, Entry>(_entries, PathCompare.Comparer);

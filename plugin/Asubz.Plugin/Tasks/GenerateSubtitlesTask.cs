@@ -48,6 +48,8 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
         _generator.CleanTempFiles();
         var orphans = _generator.Generated.CleanOrphans();
         if (orphans > 0) _log.LogInformation("Asubz: removed {Count} generated subtitle(s) whose video is gone", orphans);
+        if (_generator.Quality.ForgetGone() is > 0 and var unlisted)
+            _log.LogInformation("Asubz: {Count} video(s) whose file is gone left the quality list", unlisted);
         foreach (var video in _generator.Generated.RemoveForeign(Local.LanguageCheck.TextLooksForeign))
         {
             const string why = "an earlier English subtitle read like another language spelled as English (removed with its translations)";

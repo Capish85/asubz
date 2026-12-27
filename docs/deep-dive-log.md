@@ -2525,3 +2525,13 @@ a wrong key the engine is running, so the advice sent the user restarting it for
 Generate now and Make again (and nothing is removed); an engine that isn't running still reads "does not answer".
 Checked and fine: the job polling (a dropped status poll is retried, a forgotten job, the queue limit, engine-side
 errors not counted against the video).
+
+## Run 210
+The plugin page's quality list ("how sure the speech model was", least sure first, to check those subtitles first)
+was never pruned: a deleted video stayed on it, often near the top, until 2000 newer entries pushed it out. The
+scheduled task now drops entries whose video is gone, next to its cleanup of subtitles whose video is gone, with the
+same rule (PathCompare.IsGone: an empty folder may be an unmounted share and proves nothing). Test: a deleted video
+leaves, one in an empty (maybe unmounted) folder and one that exists stay.
+Checked and fine: file-name language tags, the refresh of one item and its other versions, library selection, the
+burst limit (only videos count), the queue's release of an item after an error, the webhook body (Discord's length
+limit, no mentions).
