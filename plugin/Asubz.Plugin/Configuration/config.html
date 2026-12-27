@@ -153,8 +153,9 @@
                             for the schedule, playback or the allowed hours. Also retries an item listed under failed items.
                             The same is on every video's page: <b>⋯ → Edit subtitles → Search</b>, pick a language, and choose
                             "Make … subtitles with Asubz". Jellyfin then says the download is queued; the file appears when Asubz is done.<br/>
-                            <b>Make again</b> (also for a whole show or season) deletes the subtitles Asubz made there and makes new ones right
-                            away, for example after changing the speech model. Files someone edited, and subtitles from elsewhere, are kept.</div>
+                            <b>Make again</b> (also for a whole show or season) deletes the subtitles Asubz made there and makes new ones, for
+                            example after changing the speech model: the first video right away, the others when nobody is watching and within
+                            the allowed hours. Files someone edited, and subtitles from elsewhere, are kept.</div>
                         <div class="az-list" id="AsubzSearchResults"></div>
                     </fieldset>
                 </div>
@@ -567,7 +568,8 @@
                 var out = m.parentNode.querySelector('.asubzGenResult'); out.textContent = 'Starting…';
                 ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/Remake/' + m.getAttribute('data-id')), dataType: 'json' }).then(function (r) {
                     out.textContent = 'Started: ' + r.removed + ' subtitle file(s) removed' + (r.kept ? ', ' + r.kept + ' edited one(s) kept' : '') +
-                        '; ' + r.videos + ' video(s) being made again (see the Overview tab).'; refresh();
+                        '; ' + (r.queued ? 'the first video is being made now, the other ' + r.queued + ' when nobody is watching (within the allowed hours, if set)'
+                                         : r.videos + ' video(s) being made again') + ' (see the Overview tab).'; refresh();
                 }, function (r) {
                     if (r && r.json) r.json().then(function (j) { out.textContent = 'Not started: ' + (j.problem || 'error'); }, function () { out.textContent = 'Not started'; });
                     else out.textContent = 'Not started';

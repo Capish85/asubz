@@ -363,7 +363,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
 
     /// <summary>What <see cref="RemakeNowAsync"/> did: why nothing could be done, or how many of Asubz's files were removed,
     /// how many were kept because someone edited them, and how many videos are being made again.</summary>
-    public sealed record RemakeResult(string? Problem, int Removed = 0, int Kept = 0, int Videos = 0);
+    public sealed record RemakeResult(string? Problem, int Removed = 0, int Kept = 0, int Videos = 0, int Queued = 0);
 
     /// <summary>"Make again" for a movie, an episode, a season or a whole show: removes Asubz's own unchanged subtitles of
     /// each video (never a file someone edited, nor anyone else's), lets subtitles the user deleted be made again, and
@@ -399,8 +399,15 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         if (todo.Count == 0)
             return new(kept > 0 ? "every subtitle here was edited by someone or isn't Asubz's, so none was made again"
                                 : "nothing to make: the subtitles here aren't Asubz's (they were there before, or someone else made them)", removed, kept);
-        Start(todo, cfg);
-        return new(null, removed, kept, todo.Count);
+        // the first right away, as "Generate now"; the rest of a show through the queue, which waits until nobody is
+        // watching and the allowed hours (run 199: a whole show kept the CPU busy for hours while people watched)
+        Start(todo.Take(1).ToList(), cfg);
+        foreach (var later in todo.Skip(1))
+        {
+            _generator.Failures.Clear(later.Path);
+            Requeue(later.Id, DateTime.UtcNow);
+        }
+        return new(null, removed, kept, todo.Count, todo.Count - 1);
     }
 
     /// <summary>Removes the videos' subtitles that Asubz made and nobody changed, in the languages it makes now, and lets

@@ -94,7 +94,7 @@ public sealed class AsubzController : ControllerBase
     {
         var r = await _auto.RemakeNowAsync(itemId, HttpContext?.RequestAborted ?? CancellationToken.None).ConfigureAwait(false);
         return r.Problem is { } why ? BadRequest(new { problem = why, removed = r.Removed, kept = r.Kept })
-                                    : Ok(new { removed = r.Removed, kept = r.Kept, videos = r.Videos });
+                                    : Ok(new { removed = r.Removed, kept = r.Kept, videos = r.Videos, queued = r.Queued });
     }
 
     public sealed record FailureDto(string Path, int Attempts, bool Skipped, string LastError, DateTime LastAttemptUtc);

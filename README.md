@@ -85,7 +85,8 @@ metadata folder for the item when the media folder is read-only); Jellyfin shows
 - Background work stays out of the way: before each item it waits while someone is watching a video (on by default), and
   optionally only starts items within set hours (e.g. 01-07).
 - **Make again** on the plugin page: search a movie, episode, season or whole show and have its subtitles made again
-  right away, for example after switching speech model. Asubz deletes only the files it made itself in the languages it
+  (the first video right away, the rest when nobody is watching and within the allowed hours), for example after
+  switching speech model. Asubz deletes only the files it made itself in the languages it
   makes now; files someone edited and subtitles from elsewhere are kept. If the separate engine doesn't answer, nothing
   is deleted.
 - **Generate now** on the plugin page: search a movie or episode and make its subtitles right away, without waiting

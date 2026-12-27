@@ -170,4 +170,42 @@ public class WorkGateTests
         lib.Setup(l => l.GetItemById(library.Id)).Returns(library);
         Assert.StartsWith("only a movie", (await ap.RemakeNowAsync(library.Id, CancellationToken.None)).Problem);
     }
+
+    private sealed class HealthyEngine : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith("/v1/health")
+                ? new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("{\"status\":\"ok\"}") }
+                : new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
+    }
+
+    [Fact]
+    public async Task Make_again_for_a_show_makes_the_first_episode_now_and_queues_the_rest()
+    {
+        // run 199: all of a show used to run at once, ignoring playback and the allowed hours
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = false,
+            UseRemoteEngine = true, EngineUrl = "http://engine.invalid:8765" });
+        var lib = new Mock<ILibraryManager>();
+        var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(new HealthyEngine()));
+        var gen = new SubtitleGenerator(new Mock<IMediaSourceManager>().Object, new Mock<IMediaEncoder>().Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
+        var ap = new AutoProcessor(lib.Object, gen, null!, null!, NullLogger<AutoProcessor>.Instance);
+        var dir = Directory.CreateTempSubdirectory("asubz-show").FullName;
+        var show = new MediaBrowser.Controller.Entities.TV.Series { Id = Guid.NewGuid(), Path = dir };
+        var eps = Enumerable.Range(1, 3).Select(n =>
+        {
+            var e = new MediaBrowser.Controller.Entities.TV.Episode { Id = Guid.NewGuid(), Path = Path.Combine(dir, $"Show S01E0{n}.mkv"), ParentIndexNumber = 1, IndexNumber = n };
+            File.WriteAllText(e.Path, "video");
+            var sv = Path.ChangeExtension(e.Path, ".sv.srt"); const string Srt = "1\n00:00:01,000 --> 00:00:02,000\nHej.\n";
+            File.WriteAllText(sv, Srt); gen.Generated.Record(sv, e.Path, "sv", Srt);
+            return e;
+        }).ToList();
+        lib.Setup(l => l.GetItemById(show.Id)).Returns(show);
+        lib.Setup(l => l.GetItemList(It.IsAny<MediaBrowser.Controller.Entities.InternalItemsQuery>())).Returns(eps.Cast<MediaBrowser.Controller.Entities.BaseItem>().Reverse().ToList());
+
+        var r = await ap.RemakeNowAsync(show.Id, CancellationToken.None);
+
+        Assert.Null(r.Problem);
+        Assert.Equal((3, 3, 2), (r.Removed, r.Videos, r.Queued));
+        Assert.Equal(2, ap.QueuedCount);   // episodes 2 and 3 wait for the gate; episode 1 started
+    }
 }

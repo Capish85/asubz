@@ -2413,3 +2413,12 @@ works. Test: the body's address is the one checked. Not tried in a running Jelly
 AsubzController is admin-only (RequiresElevation) and no action opts out. The video page's "Make … with Asubz" goes
 through Jellyfin's own subtitle endpoints, which need the user's subtitle-management permission. Nothing guarded the
 admin rule, so a test now fails if the policy changes or any action gets AllowAnonymous or another policy.
+
+## Run 199 — Make again on a show: the first episode now, the rest when nobody is watching (2026-12-27)
+
+Make again handed every video to the "Generate now" runner, which ignores playback and the allowed hours (right for
+one video asked for by hand). For a whole show that meant hours of full CPU while people watched. Now the first video
+starts right away and the rest go through the automatic queue, which waits for the work gate (nobody watching, inside
+the allowed hours) and stops when playback starts; their failure records are cleared as for Generate now. The page
+says how many are waiting. Test: a three-episode show removes 3 files, starts one and queues two (stand-in engine
+that answers the health check).
