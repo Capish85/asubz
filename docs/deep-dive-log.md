@@ -2543,3 +2543,13 @@ left) removed only asubz-<id>.wav and .flac. Asubz also writes a video's own sub
 (asubz-sync-<id>.wav); those stayed for good. They are removed now by the same rule (our own name, older than 12 h).
 The run-11 test had kept an .srt on purpose from before subtitles were read out; it now checks all five kinds and that
 other names and extensions stay.
+
+## Run 212
+Whether the fix of run 205 also gets the server itself out of the trap: no. Jellyfin picks the folder to load before
+any plugin code runs, and nothing in a package changes that choice (a new name or id would load two copies), so a
+version from before the fix can't be updated past while a folder without a manifest is beside it. The server's
+Asubz_0.5.23.0 is such a folder: installing 0.6.3.0 as it is would load 0.5.23.0 and delete 0.6.3.0. Giving that one
+folder the manifest the fix writes (Asubz's id, its version, Deleted) is enough: a test on the server's exact folders
+shows a restart before updating keeps 0.5.18.0, and installing 0.6.3.0 then loads it and deletes the old three. Also
+found: the server's autoUpdate is false only because that manifest was made by Jellyfin for a folder that had lost its
+own (Jellyfin's default is true); a fresh install of 0.6.3.0 gets true again.

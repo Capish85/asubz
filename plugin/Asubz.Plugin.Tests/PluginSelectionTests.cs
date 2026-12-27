@@ -111,6 +111,33 @@ public class PluginSelectionTests
         Assert.Equal(new[] { new Version(0, 6, 2, 1), new Version(0, 5, 23, 0), new Version(0, 5, 14, 0) }, deleted);   // in the log's order
     }
 
+    /// <summary>The server on 27 December after 0.6.2.1 was lost: 0.5.18.0 runs, 0.5.23.0 has no manifest. A version from
+    /// before the fix can't repair that, so 0.5.23.0 is given the manifest the fix writes; then installing 0.6.3.0 loads it,
+    /// and a service restart before that keeps the running 0.5.18.0.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_server_s_folders_with_the_one_manifest_written_load_the_update(bool jellyfin124)
+    {
+        var plugins = Directory.CreateTempSubdirectory("asubz-select-now").FullName;
+        Folder(plugins, "0.5.14.0", "Deleted");
+        Folder(plugins, "0.5.18.0", "Active");
+        var lost = Folder(plugins, "0.5.23.0", null);
+
+        Assert.Equal(new Version(0, 5, 23, 0), Discover(plugins, jellyfin124: true).Loaded);   // as it is: the leftover would win
+
+        File.WriteAllText(Path.Combine(lost, "meta.json"),
+            $"{{\"guid\":\"{AsubzId}\",\"name\":\"Asubz\",\"version\":\"0.5.23.0\",\"targetAbi\":\"12.0.0.0\",\"status\":\"Deleted\",\"autoUpdate\":false,\"assemblies\":[]}}");
+        Assert.Equal(new Version(0, 5, 18, 0), Discover(plugins, jellyfin124).Loaded);   // a restart before updating changes nothing
+
+        File.WriteAllText(Path.Combine(plugins, "Asubz_0.5.18.0", "meta.json"),           // what installing does to the running one
+            $"{{\"guid\":\"{AsubzId}\",\"name\":\"Asubz\",\"version\":\"0.5.18.0\",\"targetAbi\":\"12.4.0.0\",\"status\":\"Superseded\"}}");
+        Folder(plugins, "0.6.3.0", "Active");
+        var (loaded, deleted) = Discover(plugins, jellyfin124);
+        Assert.Equal(new Version(0, 6, 3, 0), loaded);
+        Assert.Equal(new[] { new Version(0, 5, 23, 0), new Version(0, 5, 18, 0), new Version(0, 5, 14, 0) }, deleted);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
