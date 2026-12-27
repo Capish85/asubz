@@ -385,6 +385,7 @@
                         <div class="az-list" id="AsubzFailures"></div>
                         <div class="az-actions">
                             <button is="emby-button" type="button" id="AsubzClear" class="raised button-delete"><span>Clear all</span></button>
+                            <span id="AsubzClearResult" class="az-result"></span>
                         </div>
                     </fieldset>
                     <fieldset class="az-section">
@@ -609,12 +610,14 @@
             });
         }
         q('#AsubzClear').addEventListener('click', function () {
-            ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('Asubz/Failures') }).then(function () { loadFailures(); refresh(); });
+            q('#AsubzClearResult').textContent = '';
+            ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('Asubz/Failures') }).then(function () { loadFailures(); refresh(); },
+                function () { q('#AsubzClearResult').textContent = 'Could not clear the list.'; });
         });
         q('#AsubzForget').addEventListener('click', function () {
             ApiClient.ajax({ type: 'DELETE', url: ApiClient.getUrl('Asubz/Deleted'), dataType: 'json' }).then(function (n) {
                 q('#AsubzForgetResult').textContent = n + ' will be generated again on the next run.';
-            });
+            }, function () { q('#AsubzForgetResult').textContent = 'Could not change this.'; });
         });
 
         q('#AsubzCheck').addEventListener('click', function () {

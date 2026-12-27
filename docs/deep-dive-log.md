@@ -2505,3 +2505,12 @@ itself can't be tested.
 Checked and fine: resuming downloads (range ignored by the server, a resumed part that doesn't verify), the state
 files' load and save, the leftover .tmp of a subtitle that failed to be written (the caller removes it), the English
 subtitle timing fix (its kept copy isn't an .srt, so it can't be taken for a subtitle).
+
+## Run 208
+The README still said to add a schedule to "Generate subtitles (Asubz)" if wanted, but since it got a default trigger
+the task runs every night at 02:00 (the page and the log say so); the README now says the same. On the Maintenance tab
+"Clear all" (failed items) and "Allow regenerating deleted subtitles" showed nothing when the request failed (session
+expired, server restarting): the list just stayed as it was. Both now say they could not do it.
+Checked and fine: the failure store (stamps, retry after an update, sidecar names of a longer-named video), the allowed
+hours across midnight, the watching check, ffmpeg arguments (passed as an argument list, no file name inside a filter),
+the next-episode order (a second copy of the same episode, double episodes), and the page's escaping of paths and errors.
