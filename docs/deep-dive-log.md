@@ -2565,3 +2565,13 @@ now. Tests: the odd timing line is skipped and the next cue read; 40 cues in pai
 order (both fail on the old code). The word sort has no test of its own (LINQ's OrderBy is stable by contract).
 Checked and fine: the audio track choice and release-name language, the settings' numeric limits, the scheduled
 run's loop (yield, outage, item limits).
+
+## Run 214
+First look at the server running 0.6.3.0 (21:25-22:19, 283 log lines, no warnings or errors): Jumanji transcribed by
+Parakeet with 11 names fixed, burned-in lines read, lyrics and speaker dashes marked, shot-change timing; a run of
+Punisher, Outlander and Yellowjackets episodes translated from their own English subtitles (5-9 s per language), the
+forced track's lines and burned-in lines added. Two blemishes: the timing note said "best +0,08 s, fit 0.73": the
+shift was formatted in the server's language (Swedish) inside an otherwise invariant line; and "1 lines of foreign
+dialogue". The note is one invariant function now (tested under sv-SE), and the count says line(s).
+Also checked: the server's engine setting (built-in) was already so under 0.5.18 that morning ("loaded the speech
+model" at 14:22), so the update didn't change it; the speech model setting reads and saves correctly on the page.

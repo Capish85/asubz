@@ -96,11 +96,17 @@ public static class SubtitleSync
         using var vad = new SileroVad(Assets.Read("silero_vad_v6.onnx"));
         var samples = await SamplesAsync(ffmpeg, tempFolder, video, audio.Index, audio.Channels, videoSeconds, vad, ct).ConfigureAwait(false);
         var r = Estimate(cues, samples);
-        var what = r.Ratio == 1 ? $"{r.Shift:+0.00;-0.00} s" : $"speed ×{r.Ratio:F4}, {r.Shift:+0.00;-0.00} s";
+        return Worth(r, videoSeconds) ? (Apply(cues, r), Note(r, corrected: true), r) : (cues.ToList(), Note(r, corrected: false), null);
+    }
+
+    /// <summary>The log's words for a check: the same on every server. Run 214: the shift was formatted in the server's
+    /// language ("best +0,08 s, fit 0.73" on a Swedish one) while the rest of the line was not.</summary>
+    public static string Note(Result r, bool corrected)
+    {
+        var what = r.Ratio == 1 ? FormattableString.Invariant($"{r.Shift:+0.00;-0.00} s")
+                                : FormattableString.Invariant($"speed ×{r.Ratio:F4}, {r.Shift:+0.00;-0.00} s");
         var fit = FormattableString.Invariant($"fit {r.Before:F2} → {r.Fit:F2}, {r.Agree * r.Samples:F0} of {r.Samples} samples agree");
-        return Worth(r, videoSeconds)
-            ? (Apply(cues, r), FormattableString.Invariant($"timing corrected by {what} ({fit})"), r)
-            : (cues.ToList(), FormattableString.Invariant($"timing kept (best {what}, {fit})"), null);
+        return corrected ? $"timing corrected by {what} ({fit})" : $"timing kept (best {what}, {fit})";
     }
 
     /// <summary>An .srt file's bytes with only the times of its "-->" lines corrected: text, tags, line ends and the

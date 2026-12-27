@@ -736,7 +736,7 @@ public sealed class SubtitleGenerator : IDisposable
             && await EnglishReader(threads).ReadForcedAsync(item.Path, ft, ct, _yieldWhen).ConfigureAwait(false) is { Count: > 0 } forcedLines)
         {
             forced = forcedLines;
-            _log.LogInformation("Asubz: {Path}: {Cues} lines of foreign dialogue from the forced English subtitles ({Which})", item.Path, forcedLines.Count, ft.Label);
+            _log.LogInformation("Asubz: {Path}: {Cues} line(s) of foreign dialogue from the forced English subtitles ({Which})", item.Path, forcedLines.Count, ft.Label);
         }
         var burned = new List<Cue>();
         List<Word> words = new(); List<(double A, double B)> heard = new(), sung = new();
