@@ -377,7 +377,7 @@ public class BuiltInOnlySkipTests
         var id = Guid.NewGuid();
         var r = Asubz.Plugin.Providers.AsubzSubtitleProvider.Offer(false, "sv", id, new[] { "sv", "es" }, "swe", false);
         var one = Assert.Single(r);
-        Assert.Equal(id.ToString("N"), one.Id);
+        Assert.Equal(id.ToString("N") + "-sv", one.Id);   // the language travels with it (run 195)
         Assert.Equal("srt", one.Format);
         Assert.Contains("Swedish", one.Name);
         Assert.Empty(Asubz.Plugin.Providers.AsubzSubtitleProvider.Offer(true, "sv", id, new[] { "sv" }, "swe", false));   // automated

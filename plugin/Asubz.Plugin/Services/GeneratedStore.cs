@@ -223,10 +223,11 @@ public sealed class GeneratedStore
 
     public void Forget(string subtitlePath) { lock (_lock) { if (_entries.Remove(subtitlePath)) Save(); } }
 
-    /// <summary>Lets deleted subtitles be generated again (all, or those of one video).</summary>
-    public int ForgetDeleted(string? mediaPath = null)
+    /// <summary>Lets deleted subtitles be generated again (all, those of one video, or one language of it).</summary>
+    public int ForgetDeleted(string? mediaPath = null, string? lang = null)
     {
         var gone = Snapshot().Where(kv => (mediaPath is null || PathCompare.Comparer.Equals(kv.Value.Media, mediaPath))
+                                          && (lang is null || (SubtitleNaming.Normalize(kv.Value.Lang) ?? kv.Value.Lang) == lang)
                                           && Check(kv.Key) == State.Deleted).Select(kv => kv.Key).ToList();
         foreach (var k in gone) Forget(k);
         return gone.Count;

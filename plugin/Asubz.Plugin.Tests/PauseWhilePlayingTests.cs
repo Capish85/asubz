@@ -24,9 +24,11 @@ public class PauseWhilePlayingTests
     {
         var name = "asubz-test-" + Guid.NewGuid().ToString("N");
         var stop = new CancellationTokenSource();
+        // created before ffmpeg starts: made inside the task, ffmpeg sometimes looked for it first (run 195, as run 178)
+        var server = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         _ = Task.Run(async () =>
         {
-            await using var pipe = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+            await using var pipe = server;
             await pipe.WaitForConnectionAsync(stop.Token);
             var h = new byte[44];
             "RIFF"u8.CopyTo(h); BitConverter.GetBytes(int.MaxValue).CopyTo(h, 4); "WAVEfmt "u8.CopyTo(h.AsSpan(8));

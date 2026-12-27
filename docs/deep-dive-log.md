@@ -2383,3 +2383,14 @@ Run 192 looked up every listed external subtitle on disk, for every video, on ev
 thousands of videos that is thousands of extra lookups per run. Now only languages Asubz would make are looked up,
 tracks inside the video count first (no lookup), and a language stops being looked up once one file of it is found.
 Same results; all tests pass.
+
+## Run 195 — Jellyfin's subtitle search offers a language whose Asubz subtitle was deleted (2026-12-27)
+
+A subtitle of ours the user deleted is remembered so automatic runs don't make it again. The search dialog on a video
+page ("Make … subtitles with Asubz") used the same rule, so asking for that language by hand offered nothing. Now the
+search counts a deleted one as missing, the offer's id carries the language ("<item>-<lang>"; a bare id still works),
+and choosing it lifts the deletion mark for that video (all its versions) and language only. Missing gained
+deletedCounts, ForgetDeleted a language filter. Tests: deleted counts as present for automatic runs and missing when
+asked for, the mark lifts for one language only, the id carries the language. (The new test can't build against the
+old code: the parameters are new.) Also: PauseWhilePlayingTests' pipe was made inside its task and ffmpeg sometimes
+looked for it first (Windows only, about 1 run in 4 at full parallelism); it is now made before, as in run 178.

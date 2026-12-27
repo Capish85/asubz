@@ -344,8 +344,9 @@ public sealed class SubtitleGenerator : IDisposable
     /// <summary>Languages still missing. Forced-only tracks (foreign-dialogue parts) and untagged tracks don't count.
     /// With <paramref name="generated"/>: our own subtitles made for an older version of the video count as missing
     /// (they get replaced), and a language whose subtitle the user deleted counts as present (not regenerated).</summary>
+    /// <param name="deletedCounts">False: a subtitle of ours the user deleted counts as missing (asked for by hand).</param>
     public static List<string> Missing(IEnumerable<MediaStream> streams, string mediaPath, PluginConfiguration cfg,
-        GeneratedStore? generated = null, string? metadataFolder = null)
+        GeneratedStore? generated = null, string? metadataFolder = null, bool deletedCounts = true)
     {
         var listed = (streams ?? Enumerable.Empty<MediaStream>()).Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced
                                       // "Swedish (Forced)", "Signs & Songs", "Commentary" in the title only: not the dialogue,
@@ -367,7 +368,7 @@ public sealed class SubtitleGenerator : IDisposable
             foreach (var p in OurPaths(mediaPath, l, cfg, metadataFolder))
             {
                 var st = generated?.Check(p) ?? GeneratedStore.State.Unknown;
-                if (st is GeneratedStore.State.Current or GeneratedStore.State.Edited or GeneratedStore.State.Deleted
+                if (st is GeneratedStore.State.Current or GeneratedStore.State.Edited || (st == GeneratedStore.State.Deleted && deletedCounts)
                     || (st == GeneratedStore.State.Unknown && File.Exists(p)))
                     have.Add(l);
             }
@@ -382,8 +383,8 @@ public sealed class SubtitleGenerator : IDisposable
             .Any(p => Generated.IsOurs(p) && Generated.Check(p) == GeneratedStore.State.Stale);
     }
 
-    public List<string> Missing(BaseItem item, PluginConfiguration cfg) =>
-        Missing(_sources.GetMediaStreams(item.Id), item.Path, cfg, Generated, MetadataFolder(item));
+    public List<string> Missing(BaseItem item, PluginConfiguration cfg, bool deletedCounts = true) =>
+        Missing(_sources.GetMediaStreams(item.Id), item.Path, cfg, Generated, MetadataFolder(item), deletedCounts);
 
     /// <summary>Client for the remote engine, or null when the built-in engine is used.</summary>
     public EngineClient? CreateEngine(PluginConfiguration cfg) =>

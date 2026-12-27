@@ -335,3 +335,40 @@ public class StaleListingTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+public class DeletedAskedForTests
+{
+    [Fact]
+    public void A_deleted_subtitle_is_missing_when_asked_for_by_hand_and_its_mark_lifts_for_that_language_only()
+    {
+        // run 195: Jellyfin's subtitle search offered nothing for a language whose subtitle of ours the user had deleted
+        var dir = Directory.CreateTempSubdirectory("asubz-asked").FullName;
+        try
+        {
+            var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "video");
+            var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = true };
+            var store = new Asubz.Plugin.Services.GeneratedStore(dir);
+            const string Srt = "1\n00:00:01,000 --> 00:00:02,000\nHej.\n";
+            foreach (var l in new[] { "sv", "es" })
+            {
+                var p = Asubz.Plugin.Services.SubtitleNaming.PathFor(media, l, cfg.TagGeneratedFiles);
+                File.WriteAllText(p, Srt); store.Record(p, media, l, Srt); File.Delete(p);   // both deleted by the user
+            }
+            var none = Array.Empty<MediaBrowser.Model.Entities.MediaStream>();
+            Assert.Empty(Asubz.Plugin.Services.SubtitleGenerator.Missing(none, media, cfg, store));
+            Assert.Equal(new[] { "sv", "es" }, Asubz.Plugin.Services.SubtitleGenerator.Missing(none, media, cfg, store, deletedCounts: false));
+
+            Assert.Equal(1, store.ForgetDeleted(media, "sv"));
+            Assert.Equal(new[] { "sv" }, Asubz.Plugin.Services.SubtitleGenerator.Missing(none, media, cfg, store));   // Spanish stays deleted
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void The_offer_id_carries_the_language()
+    {
+        var id = Guid.NewGuid();
+        var o = Asubz.Plugin.Providers.AsubzSubtitleProvider.Offer(false, "sv", id, new[] { "sv" }, "swe", false);
+        Assert.Equal(id.ToString("N") + "-sv", Assert.Single(o).Id);
+    }
+}

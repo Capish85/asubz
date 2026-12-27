@@ -49,7 +49,7 @@ public sealed class AsubzSubtitleProvider : ISubtitleProvider
             new RemoteSubtitleInfo
             {
                 ProviderName = "Asubz",
-                Id = itemId.ToString("N"),
+                Id = itemId.ToString("N") + "-" + lang,
                 Name = $"Make {LanguageName(lang)} subtitles with Asubz ({how})",
                 Comment = $"Made in the background{(remote ? " by the separate engine" : "")}; it shows up in this video's subtitles in a few minutes, with every other missing language",
                 Format = "srt",
@@ -67,7 +67,9 @@ public sealed class AsubzSubtitleProvider : ISubtitleProvider
             if (request.IsAutomated || Plugin.Instance?.Configuration is not { } cfg || string.IsNullOrEmpty(request.MediaPath)) return Task.FromResult(none);
             if (_library.FindByPath(request.MediaPath, false) is not { } item || !SubtitleGenerator.IsCandidate(item)) return Task.FromResult(none);
             var lang = RequestedLanguage(request.TwoLetterISOLanguageName, request.Language);
-            return Task.FromResult<IEnumerable<RemoteSubtitleInfo>>(Offer(false, lang, item.Id, _generator.Missing(item, cfg), request.Language, cfg.UseRemoteEngine));
+            return Task.FromResult<IEnumerable<RemoteSubtitleInfo>>(Offer(false, lang, item.Id,
+                // asked for by hand: also a language whose subtitle of ours was deleted (run 195: nothing was offered)
+                _generator.Missing(item, cfg, deletedCounts: false), request.Language, cfg.UseRemoteEngine));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -78,7 +80,14 @@ public sealed class AsubzSubtitleProvider : ISubtitleProvider
 
     public async Task<SubtitleResponse> GetSubtitles(string id, CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(id, out var itemId)) throw new ArgumentException($"not an Asubz subtitle id: {id}", nameof(id));
+        // "<item>-<lang>"; a bare item id from before run 195 still works
+        var dash = id.IndexOf('-');
+        var lang = dash == 32 ? id[33..] : null;
+        if (!Guid.TryParse(dash == 32 ? id[..32] : id, out var itemId)) throw new ArgumentException($"not an Asubz subtitle id: {id}", nameof(id));
+        // the user asked for this language: a subtitle of ours deleted earlier no longer keeps it from being made
+        if (lang is not null && _library.GetItemById(itemId) is { } asked)
+            foreach (var v in ItemRefresher.WithVersions(asked, _library))
+                _generator.Generated.ForgetDeleted(v.Path, lang);
         var why = await _auto.GenerateNowAsync(itemId, cancellationToken).ConfigureAwait(false);
         if (why is not null) throw new InvalidOperationException($"Asubz could not start: {why}");
         _log.LogInformation("Asubz: queued from the subtitle search dialog: {Item}", _library.GetItemById(itemId)?.Path ?? id);
