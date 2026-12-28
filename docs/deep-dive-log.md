@@ -2634,3 +2634,10 @@ and initialisms, titles and acronyms lost their capitals. Now initialisms are in
 written) and their dots don't start a sentence; titles (Mr., Dr., Sgt., …) get theirs and so does the name after them;
 a short list of acronyms written without dots (FBI, TV, OK, DNA, NYPD, …) gets its capitals, as whole words only.
 Tests: those four lines, and "okra" left alone.
+
+## Run 222
+Re-checking run 221's abbreviations: "I.d." and "He's a p.I. From D.C." (the "i" was already a capital when initialisms
+were looked for, which only took lower-case letters), "st. Louis" (St. wasn't a title), "Mr. And Mrs. Smith" (the
+word after a title was capitalised even when it was "and"), "ok'd" (an acronym followed by an apostrophe was passed
+over). All fixed. Left: "5 P.M. THEN WE ATE" keeps "then" in lower case, since after an initialism a sentence may or may not
+end and mid-sentence is the likelier. Tests: those six lines.

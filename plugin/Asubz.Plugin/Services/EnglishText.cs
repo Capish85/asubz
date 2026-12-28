@@ -187,7 +187,8 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         // name after them too, a few common acronyms written without dots
         t = Initialism().Replace(t, m => (LowerInitialisms.Contains(m.Value) ? m.Value : m.Value.ToUpperInvariant()).Replace('.', HiddenDot));
         t = Title().Replace(t, m => char.ToUpperInvariant(m.Groups[1].Value[0]) + m.Groups[1].Value[1..] + HiddenDot + m.Groups[2].Value
-                                    + char.ToUpperInvariant(m.Groups[3].Value[0]));
+                                    + char.ToUpperInvariant(m.Groups[4].Value[0]));
+        t = TitleBeforeAnd().Replace(t, m => char.ToUpperInvariant(m.Groups[1].Value[0]) + m.Groups[1].Value[1..] + HiddenDot);   // "Mr. and Mrs. Smith"
         t = SentenceStart().Replace(t, m => m.Groups[1].Value + m.Groups[2].Value.ToUpperInvariant()).Replace(HiddenDot, '.');
         t = Acronym().Replace(t, m => m.Value.ToUpperInvariant());
         if (names is { Count: > 0 })
@@ -200,11 +201,13 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     }
 
     [GeneratedRegex(@"(?<![\p{L}'’\-])[\p{L}][\p{L}\-]*(?![\p{L}\-])")] private static partial Regex Word();
+    [GeneratedRegex(@"(?<![\p{L}'’])(mr|mrs|ms|dr|st|prof|sgt|lt|capt|col|gen|det|jr|sr)\.(?=\s+(and|or)\b)")] private static partial Regex TitleBeforeAnd();
     private const char HiddenDot = '\u2024';
     private static readonly HashSet<string> LowerInitialisms = new(StringComparer.Ordinal) { "a.m.", "p.m.", "e.g.", "i.e." };
-    [GeneratedRegex(@"(?<![\p{L}.])(\p{Ll}\.){2,}(?!\p{L})")] private static partial Regex Initialism();
-    [GeneratedRegex(@"(?<![\p{L}'’])(mr|mrs|ms|dr|prof|sgt|lt|capt|col|gen|det|jr|sr)\.(\s+)(\p{Ll})")] private static partial Regex Title();
-    [GeneratedRegex(@"(?<![\p{L}'’\-])(fbi|cia|nsa|nypd|lapd|dea|atf|dna|usa|uk|tv|ok|ceo|nasa|atm|icu|cpr|gps|ufo)(?![\p{L}'’\-])", RegexOptions.IgnoreCase)] private static partial Regex Acronym();
+    // any letter: "I" is already a capital by then ("i.d." was "I.d.", run 222)
+    [GeneratedRegex(@"(?<![\p{L}.])(\p{L}\.){2,}(?!\p{L})")] private static partial Regex Initialism();
+    [GeneratedRegex(@"(?<![\p{L}'’])(mr|mrs|ms|dr|st|prof|sgt|lt|capt|col|gen|det|jr|sr)\.(\s+)(?!(and|or)\b)(\p{Ll})")] private static partial Regex Title();
+    [GeneratedRegex(@"(?<![\p{L}'’\-])(fbi|cia|nsa|nypd|lapd|dea|atf|dna|usa|uk|tv|ok|ceo|nasa|atm|icu|cpr|gps|ufo)(?![\p{L}\-]|['’]\p{L}{2})", RegexOptions.IgnoreCase)] private static partial Regex Acronym();
 
     /// <summary>Why these subtitles can't stand in for the dialogue, or null when they can.</summary>
     public static string? Unusable(IReadOnlyList<Cue> cues, long? runTimeTicks)

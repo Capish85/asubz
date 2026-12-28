@@ -196,6 +196,12 @@ public class SentenceCaseTests
     [InlineData("IT'S 9 A.M. ON TV.", "It's 9 a.m. on TV.")]
     [InlineData("OK, I'M IN L.A. NOW.", "OK, I'm in L.A. now.")]
     [InlineData("I TOOK THE OKRA. NO TV.", "I took the okra. No TV.")]
+    [InlineData("SHOW ME YOUR I.D.", "Show me your I.D.")]   // run 222
+    [InlineData("HE'S A P.I. FROM D.C.", "He's a P.I. from D.C.")]
+    [InlineData("GO TO ST. LOUIS.", "Go to St. Louis.")]
+    [InlineData("MR. AND MRS. SMITH.", "Mr. and Mrs. Smith.")]
+    [InlineData("IT'S OK'D BY THE CEO.", "It's OK'd by the CEO.")]
+    [InlineData("WAIT... U.S.A.! U.S.A.!", "Wait... U.S.A.! U.S.A.!")]
     [InlineData("I WENT TO THE\nSTORE WITH HIM.", "I went to the\nstore with him.")]   // run 218: was "Store"
     [InlineData("I'M DONE.\nGO HOME.", "I'm done.\nGo home.")]
     [InlineData("HE SAID \"RUN.\" THEN HE LEFT.", "He said \"run.\" Then he left.")]
