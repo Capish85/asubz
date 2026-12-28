@@ -427,8 +427,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                 IsVirtualItem = false,
                 Recursive = true,
             }).ToList();
-        var items = videos.SelectMany(v => ItemRefresher.WithVersions(v, _library)).DistinctBy(i => i.Id).Where(SubtitleGenerator.IsCandidate)
-            .OrderBy(i => i.ParentIndexNumber ?? 0).ThenBy(i => i.IndexNumber ?? 0).ThenBy(i => i.Path, StringComparer.Ordinal).ToList();
+        var items = ShowOrder(videos.SelectMany(v => ItemRefresher.WithVersions(v, _library)).DistinctBy(i => i.Id).Where(SubtitleGenerator.IsCandidate)).ToList();
         if (items.Count == 0) return new("no video file Asubz can process here (only movies and episodes; no disc folders, .strm or multi-part films)");
         EngineClient? engine;
         try { engine = _generator.CreateEngine(cfg); }
@@ -456,6 +455,12 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         }
         return new(null, replaced, kept, todo.Count, todo.Count - 1);
     }
+
+    /// <summary>A show's videos in watching order: S01E01 first (it is made right away), specials (season 0) last; they
+    /// came first, so "Make again" on a show began with a special (run 240).</summary>
+    public static IEnumerable<BaseItem> ShowOrder(IEnumerable<BaseItem> items) =>
+        items.OrderBy(i => i.ParentIndexNumber is null or 0 && i is MediaBrowser.Controller.Entities.TV.Episode)
+            .ThenBy(i => i.ParentIndexNumber ?? 0).ThenBy(i => i.IndexNumber ?? 0).ThenBy(i => i.Path, StringComparer.Ordinal);
 
     /// <summary>Queued by "Make again": their own files are removed when the queue reaches them.</summary>
     private readonly HashSet<Guid> _remake = new();

@@ -2787,3 +2787,11 @@ Discord's 2,000 characters without splitting an emoji, no @everyone pings from f
 per 6 hours: fine. The label of an episode ignored Jellyfin's end number, so a double episode ("S02E01-E02") was
 announced as E01, and an episode whose series name Jellyfin hadn't filled in yet began with a space (" S01E03 · ").
 Now "S02E01-E02", and the missing parts are left out. Test: a plain episode, a double one, one with no names.
+
+## Run 240
+The server (read-only, 29 Dec 00:20): Jellyfin auto-installed 0.6.4.0 at 21:27 on 28 Dec (meta.json Active, 0.6.3.0
+Superseded) but the service has run since 21 Dec, so 0.6.3.0 is still loaded; no warnings; the Generate task fires at
+02:00, not yet. "Make again" (AutoProcessor.RemakeNowAsync): only a video, season or show, the engine checked before
+anything is removed, edited files kept, the first video at once and the rest through the queue: fine. But a show's
+videos were in season order with specials (season 0) first, so the one made at once was a special and the specials
+came before the series. Now S01E01 first and specials last (ShowOrder). Test: S1E1, S1E2, S2E1, then S0E1.
