@@ -2616,3 +2616,13 @@ whose every line sits in "<font face="Arial" color="#ffffff">" counts the tags' 
 case, so "MAN ON RADIO: STAY INSIDE." kept its label as if a title card ("Man on radio: stay inside."). The check now
 uses the cleaned words (as the sentence-case step always did). Test: that file, read through the Reader, which fails on
 run 217's code. Run 218's name step asks for the cast only for a file in capitals and can't throw (CastNames catches).
+
+## Run 220
+The "Check Asubz subtitles" task looks for lines out of order, but Srt.Read has sorted the lines it returns since 22
+Dec (run 213 kept that, stable), so the check could never find one. It now reads the file in its own order
+(Srt.Read(text, sort: false)). So the check never flags what Asubz writes today (it removes and remakes what it flags),
+Srt.Write writes in start order always (stable): the English file goes out straight from the transcript after the
+shot-change timing and the forced lines, and nothing else guaranteed it. The task has no schedule (run by hand), so
+only a file that really is out of order gets remade, when the user runs it. Couldn't count such files on the server
+(the SSH account can't read the shares). Tests: out of order and ends-before-starts found; Srt.Write's output never
+flagged; the order test fails on the old check.

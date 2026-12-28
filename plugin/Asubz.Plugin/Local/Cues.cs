@@ -165,7 +165,9 @@ public static class Srt
 
     /// <summary>Cues of an SRT file: tolerates a BOM, CRLF, missing or wrong numbers, "." before the milliseconds and blank
     /// lines inside a block (a block runs to the next timing line). Sorted by start.</summary>
-    public static List<Cue> Read(string srt)
+    /// <param name="sort">False: in the file's order, for <see cref="Services.SubtitleCheck"/>, which looks for lines out
+    /// of order and could never find one in a sorted list (run 220).</param>
+    public static List<Cue> Read(string srt, bool sort = true)
     {
         var res = new List<Cue>();
         var lines = srt.TrimStart('\uFEFF').Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
@@ -199,7 +201,7 @@ public static class Srt
         Flush();
         // stable: cues starting together (a sign at the top, the dialogue below) keep the file's order; List.Sort doesn't
         // past 16 cues (run 213)
-        return res.OrderBy(c => c.Start).ToList();
+        return sort ? res.OrderBy(c => c.Start).ToList() : res;
     }
 
     private static void TrimBlank(List<string> text)
@@ -214,7 +216,8 @@ public static class Srt
     {
         var sb = new StringBuilder();
         var n = 0;
-        foreach (var c in cues)
+        // in start order, always (stable): the check task removes and remakes a file with lines out of order (run 220)
+        foreach (var c in cues.OrderBy(c => c.Start))
         {
             var text = string.Join('\n', c.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
             if (text.Length == 0) continue;

@@ -216,6 +216,10 @@ public class BuiltInOnlySkipTests
         Assert.Contains("0.5.8.0", SubtitleCheck.Problem(old, ok));
         Assert.Null(SubtitleCheck.Problem(now, "1\n00:00:01,000 --> 00:00:03,000\nA.\n\n2\n00:00:02,000 --> 00:00:04,000\nB.\n"));   // run 172: a remake writes it the same
         Assert.Contains("no subtitle lines", SubtitleCheck.Problem(now, ""));
+        // run 220: the reader sorted the lines first, so this was never found
+        Assert.Contains("out of order", SubtitleCheck.Problem(now, "1\n00:00:05,000 --> 00:00:06,000\nB.\n\n2\n00:00:01,000 --> 00:00:02,000\nA.\n"));
+        Assert.Null(SubtitleCheck.Problem(now, Asubz.Plugin.Local.Srt.Write(new[] { new Asubz.Plugin.Local.Cue(5, 6, "B."), new Asubz.Plugin.Local.Cue(1, 2, "A.") })));   // what Asubz writes: in order
+        Assert.Contains("ends before it starts", SubtitleCheck.Problem(now, "1\n00:00:05,000 --> 00:00:04,000\nB.\n"));
     }
 
     [Fact]

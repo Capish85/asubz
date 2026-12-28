@@ -17,7 +17,7 @@ public static class SubtitleCheck
     /// <summary>Why the file should be made again, or null when it is fine.</summary>
     public static string? Problem(GeneratedStore.Entry e, string text)
     {
-        var cues = Srt.Read(text);
+        var cues = Srt.Read(text, sort: false);
         if (cues.Count == 0) return "it has no subtitle lines";
         for (var i = 0; i < cues.Count; i++)
         {
