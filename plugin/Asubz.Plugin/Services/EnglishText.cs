@@ -42,7 +42,8 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             .Where(s => SubtitleNaming.Of(s, mediaPath) == "en")
             .Select(s =>
             {
-                var hi = s.IsHearingImpaired || (s.Title ?? "").Contains("SDH", StringComparison.OrdinalIgnoreCase)
+                // "English (CC)", "Hearing Impaired" in the title too: only "SDH" was looked for (run 238)
+                var hi = s.IsHearingImpaired || (s.Title ?? "").Contains("SDH", StringComparison.OrdinalIgnoreCase) || HiTitle().IsMatch(s.Title ?? "")
                          || (s.IsExternal && Regex.IsMatch(Path.GetFileName(s.Path!), @"\.(sdh|hi|cc)\.", RegexOptions.IgnoreCase));
                 var label = s.IsExternal ? Path.GetFileName(s.Path!) : $"track {StreamPicker.FileIndex(s.Index, numbering)}" + (string.IsNullOrWhiteSpace(s.Title) ? "" : $" \"{s.Title}\"");
                 return (Stream: s, Text: new EnglishText(s.IsExternal ? null : StreamPicker.FileIndex(s.Index, numbering), s.IsExternal ? s.Path : null,
@@ -93,7 +94,9 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     /// every check, so the translations would have been of the commentary (run 60).</summary>
     public static bool NotDialogue(MediaStream s, string mediaPath)
     {
-        if (NotDialogueName().IsMatch(s.Title ?? "")) return true;
+        // "Full (Dialogue, Signs & Songs)": the whole dialogue that also has the signs, not a signs track (run 238)
+        var title = s.Title ?? "";
+        if (NotDialogueName().IsMatch(title) && !(FullName().IsMatch(title) && !ForcedName().IsMatch(title) && !CommentaryWord().IsMatch(title))) return true;
         if (!s.IsExternal || s.Path is null) return false;
         // only the part after the video's own name: "Signs (2002).en.srt" is the film Signs, "Film.en.forced.srt" is forced
         var name = Path.GetFileNameWithoutExtension(s.Path);
@@ -104,6 +107,15 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
 
     [GeneratedRegex(@"(^|[^a-z])(forced|signs?|songs?|commentary|karaoke|lyrics)([^a-z]|$)", RegexOptions.IgnoreCase)]
     private static partial Regex NotDialogueName();
+
+    [GeneratedRegex(@"(^|[^a-z])(full|dialogue|dialog)([^a-z]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex FullName();
+
+    [GeneratedRegex(@"(^|[^a-z])(commentary|karaoke)([^a-z]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex CommentaryWord();
+
+    [GeneratedRegex(@"(^|[^a-z])(cc|hearing[ -]impaired)([^a-z]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex HiTitle();
 
     [GeneratedRegex(@"\{[^}]*\}")] private static partial Regex AssTag();
     [GeneratedRegex(@"^\s*\{\\an[789]\}")] private static partial Regex TopTag();

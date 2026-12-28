@@ -2770,3 +2770,13 @@ language's English name: French releases write TRUEFRENCH, Spanish ones CASTELLA
 English and fed to the English model. They now count as French and Spanish (so with "other languages" on they are
 transcribed in that language). Tests: the three words, in capitals and with a small i; "Latino Review" (title case)
 stays nothing.
+
+## Run 238
+Which of the video's English subtitles is translated from (EnglishText.Pick): forced, signs, commentary and our own
+files left out, text before images, plain before SDH, then default, then inside the file. Two gaps in the titles: a
+full anime track named "Full (Dialogue, Signs & Songs)" was taken for a signs-only track (the word "Signs") and left
+out, both as a source and when counting which languages a video already has; and SDH was only known by "SDH" in the
+title, so "English (CC)" or "Hearing Impaired", flagged default, won over the plain track. A title with "full" or
+"dialogue" is now dialogue unless it also says forced, commentary or karaoke; "CC" and "hearing impaired" mark SDH.
+Test (fails on the old code): the full track picked over "Signs & Songs", "Signs & Songs" and "Full Commentary" alone
+give nothing, a plain track over a default "(CC)", "Hearing Impaired" is SDH, "Accented" is not.

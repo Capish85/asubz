@@ -73,6 +73,20 @@ public class EnglishTextTests
         new() { Index = index, Type = MediaStreamType.Subtitle, Language = lang, Codec = codec, Title = title, IsForced = forced, IsExternal = external, Path = path, IsDefault = isDefault };
 
     [Fact]
+    public void Full_tracks_that_mention_signs_and_cc_titles_are_known()   // run 238
+    {
+        var video = new MediaStream { Index = 0, Type = MediaStreamType.Video };
+        var full = EnglishText.Pick(new List<MediaStream> { video, Sub(1, "eng", "ass", "Signs & Songs"), Sub(2, "eng", "ass", "Full (Dialogue, Signs & Songs)") }, "/tv/x.mkv", null)!;
+        Assert.Equal(2, full.FileIndex);
+        Assert.Null(EnglishText.Pick(new List<MediaStream> { video, Sub(1, "eng", "ass", "Signs & Songs") }, "/tv/x.mkv", null));
+        Assert.Null(EnglishText.Pick(new List<MediaStream> { video, Sub(1, "eng", "ass", "Full Commentary") }, "/tv/x.mkv", null));
+        var plain = EnglishText.Pick(new List<MediaStream> { video, Sub(1, "eng", "subrip", "English (CC)", isDefault: true), Sub(2, "eng", "subrip", "English") }, "/tv/x.mkv", null)!;
+        Assert.Equal(2, plain.FileIndex);
+        Assert.True(EnglishText.Pick(new List<MediaStream> { video, Sub(1, "eng", "subrip", "English [Hearing Impaired]") }, "/tv/x.mkv", null)!.HearingImpaired);
+        Assert.False(EnglishText.Pick(new List<MediaStream> { video, Sub(1, "eng", "subrip", "Accented") }, "/tv/x.mkv", null)!.HearingImpaired);
+    }
+
+    [Fact]
     public void Picks_a_full_english_text_track_without_sdh()
     {
         var video = new MediaStream { Index = 0, Type = MediaStreamType.Video };
