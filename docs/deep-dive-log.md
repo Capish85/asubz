@@ -2650,3 +2650,10 @@ The forced track was also read only when translations were wanted. Now it is rea
 its lines go into the English file (a transcript's; burned-in lines still don't). "burned = forced" then shared the
 list that burned-in lines were added to; it is a copy now. Tests: the English file has the forced line in start order,
 and without one it is the transcript. README says so.
+
+## Run 224
+Re-checking run 223: a forced line the speech model also heard as English (half or more of its words among the words
+kept near it) is dropped from the burned-in/forced list (NotHeard) so it isn't shown twice, but run 223 put the
+forced list into the English file as read, before that step: such a line would be there twice. The English file now
+gets only the forced lines NotHeard kept (Kept: same objects, by reference). Test: of a heard and a foreign forced line
+plus a burned-in one, only the foreign line is kept for English.

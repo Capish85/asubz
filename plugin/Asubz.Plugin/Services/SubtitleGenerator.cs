@@ -615,6 +615,14 @@ public sealed class SubtitleGenerator : IDisposable
     public static bool UsesCohere(PluginConfiguration cfg) =>
         string.Equals(cfg.SpeechModel, "cohere", StringComparison.OrdinalIgnoreCase) || (AutoSpeech(cfg) && AutoPicksCohere(TotalMemoryBytes()));
 
+    /// <summary>The lines of <paramref name="forced"/> that are still among <paramref name="burned"/> after
+    /// <see cref="BurnedIn.NotHeard"/> (the same objects).</summary>
+    public static List<Cue> Kept(IReadOnlyList<Cue> forced, IReadOnlyList<Cue> burned)
+    {
+        var left = new HashSet<Cue>(burned, ReferenceEqualityComparer.Instance);
+        return forced.Where(left.Contains).ToList();
+    }
+
     /// <summary>The English file's lines: the transcript and the forced track's lines (run 223).</summary>
     public static List<Cue> EnglishFile(IReadOnlyList<Cue> transcript, IReadOnlyList<Cue> forced) =>
         forced.Count == 0 ? transcript.ToList() : BurnedIn.WithBurned(transcript, forced);
@@ -798,6 +806,9 @@ public sealed class SubtitleGenerator : IDisposable
                 var kept = BurnedIn.DropCovered(words, burned);
                 burned = BurnedIn.NotHeard(burned, kept);
                 words = kept;
+                // the English file's forced lines: those not already heard as English (run 224: run 223 added them all,
+                // twice where the speech model had the line too)
+                forced = Kept(forced, burned);
             }
             cues = CueBuilder.Build(words);
             if (cfg.MarkSongLyrics && Lyrics.Mark(cues, sung) is var marked and > 0)
