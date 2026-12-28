@@ -17,8 +17,12 @@ public sealed class Notifier
     /// <summary>"Show S01E02 · Name" for an episode, "Film (2024)" for a film.</summary>
     public static string Label(BaseItem item) => item switch
     {
+        // a double episode is "E01-E02"; a series name Jellyfin hasn't filled in yet is left out, not a leading space (run 239)
         MediaBrowser.Controller.Entities.TV.Episode e =>
-            $"{e.SeriesName} S{e.ParentIndexNumber ?? 0:00}E{e.IndexNumber ?? 0:00} · {e.Name}",
+            (string.IsNullOrWhiteSpace(e.SeriesName) ? "" : e.SeriesName + " ")
+            + $"S{e.ParentIndexNumber ?? 0:00}E{e.IndexNumber ?? 0:00}"
+            + (e.IndexNumberEnd is { } last && last > (e.IndexNumber ?? 0) ? $"-E{last:00}" : "")
+            + (string.IsNullOrWhiteSpace(e.Name) ? "" : $" · {e.Name}"),
         _ => item.ProductionYear is { } y ? $"{item.Name} ({y})" : item.Name ?? Path.GetFileName(item.Path),
     };
 

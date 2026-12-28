@@ -2780,3 +2780,10 @@ title, so "English (CC)" or "Hearing Impaired", flagged default, won over the pl
 "dialogue" is now dialogue unless it also says forced, commentary or karaoke; "CC" and "hearing impaired" mark SDH.
 Test (fails on the old code): the full track picked over "Signs & Songs", "Signs & Songs" and "Full Commentary" alone
 give nothing, a plain track over a default "(CC)", "Hearing Impaired" is SDH, "Accented" is not.
+
+## Run 239
+Webhook notifications (Notifier): sent in the background, 15 s timeout, refused messages logged, text cut under
+Discord's 2,000 characters without splitting an emoji, no @everyone pings from file names, the same outage told once
+per 6 hours: fine. The label of an episode ignored Jellyfin's end number, so a double episode ("S02E01-E02") was
+announced as E01, and an episode whose series name Jellyfin hadn't filled in yet began with a space (" S01E03 · ").
+Now "S02E01-E02", and the missing parts are left out. Test: a plain episode, a double one, one with no names.
