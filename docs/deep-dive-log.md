@@ -2701,3 +2701,11 @@ or more, 3 minutes from a quarter of the way in are transcribed first; twice the
 video at once, anything weaker goes on to the whole video and its usual checks. Tagged audio and Parakeet (which
 writes Latin letters whatever it hears) are not sampled. Tests: Japanese script stops it, English and a stray Japanese
 word don't, too few letters say nothing, the slice is 3 minutes of audio of 10 minutes or more.
+
+## Run 230
+The Generate task: newest videos first (date added), then by path; every version of a film; the run limit stops
+between videos; a watcher pauses and redoes the same video: fine. The timing check kept Yellowjackets' +0.44 s with
+all 6 samples agreeing (fit 0.53 → 0.55): every file on the server shows a positive best shift (+0.08 to +0.44 s), which
+reads as a lean of the method (speech probability against display times), not of the files, so the run-89 gain rule is
+right to want a clearly better fit. The plugin page said other-language speech is found "by the audio's language
+tag"; untagged audio goes by the release name too. Page and README corrected (README also mentions run 229's sample).

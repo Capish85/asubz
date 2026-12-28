@@ -147,7 +147,8 @@ the version (with its MD5 checksum) to `manifest.json` on `main`. Jellyfin serve
   to English and from there to the other languages; rougher than English (78% of the words of a Swedish reality show).
   It prefers an English audio track; audio tagged with another language (Japanese, Korean...) or with no speech is
   skipped and listed on the plugin page, unless the video has English subtitles (in the file, beside it or burned in) to
-  translate. Untagged audio is taken as English unless the release name says otherwise (`Show.S01.SWEDiSH.WEB-DL...`);
+  translate. Untagged audio is taken as English unless the release name says otherwise (`Show.S01.SWEDiSH.WEB-DL...`)
+  or the speech plainly isn't (with Cohere, a 3-minute sample first: untagged Japanese anime is skipped in seconds);
   audio tagged with another language whose speech turns out to be English is handled as English (the log says so).
   The GPU engine handles every language.
 - Single video files only: DVD/Blu-ray folders, ISO images, `.strm` links and multi-part films are skipped.
