@@ -2752,3 +2752,12 @@ list, nor the number some tools add after the tag ("Film.de.2.srt"), so after th
 ("Film.DE.foreign.srt", "Film.DE.2.srt") wasn't counted and Asubz would make a second German file. Both are now passed
 over (numbers of one or two digits). Tests: those two (fail on the old code), ".sv.foreign", ".en.hi", and
 "Film.Follows.2.srt" still no language.
+
+## Run 236
+Retrying failed and skipped videos (FailureStore): 3 attempts, a changed file starts over, a NAS that's offline keeps
+the record, an update gives one more try, built-in-only skips don't hold for the GPU engine: fine. A skip as not
+English remembers the subtitle files Jellyfin listed beside the video and is lifted when the folder differs (a new
+subtitle to translate). Jellyfin 12.4 lists .ass .mks .sami .smi .srt .ssa .sub .sup .vtt (read from Emby.Naming.dll),
+not .idx, but the folder count included a VobSub pair's .idx: such a video never matched, so its skip was lifted and
+its audio read and transcribed again on every run. .idx is no longer counted (the .sub changes with it). Test: a
+.sub/.idx pair matches what Jellyfin lists (fails on the old code). Old records with an .idx are looked at once more.

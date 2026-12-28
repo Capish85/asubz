@@ -140,7 +140,9 @@ public sealed class FailureStore
     private static readonly string[] VideoExtensions =
         { ".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".ts", ".m2ts", ".mts", ".webm", ".mpg", ".mpeg", ".flv", ".iso", ".vob", ".ogv", ".3gp" };
 
-    private static readonly string[] SubtitleExtensions = { ".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx", ".sup", ".smi" };
+    // no ".idx": Jellyfin lists a VobSub pair by its .sub, so with the index counted the folder never matched the listed
+    // files and a skipped video was redone every run (run 236); the .sub changes with it anyway
+    private static readonly string[] SubtitleExtensions = { ".srt", ".ass", ".ssa", ".vtt", ".sub", ".sup", ".smi" };
 
     /// <summary>The subtitle files beside a video (its name followed by anything, Asubz's own left out), as names and sizes;
     /// "" when there are none or the folder can't be read.</summary>
