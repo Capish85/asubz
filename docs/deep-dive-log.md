@@ -2641,3 +2641,12 @@ were looked for, which only took lower-case letters), "st. Louis" (St. wasn't a 
 word after a title was capitalised even when it was "and"), "ok'd" (an acronym followed by an apostrophe was passed
 over). All fixed. Left: "5 P.M. THEN WE ATE" keeps "then" in lower case, since after an initialism a sentence may or may not
 end and mid-sentence is the likelier. Tests: those six lines.
+
+## Run 223
+A forced English track's lines (the foreign dialogue in English: Dune's Chakobsa) went into the translations only:
+the English file was written before them, with "burned-in lines are on screen in English already", true for lines
+read from the picture but not for a subtitle track, so whoever picked Asubz's English file saw nothing in those scenes.
+The forced track was also read only when translations were wanted. Now it is read when the English file is too, and
+its lines go into the English file (a transcript's; burned-in lines still don't). "burned = forced" then shared the
+list that burned-in lines were added to; it is a copy now. Tests: the English file has the forced line in start order,
+and without one it is the transcript. README says so.

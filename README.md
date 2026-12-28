@@ -12,8 +12,9 @@ the plugin catalog and it works, no other software needed.
   words on our test episodes against 94%), at about twice the transcription time (35 s against 18 s for 12 minutes of audio on a 6-core CPU), ~1 GB more memory and 2.7 GB on disk; otherwise,
   and for a video when memory or disk space is short at the time, Parakeet. Either can also be picked by hand.
 - **Invented and foreign languages:** where the speech isn't English (Dune's Chakobsa, the French scenes of a Mission:
-  Impossible), the translations take the lines from the release's forced English subtitles or, when the film shows
-  them only in the picture, read them from the video with PaddleOCR (a 10 MB download). The speech model's guesses at
+  Impossible), the subtitles take the lines from the release's forced English subtitles (the English file too) or, when
+  the film shows them only in the picture, read them from the video with PaddleOCR (a 10 MB download; translations
+  only, since the English is on screen already). The speech model's guesses at
   those lines are left out. On Dune: Part Two this found 133 lines that its English subtitle file doesn't have.
 - **Foreign films with English subtitles:** a film whose speech isn't English is translated from its English subtitles.
 - **Foreign films with English burned in:** a film whose speech isn't English is checked for English subtitles in

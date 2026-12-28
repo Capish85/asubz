@@ -615,6 +615,10 @@ public sealed class SubtitleGenerator : IDisposable
     public static bool UsesCohere(PluginConfiguration cfg) =>
         string.Equals(cfg.SpeechModel, "cohere", StringComparison.OrdinalIgnoreCase) || (AutoSpeech(cfg) && AutoPicksCohere(TotalMemoryBytes()));
 
+    /// <summary>The English file's lines: the transcript and the forced track's lines (run 223).</summary>
+    public static List<Cue> EnglishFile(IReadOnlyList<Cue> transcript, IReadOnlyList<Cue> forced) =>
+        forced.Count == 0 ? transcript.ToList() : BurnedIn.WithBurned(transcript, forced);
+
     /// <summary>"auto": the speech model chosen by the server's memory (run 137).</summary>
     public static bool AutoSpeech(PluginConfiguration cfg) => string.Equals(cfg.SpeechModel, "auto", StringComparison.OrdinalIgnoreCase);
 
@@ -732,7 +736,7 @@ public sealed class SubtitleGenerator : IDisposable
         List<Cue> cues;
         // the foreign-language lines, as the release's forced English track has them
         var forced = new List<Cue>();
-        if (spoken is null && targets.Count > 0 && EnglishText.PickForced(streams, item.Path, Generated) is { } ft
+        if (spoken is null && (targets.Count > 0 || missing.Contains("en")) && EnglishText.PickForced(streams, item.Path, Generated) is { } ft
             && await EnglishReader(threads).ReadForcedAsync(item.Path, ft, ct, _yieldWhen).ConfigureAwait(false) is { Count: > 0 } forcedLines)
         {
             forced = forcedLines;
@@ -785,7 +789,7 @@ public sealed class SubtitleGenerator : IDisposable
                 if (changed > 0) _log.LogInformation("Asubz: {Path}: {Count} misheard character names fixed", item.Path, changed);
                 words = fixedNames;
             }
-            burned = forced;
+            burned = forced.ToList();   // a copy: the burned-in lines added to it are not for the English file
             if (cfg.ReadBurnedInSubtitles && spoken is null)
                 burned.AddRange(await BurnedAsync(item, video, BurnedIn.Outside(BurnedIn.Unsure(words).Concat(BurnedIn.Wordless(heard, words)), forced.Concat(skipCues).ToList()), threads, ct).ConfigureAwait(false));
             if (burned.Count > 0)
@@ -820,7 +824,10 @@ public sealed class SubtitleGenerator : IDisposable
             }).ConfigureAwait(false);
             _log.LogInformation("Asubz: {Path}: translated from {Lang} to English in {Sec:F0} s", item.Path, spoken.Name, (DateTime.UtcNow - started).TotalSeconds);
         }
-        if (missing.Contains("en")) srts["en"] = Srt.Write(cues);   // burned-in lines are on screen in English already
+        // burned-in lines are on screen in English already; a forced track's lines are not, and the foreign dialogue
+        // has no English otherwise (run 223: they went into the translations only). Only a transcript is English
+        // written here (the video's own English subtitles are never the source of an English file)
+        if (missing.Contains("en")) srts["en"] = Srt.Write(EnglishFile(cues, hardsub is null && fromText is null ? forced : new List<Cue>()));
         if (burned.Count > 0) cues = BurnedIn.WithBurned(cues, burned);
 
         for (var t = 0; t < targets.Count; t++)
