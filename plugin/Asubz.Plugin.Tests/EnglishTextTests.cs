@@ -191,7 +191,18 @@ public class SentenceCaseTests
     [InlineData("I'M HOME. I SAID I'LL WAIT.", "I'm home. I said I'll wait.")]
     [InlineData("- WHO IS IT?\n- IT'S ME.", "- Who is it?\n- It's me.")]
     [InlineData("WAIT... WHAT?! NO.", "Wait... What?! No.")]
+    [InlineData("I WENT TO THE\nSTORE WITH HIM.", "I went to the\nstore with him.")]   // run 218: was "Store"
+    [InlineData("I'M DONE.\nGO HOME.", "I'm done.\nGo home.")]
+    [InlineData("HE SAID \"RUN.\" THEN HE LEFT.", "He said \"run.\" Then he left.")]
     public void Capitals_become_sentence_case(string caps, string want) => Assert.Equal(want, EnglishText.SentenceCase(caps));
+
+    [Fact]
+    public void Character_names_get_their_capital_back()
+    {
+        Assert.Equal("Where are you, Frank? Ask Karen-Page's sister.",
+            EnglishText.SentenceCase("WHERE ARE YOU, FRANK? ASK KAREN-PAGE'S SISTER.", new[] { "Frank", "Karen-Page" }));
+        Assert.Equal("The franklin stove.", EnglishText.SentenceCase("THE FRANKLIN STOVE.", new[] { "Frank" }));
+    }
 
     [Fact]
     public void Only_a_file_mostly_in_capitals_counts()

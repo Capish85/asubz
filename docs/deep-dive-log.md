@@ -2600,3 +2600,12 @@ all in capitals after a label of two or more words is now kept whole (title card
 in capitals every line looks like that, so labels go as before. Over the 37 .bench SRTs the new rule changes that one
 line only (the Family Guy file's 41 labels still go). Tests: title cards kept, labels before mixed-case or short
 capital lines and empty sound descriptions still removed, a capitals file unchanged.
+
+## Run 218
+Subtitles in capitals (closed captions) are put in sentence case before translation (run 165). Every line of a cue got a
+capital, also one going on with the sentence ("I WENT TO THE / STORE" → "I went to the / Store", which the model may
+take for a name once the lines are joined); a sentence after a closing quote didn't ("HE SAID "RUN." THEN" → "then").
+Now a line starts a sentence only after one that ended it, or with a dash, and closing quotes and brackets are passed
+over. Names lost their capital ("Where are you, frank?"): the cast's roles (the list that fixes misheard names) now
+get it back in the cast list's spelling ("Karen-Page", "McNulty"), asked for only when the file is in capitals. Tests:
+the three cases, names restored as whole words only ("franklin" stays).

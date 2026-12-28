@@ -170,17 +170,29 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         return upper > 4 * lower && upper >= 200;
     }
 
-    [GeneratedRegex(@"(^|[.?!…]\s+|^-\s*|\n-?\s*)(\p{Ll})")] private static partial Regex SentenceStart();
+    // a line of its own starts a sentence when the line before ended one or it starts with a dash, not when it goes on
+    // with the sentence ("I WENT TO THE / STORE" was "I went to the / Store", run 218)
+    [GeneratedRegex(@"(^|[.?!…]['""”’)]*\s+|^-\s*|\n-\s*)(\p{Ll})")] private static partial Regex SentenceStart();
     [GeneratedRegex(@"\bi\b(?=$|[^\p{L}']|'(m|ll|ve|d|s)\b)")] private static partial Regex LowerI();
 
     /// <summary>A line of capitals in sentence case ("WHERE ARE YOU, JOHN?" → "Where are you, john?"): the translation
     /// models were trained on ordinary text, and capitals cost about 10 chrF++ points (run 165). Names lose their
     /// capital; the measured gain is with that.</summary>
-    public static string SentenceCase(string text)
+    /// <param name="names">Character names (the cast's roles): these get their capital back (run 218).</param>
+    public static string SentenceCase(string text, IReadOnlyCollection<string>? names = null)
     {
         var t = LowerI().Replace(text.ToLowerInvariant(), "I");
-        return SentenceStart().Replace(t, m => m.Groups[1].Value + m.Groups[2].Value.ToUpperInvariant());
+        t = SentenceStart().Replace(t, m => m.Groups[1].Value + m.Groups[2].Value.ToUpperInvariant());
+        if (names is { Count: > 0 })
+        {
+            var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var n in names) known.TryAdd(n, n);   // the cast list's spelling: "Feyd-Rautha", "McNulty"
+            t = Word().Replace(t, m => known.TryGetValue(m.Value, out var n) ? n : m.Value);
+        }
+        return t;
     }
+
+    [GeneratedRegex(@"(?<![\p{L}'’\-])[\p{L}][\p{L}\-]*(?![\p{L}\-])")] private static partial Regex Word();
 
     /// <summary>Why these subtitles can't stand in for the dialogue, or null when they can.</summary>
     public static string? Unusable(IReadOnlyList<Cue> cues, long? runTimeTicks)
@@ -204,7 +216,9 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         /// <summary>The on-screen text reader, for image subtitles (loaded, downloaded the first time); null: images are not read.</summary>
         public Func<CancellationToken, Task<ScreenText>>? Ocr { get; init; }
 
-        public async Task<(List<Cue>? Cues, string Why)> ReadAsync(string mediaPath, EnglishText e, long? runTimeTicks, CancellationToken ct, Func<bool>? yieldWhen = null)
+        /// <param name="names">Character names, for subtitles in capitals; asked for only then.</param>
+        public async Task<(List<Cue>? Cues, string Why)> ReadAsync(string mediaPath, EnglishText e, long? runTimeTicks, CancellationToken ct,
+            Func<bool>? yieldWhen = null, Func<IReadOnlyCollection<string>>? names = null)
         {
             List<Cue> raw;
             try { raw = await CuesAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false); }
@@ -222,7 +236,11 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             var italic = kept.Select(x => x.Italic).ToList();   // same order as cues, through the steps below
             var top = kept.Select(x => x.Top).ToList();
             // closed captions in capitals: sentence case first, the translations score ~9 chrF++ points better (run 165)
-            if (MostlyCapitals(cues)) cues = cues.Select(c => new Cue(c.Start, c.End, SentenceCase(c.Text))).ToList();
+            if (MostlyCapitals(cues))
+            {
+                var cast = names?.Invoke();
+                cues = cues.Select(c => new Cue(c.Start, c.End, SentenceCase(c.Text, cast))).ToList();
+            }
             var why = Unusable(cues, runTimeTicks);
             if (why is not null) return (null, why);
             // lines wholly in italics stay italic in the translations (run 169: 163 of Dune's 1,285 lines)

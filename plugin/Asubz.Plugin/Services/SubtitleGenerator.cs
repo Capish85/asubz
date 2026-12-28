@@ -75,7 +75,7 @@ public sealed class SubtitleGenerator : IDisposable
         if (english is null || !cfg.TranslateFromSubtitles || missing.Contains("en") || missing.Count == 0) return null;
         List<Cue>? got; string why;
         using (Loaded.Use())   // the text reader of image subtitles stays loaded while it reads
-            (got, why) = await EnglishReader(Threads(cfg)).ReadAsync(item.Path, english, item.RunTimeTicks, ct, _yieldWhen).ConfigureAwait(false);
+            (got, why) = await EnglishReader(Threads(cfg)).ReadAsync(item.Path, english, item.RunTimeTicks, ct, _yieldWhen, () => CastNames(item)).ConfigureAwait(false);
         if (got is null)
         {
             _log.LogInformation("Asubz: {Path}: not using the English subtitles ({Which}): {Why}{Then}", item.Path, english.Label, why, otherwise);
