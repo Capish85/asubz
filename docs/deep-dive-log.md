@@ -2626,3 +2626,11 @@ shot-change timing and the forced lines, and nothing else guaranteed it. The tas
 only a file that really is out of order gets remade, when the user runs it. Couldn't count such files on the server
 (the SSH account can't read the shares). Tests: out of order and ends-before-starts found; Srt.Write's output never
 flagged; the order test fails on the old check.
+
+## Run 221
+Sentence case for subtitles in capitals (runs 165, 218) and abbreviations: "I saw mr. Smith at the u.s. Embassy",
+"Call the fbi and dr. Jones", "It's 9 a.m. On tv", "Ok, I'm in l.a. Now": an abbreviation's dot started a sentence,
+and initialisms, titles and acronyms lost their capitals. Now initialisms are in capitals (a.m., p.m., e.g., i.e. as
+written) and their dots don't start a sentence; titles (Mr., Dr., Sgt., …) get theirs and so does the name after them;
+a short list of acronyms written without dots (FBI, TV, OK, DNA, NYPD, …) gets its capitals, as whole words only.
+Tests: those four lines, and "okra" left alone.

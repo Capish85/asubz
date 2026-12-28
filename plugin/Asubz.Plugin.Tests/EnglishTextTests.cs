@@ -191,6 +191,11 @@ public class SentenceCaseTests
     [InlineData("I'M HOME. I SAID I'LL WAIT.", "I'm home. I said I'll wait.")]
     [InlineData("- WHO IS IT?\n- IT'S ME.", "- Who is it?\n- It's me.")]
     [InlineData("WAIT... WHAT?! NO.", "Wait... What?! No.")]
+    [InlineData("I SAW MR. SMITH AT THE U.S. EMBASSY.", "I saw Mr. Smith at the U.S. embassy.")]   // run 221
+    [InlineData("CALL THE FBI AND DR. JONES.", "Call the FBI and Dr. Jones.")]
+    [InlineData("IT'S 9 A.M. ON TV.", "It's 9 a.m. on TV.")]
+    [InlineData("OK, I'M IN L.A. NOW.", "OK, I'm in L.A. now.")]
+    [InlineData("I TOOK THE OKRA. NO TV.", "I took the okra. No TV.")]
     [InlineData("I WENT TO THE\nSTORE WITH HIM.", "I went to the\nstore with him.")]   // run 218: was "Store"
     [InlineData("I'M DONE.\nGO HOME.", "I'm done.\nGo home.")]
     [InlineData("HE SAID \"RUN.\" THEN HE LEFT.", "He said \"run.\" Then he left.")]
