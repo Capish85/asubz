@@ -2718,3 +2718,11 @@ plugin (Lyrics.Strip) and the engine (_strip_notes, checked by hand). Tests: "#1
 "#…#" stripped, ♫ stripped, "♪ ♪" kept as a sound (two fail on the old code).
 Not settled: Jumanji (a CAM recording) got 89 lyric lines of 1,504; theatre audio may keep the VAD low under speech.
 The SSH account can't read the shares to look at that file.
+
+## Run 232
+The PGS reader (Blu-ray image subtitles): resyncs on damage, checks every length against the buffer, caps the picture
+size, keeps each display set's objects and palette as they were when it ended: fine. But a fade in or out is a new
+composition (a new palette) per step, so one line became several pictures in a row, each read alone: the same text
+several times, some a frame long, which the translations' reading-time step then stretched over each other. Pictures
+read as the same text, one after another (under 0.1 s apart), are now one cue (ImageSubtitles.Merge). Test: a line in
+four fade steps is one cue from the first start to the last end; the next line and the same words later stay apart.
