@@ -200,6 +200,13 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     /// <summary>The wait between two looks at a new file's size (tests shorten it).</summary>
     public TimeSpan SizeCheck { get; init; } = SizeCheckInterval;
 
+    /// <summary>Looks at a new file's size before it counts as still being written (120 × 30 s: an hour).</summary>
+    public int SizeChecks { get; init; } = 120;
+
+    /// <summary>Hours a file may go on growing before its subtitles are made anyway.</summary>
+    public const int GrowingAttempts = 24;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int> _growing = new();   // hours per version
+
     /// <summary>A video Jellyfin hasn't read yet (no streams listed) is tried again this often, up to this many times.</summary>
     public static TimeSpan NotReadyDelay { get; set; } = TimeSpan.FromMinutes(2);
     public const int NotReadyAttempts = 10;
@@ -246,14 +253,25 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                     if (!SubtitleGenerator.IsCandidate(item)) continue;
                     var first = new FileInfo(item.Path);
                     var size = first.Exists ? first.Length : -1;
-                    for (var i = 0; i < 120; i++)   // up to an hour
+                    var stable = false;
+                    for (var i = 0; i < SizeChecks && !stable; i++)   // up to an hour
                     {
                         await Task.Delay(SizeCheck, ct).ConfigureAwait(false);
                         var f = new FileInfo(item.Path);
-                        if (IsStable(size, f, DateTime.UtcNow)) break;
+                        stable = IsStable(size, f, DateTime.UtcNow);
                         size = f.Exists ? f.Length : -1;
                     }
                     if (!SubtitleGenerator.IsCandidate(item)) continue;   // gone meanwhile
+                    // still being written after an hour (a slow download straight into the library): back to the end of
+                    // the queue rather than subtitles for the part there so far, which stayed short for good (run 225).
+                    // After a day of that, made as it is
+                    if (!stable && _growing.AddOrUpdate(item.Id, 1, (_, n) => n + 1) < GrowingAttempts)
+                    {
+                        Requeue(newItem.Id, DateTime.UtcNow);
+                        _log.LogInformation("Asubz: {Path}: still being written after an hour; looked at again later", item.Path);
+                        break;
+                    }
+                    _growing.TryRemove(item.Id, out _);
 
                     await _gate.WaitAsync(ct).ConfigureAwait(false);   // nobody watching, inside the allowed hours
                     var cfg = Plugin.Instance!.Configuration;

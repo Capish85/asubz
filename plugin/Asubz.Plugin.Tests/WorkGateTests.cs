@@ -263,6 +263,34 @@ public class WorkGateTests
                 : new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
     }
 
+    [Fact]   // run 225: after an hour of growing, the part written so far was transcribed and its subtitles stayed short
+    public async Task A_file_still_being_written_goes_back_in_the_queue_instead_of_being_made()
+    {
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = false,
+            UseRemoteEngine = true, EngineUrl = "http://engine.invalid:8765", AutoProcessNewItems = false });
+        var engine = new SwitchEngine();
+        var lib = new Mock<ILibraryManager>();
+        var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(engine, false));
+        var gen = new SubtitleGenerator(new Mock<IMediaSourceManager>().Object, new Mock<IMediaEncoder>().Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
+        var gate = new WorkGate(new Mock<ISessionManager>().Object, NullLogger<WorkGate>.Instance);
+        var ap = new AutoProcessor(lib.Object, gen, null!, gate, NullLogger<AutoProcessor>.Instance) { SizeCheck = TimeSpan.FromMilliseconds(20), SizeChecks = 2 };
+        var dir = Directory.CreateTempSubdirectory("asubz-grow").FullName;
+        var movie = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid(), Path = Path.Combine(dir, "Film.mkv") };
+        File.WriteAllText(movie.Path, "part of a video");   // written just now: not settled
+        lib.Setup(l => l.GetItemById(movie.Id)).Returns(movie);
+        try
+        {
+            Assert.True(ap.Requeue(movie.Id, DateTime.UtcNow));
+            await ap.StartAsync(CancellationToken.None);
+            await Task.Delay(600);   // several rounds of two 20 ms looks
+            Assert.Equal(0, Volatile.Read(ref engine.Health));   // never got as far as the engine
+            File.SetLastWriteTimeUtc(movie.Path, DateTime.UtcNow.AddHours(-1));   // the download finished
+            for (var i = 0; i < 60 && Volatile.Read(ref engine.Health) == 0; i++) await Task.Delay(50);
+            Assert.True(Volatile.Read(ref engine.Health) > 0);   // and now it is made
+        }
+        finally { await ap.StopAsync(CancellationToken.None); Directory.Delete(dir, true); }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

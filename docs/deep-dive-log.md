@@ -2657,3 +2657,12 @@ kept near it) is dropped from the burned-in/forced list (NotHeard) so it isn't s
 forced list into the English file as read, before that step: such a line would be there twice. The English file now
 gets only the forced lines NotHeard kept (Kept: same objects, by reference). Test: of a heard and a foreign forced line
 plus a burned-in one, only the foreign line is kept for English.
+
+## Run 225
+Looked over the plugin page's API (all admin-only, inputs checked) and the GPU engine's endpoints (key compared in
+constant time, upload names reduced to a short suffix): fine. The queue for new videos waits up to an hour for a
+file to stop growing, and then made its subtitles anyway: a slow download written straight into the library got
+subtitles for the part there so far, which stayed short for good (nothing remakes a file Asubz wrote whole). Now a
+file still growing after the hour goes back to the end of the queue, for up to a day (24 such hours), and is made
+as it is only after that. Test: a file never settled never reaches the engine over several rounds, and is made
+once it settles; it fails with the new branch switched off.
