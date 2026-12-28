@@ -359,8 +359,7 @@ public sealed class SubtitleGenerator : IDisposable
                                       // so not a reason to skip the language (run 67, as run 60 for the English source)
                                       && !EnglishText.NotDialogue(s, mediaPath)
                                       && !(s.IsExternal && s.Path is not null && generated?.IsOurs(s.Path) == true))   // ours: judged below
-            .Select(s => (Stream: s, Lang: SubtitleNaming.Normalize(s.Language)
-                         ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null)))
+            .Select(s => (Stream: s, Lang: SubtitleNaming.Of(s, mediaPath)))
             .Where(x => x.Lang is not null).OrderBy(x => x.Stream.IsExternal).ToList();   // tracks in the video need no lookup
         var wanted = MakeableLanguages(cfg);
         var have = new HashSet<string>();

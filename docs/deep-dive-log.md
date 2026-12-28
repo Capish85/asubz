@@ -2682,3 +2682,12 @@ PathCompare.IsGone, which counts an unreachable share (or an empty mount point) 
 sentence that came back with under 45 % of its words is translated again clause by clause) ran through the same
 progress reporter as the first pass, so each language's bar reached its end and then went back and climbed again.
 Only the first pass reports now (FirstReports). Test: with a retry, progress only rises and ends at 1.
+
+## Run 228
+Which English track is translated from: forced, signs/songs, commentary and Asubz's own files left out, text before
+images, non-SDH before SDH: fine. But a track's language came only from its tag (or, beside the video, the file name):
+an untagged track inside the video titled "English" or "Swedish" had none, so it was neither a source to translate from
+nor counted as the Swedish subtitles the video already has (a second one was made). SubtitleNaming.Of now falls back to
+the title for such a track, taking only a language named in full at its start ("English SDH", "Spanish (Latin
+America)"), not a short code ("HI", "IT" are flags or words). Used by the English pick, the forced pick and the count
+of existing languages. Tests: titles, the tag winning, and the English pick finding such a track.

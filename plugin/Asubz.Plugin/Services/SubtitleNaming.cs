@@ -26,6 +26,20 @@ public static partial class SubtitleNaming
         return cut > 0 && Map.TryGetValue(t[..cut].Trim(), out v) ? v : null;
     }
 
+    /// <summary>A subtitle stream's language: its tag; for a file beside the video its name; for an untagged track inside
+    /// the video its title ("English SDH", "Swedish"), which was not looked at, so such a track was neither a source to
+    /// translate from nor a reason to skip its language (run 228).</summary>
+    public static string? Of(MediaBrowser.Model.Entities.MediaStream s, string mediaPath) =>
+        Normalize(s.Language) ?? (s.IsExternal ? FromFileName(s.Path, mediaPath) : FromTitle(s.Title));
+
+    /// <summary>A language named in full at the start of a title ("English SDH", "Spanish (Latin America)"); not a short
+    /// code, since "HI" or "IT" in a title is a flag or a word, not Hindi or Italian.</summary>
+    public static string? FromTitle(string? title)
+    {
+        var first = (title ?? "").Trim().Split(new[] { ' ', '(', '[', '-', '_' }, 2)[0];
+        return first.Length >= 4 ? Normalize(first) : null;
+    }
+
     /// <summary>The language in an external subtitle file's name: "Show S01E02.es-MX.srt" → "es". Jellyfin doesn't
     /// know tags such as es-MX: it leaves the language empty (the tag goes in the title), and for "es-MX.hi.srt"
     /// (hearing impaired) it takes "hi" for Hindi. The subtitle the user already has would otherwise not count and

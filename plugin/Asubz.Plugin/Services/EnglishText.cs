@@ -39,7 +39,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         return streams
             .Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced && !NotDialogue(s, mediaPath))
             .Where(s => Readable(s, generated))
-            .Where(s => (SubtitleNaming.Normalize(s.Language) ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null)) == "en")
+            .Where(s => SubtitleNaming.Of(s, mediaPath) == "en")
             .Select(s =>
             {
                 var hi = s.IsHearingImpaired || (s.Title ?? "").Contains("SDH", StringComparison.OrdinalIgnoreCase)
@@ -61,7 +61,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         return streams
             .Where(s => s.Type == MediaStreamType.Subtitle && (s.IsForced || IsForcedName(s, mediaPath)) && !NotForcedDialogue(s, mediaPath))
             .Where(s => Readable(s, generated))
-            .Where(s => (SubtitleNaming.Normalize(s.Language) ?? (s.IsExternal ? SubtitleNaming.FromFileName(s.Path, mediaPath) : null)) == "en")
+            .Where(s => SubtitleNaming.Of(s, mediaPath) == "en")
             .OrderBy(IsImage).ThenByDescending(s => s.IsDefault).ThenBy(s => s.IsExternal)
             .Select(s => new EnglishText(s.IsExternal ? null : StreamPicker.FileIndex(s.Index, numbering), s.IsExternal ? s.Path : null,
                 s.IsExternal ? Path.GetFileName(s.Path!) : $"track {StreamPicker.FileIndex(s.Index, numbering)}" + (string.IsNullOrWhiteSpace(s.Title) ? "" : $" \"{s.Title}\""), false, IsImage(s)))
