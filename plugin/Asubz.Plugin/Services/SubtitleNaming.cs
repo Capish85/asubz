@@ -44,7 +44,11 @@ public static partial class SubtitleNaming
     /// know tags such as es-MX: it leaves the language empty (the tag goes in the title), and for "es-MX.hi.srt"
     /// (hearing impaired) it takes "hi" for Hindi. The subtitle the user already has would otherwise not count and
     /// Asubz would make a second one.</summary>
-    private static readonly HashSet<string> Flags = new(StringComparer.OrdinalIgnoreCase) { "hi", "sdh", "cc", "forced", "default", "full", "asubz" };
+    private static readonly HashSet<string> Flags = new(StringComparer.OrdinalIgnoreCase) { "hi", "sdh", "cc", "forced", "foreign", "default", "full", "asubz" };
+
+    /// <summary>A flag after the tag, or a number some tools add ("Film.de.2.srt"); "foreign" is Jellyfin's other
+    /// forced flag (run 235: "Film.DE.foreign.srt" wasn't German).</summary>
+    private static bool IsFlag(string p) => Flags.Contains(p) || (p.Length is > 0 and <= 2 && p.All(char.IsAsciiDigit));
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,4})?$")]
     private static partial System.Text.RegularExpressions.Regex LanguageCode();
@@ -60,11 +64,11 @@ public static partial class SubtitleNaming
         // names differ) mustn't win (run 63); flags after the tag (".hi", ".forced", ".sdh") aren't languages here
         var parts = name.Split('.', StringSplitOptions.RemoveEmptyEntries);
         // only tags follow: "It.Follows.No.srt" beside "It.mkv" is another title, not Norwegian (run 127)
-        afterStem &= parts.All(p => Flags.Contains(p.Trim()) || Normalize(p) is not null || LanguageCode().IsMatch(p.Trim()));
+        afterStem &= parts.All(p => IsFlag(p.Trim()) || Normalize(p) is not null || LanguageCode().IsMatch(p.Trim()));
         for (var i = parts.Length - 1; i >= 0; i--)
         {
             var p = parts[i].Trim();
-            if (Flags.Contains(p)) continue;
+            if (IsFlag(p)) continue;
             // "It", "No", "De" as the last title word ("Stephen.King.It.srt"): not Italian, Norwegian, German; a tag is
             // written in lower case (run 117). After the video's own name nothing but tags follow, so "Film.DE.srt" is
             // German (run 123)

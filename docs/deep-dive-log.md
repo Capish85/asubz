@@ -2744,3 +2744,11 @@ about 7 % of a 45-minute episode. Once an untagged episode of a series is heard 
 threshold), the other episodes of that series go straight to the whole transcription (kept until Jellyfin restarts;
 a series that turns out mixed only loses the shortcut, the whole-video check still runs). Films are always sampled.
 Test: episodes are known by their series, films and episodes with no series by nothing.
+
+## Run 235
+The language of a subtitle file beside the video (SubtitleNaming.FromFileName): the last tag wins, ".hi/.sdh/.forced"
+are passed over, title words aren't taken for languages. Jellyfin's other forced flag, ".foreign", wasn't in the
+list, nor the number some tools add after the tag ("Film.de.2.srt"), so after them an upper-case tag
+("Film.DE.foreign.srt", "Film.DE.2.srt") wasn't counted and Asubz would make a second German file. Both are now passed
+over (numbers of one or two digits). Tests: those two (fail on the old code), ".sv.foreign", ".en.hi", and
+"Film.Follows.2.srt" still no language.
