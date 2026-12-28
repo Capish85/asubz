@@ -2666,3 +2666,11 @@ subtitles for the part there so far, which stayed short for good (nothing remake
 file still growing after the hour goes back to the end of the queue, for up to a day (24 such hours), and is made
 as it is only after that. Test: a file never settled never reaches the engine over several rounds, and is made
 once it settles; it fails with the new branch switched off.
+
+## Run 226
+Re-checking run 225: the queue does one video at a time, so a growing file put back for another hour of looks held
+every new video behind it, for up to a day (before run 225: one hour, once). Now only the first round is the hour;
+when a file found growing comes round again it gets two looks (a minute) and goes back behind the others, until a day
+has passed since it was first found growing (time, not rounds), when it is made as it is. Logged once, not per round;
+put back no sooner than the next size look, so a queue with nothing else in it doesn't spin. The record is dropped
+when the video goes away meanwhile. Test: a file that never settles is made once the (shortened) limit passes.

@@ -203,9 +203,13 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     /// <summary>Looks at a new file's size before it counts as still being written (120 × 30 s: an hour).</summary>
     public int SizeChecks { get; init; } = 120;
 
-    /// <summary>Hours a file may go on growing before its subtitles are made anyway.</summary>
-    public const int GrowingAttempts = 24;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int> _growing = new();   // hours per version
+    /// <summary>How long a file may go on growing before its subtitles are made anyway.</summary>
+    public TimeSpan GrowingFor { get; init; } = TimeSpan.FromDays(1);
+
+    /// <summary>Looks at a file already found growing, each time it comes round again: the queue does one video at a time,
+    /// and an hour per round held every other new video up behind one slow download (run 226).</summary>
+    public const int GrowingChecks = 2;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTime> _growing = new();   // first found growing
 
     /// <summary>A video Jellyfin hasn't read yet (no streams listed) is tried again this often, up to this many times.</summary>
     public static TimeSpan NotReadyDelay { get; set; } = TimeSpan.FromMinutes(2);
@@ -254,22 +258,31 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                     var first = new FileInfo(item.Path);
                     var size = first.Exists ? first.Length : -1;
                     var stable = false;
-                    for (var i = 0; i < SizeChecks && !stable; i++)   // up to an hour
+                    var looks = _growing.ContainsKey(item.Id) ? GrowingChecks : SizeChecks;
+                    for (var i = 0; i < looks && !stable; i++)   // up to an hour the first time
                     {
                         await Task.Delay(SizeCheck, ct).ConfigureAwait(false);
                         var f = new FileInfo(item.Path);
                         stable = IsStable(size, f, DateTime.UtcNow);
                         size = f.Exists ? f.Length : -1;
                     }
-                    if (!SubtitleGenerator.IsCandidate(item)) continue;   // gone meanwhile
+                    if (!SubtitleGenerator.IsCandidate(item)) { _growing.TryRemove(item.Id, out _); continue; }   // gone meanwhile
                     // still being written after an hour (a slow download straight into the library): back to the end of
                     // the queue rather than subtitles for the part there so far, which stayed short for good (run 225).
                     // After a day of that, made as it is
-                    if (!stable && _growing.AddOrUpdate(item.Id, 1, (_, n) => n + 1) < GrowingAttempts)
+                    if (!stable)
                     {
-                        Requeue(newItem.Id, DateTime.UtcNow);
-                        _log.LogInformation("Asubz: {Path}: still being written after an hour; looked at again later", item.Path);
-                        break;
+                        var now = DateTime.UtcNow;
+                        var since = _growing.GetOrAdd(item.Id, now);
+                        if (now - since < GrowingFor)
+                        {
+                            if (since == now)
+                                _log.LogInformation("Asubz: {Path}: still being written after an hour; looked at again after the other new videos", item.Path);
+                            // not before the next size look: a queue with nothing else in it would go round without a pause
+                            Requeue(newItem.Id, now + SizeCheck);
+                            break;
+                        }
+                        _log.LogInformation("Asubz: {Path}: still growing after {Hours:F0} h; subtitles made for it as it is", item.Path, GrowingFor.TotalHours);
                     }
                     _growing.TryRemove(item.Id, out _);
 
