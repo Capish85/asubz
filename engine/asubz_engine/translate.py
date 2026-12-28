@@ -234,8 +234,10 @@ def _is_marked(text: str) -> bool:
     return t.startswith(("♪", "♫")) or (t.startswith("#") and (len(t) == 1 or t[1].isspace()))
 
 def _strip_notes(text: str) -> str:
-    """Lyrics.Strip: the text without ♪ and #, or the text itself when nothing else is left."""
-    flat = " ".join(text.replace("♪", " ").replace("♫", " ").replace("#", " ").split())
+    """Lyrics.Strip: the text without ♪, and # at a line's ends ("We're #1" keeps it, run 231), or the text itself
+    when nothing else is left."""
+    t = " ".join(l.strip().strip("#") for l in text.replace("♪", " ").replace("♫", " ").split("\n"))
+    flat = " ".join(t.split())
     return flat or text
 
 def translate_cues(cues: list[Cue], src: str, tgt: str, device: str = "cuda", translate=None) -> list[Cue]:

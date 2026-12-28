@@ -66,7 +66,8 @@ public static class Lyrics
     /// left ("♪ ♪" stays a sound).</summary>
     public static string Strip(string text)
     {
-        var t = text.Replace(Note, " ").Replace('♫', ' ').Replace('#', ' ');
+        // "#" only at a line's ends, where it marks a song: "♪ We're #1 ♪" kept its "#" no more (run 231)
+        var t = string.Join(' ', text.Replace(Note, " ").Replace('♫', ' ').Split('\n').Select(l => l.Trim().Trim('#')));
         var flat = string.Join(' ', t.Split(new[] { ' ', '\n' }, StringSplitOptions.RemoveEmptyEntries));
         return flat.Length == 0 ? text : flat;
     }

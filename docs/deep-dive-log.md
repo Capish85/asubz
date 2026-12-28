@@ -2709,3 +2709,12 @@ all 6 samples agreeing (fit 0.53 → 0.55): every file on the server shows a pos
 reads as a lean of the method (speech probability against display times), not of the files, so the run-89 gain rule is
 right to want a clearly better fit. The plugin page said other-language speech is found "by the audio's language
 tag"; untagged audio goes by the release name too. Page and README corrected (README also mentions run 229's sample).
+
+## Run 231
+Song lyrics: the marking rules (3+ words, VAD under 0.2, drawn-out words, no "!") are as run 108 measured. Taking the
+marks off before translation removed every "#" in the line, not only "#" used as a lyric mark ("# Happy birthday #"),
+so "♪ We're #1 ♪" was translated as "We're 1" and "#blessed" lost its "#". Now "#" goes only at a line's ends, in the
+plugin (Lyrics.Strip) and the engine (_strip_notes, checked by hand). Tests: "#1" and "#blessed" kept, "# … #" and
+"#…#" stripped, ♫ stripped, "♪ ♪" kept as a sound (two fail on the old code).
+Not settled: Jumanji (a CAM recording) got 89 lyric lines of 1,504; theatre audio may keep the VAD low under speech.
+The SSH account can't read the shares to look at that file.
