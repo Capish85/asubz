@@ -351,4 +351,22 @@ public class TopPlacementTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Theory]   // run 217: "LOVE IS BLIND: SWEDEN" in a .bench file became "SWEDEN"
+    [InlineData("LOVE IS BLIND: SWEDEN", "LOVE IS BLIND: SWEDEN")]
+    [InlineData("CHAPTER ONE: THE FALL", "CHAPTER ONE: THE FALL")]
+    [InlineData("JOHN: Where are you?", "Where are you?")]
+    [InlineData("JOHN: NO!", "NO!")]
+    [InlineData("MAN ON RADIO: Stay inside.", "Stay inside.")]
+    [InlineData("LOIS: [Singing]", "")]
+    public void A_title_card_in_a_mixed_case_file_keeps_its_first_part(string line, string expected)
+    {
+        Assert.Equal(expected, EnglishText.Clean(line, mixedCase: true));
+    }
+
+    [Fact]
+    public void In_a_file_in_capitals_a_long_label_still_goes()
+    {
+        Assert.Equal("STAY INSIDE.", EnglishText.Clean("MAN ON RADIO: STAY INSIDE."));
+    }
 }

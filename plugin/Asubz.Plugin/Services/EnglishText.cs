@@ -119,7 +119,10 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
 
     /// <summary>A subtitle line as spoken words: formatting tags, sound descriptions ("[door closes]", "(laughs)") and
     /// speaker labels ("JOHN:") go; a dialogue dash stays. Empty when nothing is said.</summary>
-    public static string Clean(string text)
+    /// <param name="mixedCase">The file is written in mixed case: a line all in capitals after a label of two or more
+    /// words is a title card ("LOVE IS BLIND: SWEDEN", "CHAPTER ONE: THE FALL"), not a speaker and his words (run 217:
+    /// it was cut to "SWEDEN"). In a file in capitals every line looks like that, so labels go as before.</param>
+    public static string Clean(string text, bool mixedCase = false)
     {
         var lines = new List<string>();
         // tags and sound descriptions over the whole cue first: run 81 found 792 descriptions over two lines in 225 of
@@ -144,7 +147,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             {
                 var before = l;
                 l = CaptionSpeaker().Replace(l, "- ");
-                l = SpeakerLabel().Replace(l, m => m.Groups[1].Value);
+                l = SpeakerLabel().Replace(l, m => mixedCase && IsTitleCard(m.Value, l[m.Length..]) ? m.Value : m.Groups[1].Value);
                 l = AttachedDash().Replace(l, "- ");
                 if (l == before) break;
             }
@@ -154,6 +157,10 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         }
         return string.Join('\n', lines);
     }
+
+    private static bool IsTitleCard(string label, string rest) =>
+        rest.Any(char.IsLetter) && !rest.Any(char.IsLower)
+        && label.TrimStart('-', ' ').TrimEnd(':', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 2;
 
     /// <summary>True when most of the letters are capitals: closed captions written in capitals.</summary>
     public static bool MostlyCapitals(IEnumerable<Cue> cues)
@@ -207,7 +214,8 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             {
                 return (null, $"could not read them: {x.Message.Split('\n')[0]}");
             }
-            var kept = raw.Select(c => (Cue: new Cue(c.Start, c.End, Clean(c.Text)), Italic: WhollyItalic().IsMatch(TopTag().Replace(c.Text, "")),
+            var mixed = !MostlyCapitals(raw);
+            var kept = raw.Select(c => (Cue: new Cue(c.Start, c.End, Clean(c.Text, mixed)), Italic: WhollyItalic().IsMatch(TopTag().Replace(c.Text, "")),
                     Top: TopTag().IsMatch(c.Text)))
                 .Where(x => x.Cue.Text.Length > 0 && x.Cue.End > x.Cue.Start).ToList();
             var cues = kept.Select(x => x.Cue).ToList();
@@ -230,7 +238,8 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             try
             {
                 var raw = await CuesAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false);
-                return raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
+                var mixed = !MostlyCapitals(raw);
+                return raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text, mixed))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
             }
             catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException
                                           or System.ComponentModel.Win32Exception or HttpRequestException

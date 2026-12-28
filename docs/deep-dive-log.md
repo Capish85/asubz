@@ -2592,3 +2592,11 @@ i morse? - Bra."), or, when too long for two lines, cut in two cues mid-turn ("-
 på," then "för han sa något…"). Such a line on screen for 2 × MinDur or more is now one cue per speaker when both
 halves fit two lines (SplitLong, and _split_long in the engine, checked by hand). Turns that each get a line stay one
 cue. Tests: both cases (the old code gives the outputs above), and the unchanged case.
+
+## Run 217
+The English subtitles' cleaning: speaker labels ("JOHN: Hi") go, and so did the first part of a title card, since
+"LOVE IS BLIND: SWEDEN" (in a .bench file) looks like one and became "SWEDEN". In a file written in mixed case, a line
+all in capitals after a label of two or more words is now kept whole (title cards: "CHAPTER ONE: THE FALL"); in a file
+in capitals every line looks like that, so labels go as before. Over the 37 .bench SRTs the new rule changes that one
+line only (the Family Guy file's 41 labels still go). Tests: title cards kept, labels before mixed-case or short
+capital lines and empty sound descriptions still removed, a capitals file unchanged.
