@@ -380,4 +380,23 @@ public class TopPlacementTests
     {
         Assert.Equal("STAY INSIDE.", EnglishText.Clean("MAN ON RADIO: STAY INSIDE."));
     }
+
+    [Fact]   // run 219: run 217 judged the file by its raw lines, whose tags are lower case
+    public void A_capitals_file_with_font_tags_still_loses_its_long_speaker_labels()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "asubz-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var srt = Path.Combine(dir, "Film.en.srt");
+            var lines = Enumerable.Range(0, 40).Select(i => i == 3 ? "MAN ON RADIO: STAY INSIDE." : $"THIS IS LINE {i} OF THE FILM.");
+            File.WriteAllText(srt, string.Concat(lines.Select((l, i) =>
+                $"{i + 1}\n00:00:{i:00},000 --> 00:00:{i:00},900\n<font face=\"Arial\" color=\"#ffffff\">{l}</font>\n\n")));
+            var (got, why) = new EnglishText.Reader("ffmpeg", dir).ReadAsync(Path.Combine(dir, "Film.mkv"),
+                new EnglishText(null, srt, "Film.en.srt", false), null, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.True(got is not null, why);
+            Assert.Equal("Stay inside.", got![3].Text);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

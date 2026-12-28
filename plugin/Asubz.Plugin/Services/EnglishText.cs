@@ -228,7 +228,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             {
                 return (null, $"could not read them: {x.Message.Split('\n')[0]}");
             }
-            var mixed = !MostlyCapitals(raw);
+            var mixed = !MostlyCapitals(raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text))));   // the words, not the tags (run 219)
             var kept = raw.Select(c => (Cue: new Cue(c.Start, c.End, Clean(c.Text, mixed)), Italic: WhollyItalic().IsMatch(TopTag().Replace(c.Text, "")),
                     Top: TopTag().IsMatch(c.Text)))
                 .Where(x => x.Cue.Text.Length > 0 && x.Cue.End > x.Cue.Start).ToList();
@@ -256,7 +256,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             try
             {
                 var raw = await CuesAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false);
-                var mixed = !MostlyCapitals(raw);
+                var mixed = !MostlyCapitals(raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text))));   // the words, not the tags (run 219)
                 return raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text, mixed))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
             }
             catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException

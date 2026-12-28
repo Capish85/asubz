@@ -2609,3 +2609,10 @@ Now a line starts a sentence only after one that ended it, or with a dash, and c
 over. Names lost their capital ("Where are you, frank?"): the cast's roles (the list that fixes misheard names) now
 get it back in the cast list's spelling ("Karen-Page", "McNulty"), asked for only when the file is in capitals. Tests:
 the three cases, names restored as whole words only ("franklin" stays).
+
+## Run 219
+Re-checking runs 217-218. Run 217 judged whether a file is in capitals from its raw lines, tags and all: a capitals file
+whose every line sits in "<font face="Arial" color="#ffffff">" counts the tags' lower-case letters and reads as mixed
+case, so "MAN ON RADIO: STAY INSIDE." kept its label as if a title card ("Man on radio: stay inside."). The check now
+uses the cleaned words (as the sentence-case step always did). Test: that file, read through the Reader, which fails on
+run 217's code. Run 218's name step asks for the cast only for a file in capitals and can't throw (CastNames catches).
