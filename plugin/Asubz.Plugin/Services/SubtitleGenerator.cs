@@ -622,6 +622,25 @@ public sealed class SubtitleGenerator : IDisposable
         return forced.Where(left.Contains).ToList();
     }
 
+    /// <summary>Length of the sample of untagged audio transcribed first, and the least audio worth sampling.</summary>
+    public const int ProbeSeconds = 180, ProbeFromSeconds = 600;
+
+    /// <summary>Three minutes from a quarter of the way in (past an opening song), for audio of 10 minutes or more; else null.</summary>
+    public static short[]? ProbeSlice(short[] pcm)
+    {
+        const int Rate = 16000;
+        if (pcm.Length < ProbeFromSeconds * Rate) return null;
+        var from = pcm.Length / 4;
+        return pcm[from..Math.Min(pcm.Length, from + ProbeSeconds * Rate)];
+    }
+
+    /// <summary>The skip reason when the sample is plainly not English: twice the whole-video threshold of non-Latin
+    /// letters (a multilingual model writing Japanese or Russian in its own script). Weaker signs wait for the whole video.</summary>
+    public static string? ProbeSaysForeign(IReadOnlyList<Word> words) =>
+        LanguageCheck.NonLatinShare(words) is { } nl && nl >= 2 * LanguageCheck.NonLatinThreshold
+            ? LanguageCheck.NotEnglish(null, nonLatin: nl) + " (from a 3-minute sample)"
+            : null;
+
     /// <summary>The English file's lines: the transcript and the forced track's lines (run 223).</summary>
     public static List<Cue> EnglishFile(IReadOnlyList<Cue> transcript, IReadOnlyList<Cue> forced) =>
         forced.Count == 0 ? transcript.ToList() : BurnedIn.WithBurned(transcript, forced);
@@ -1035,6 +1054,12 @@ public sealed class SubtitleGenerator : IDisposable
             {
                 throw new EngineUnavailableException($"the built-in speech engine cannot run on this platform ({Local.NativeLoader.Rid()}): {e.Message}", e);
             }
+            // untagged audio: a few minutes first, and a clear "not English" stops there. Run 229: 600+ untagged Japanese
+            // episodes (Naruto) on the server, each transcribed whole (~2 min) before the same check skipped it
+            // (Cohere only: it writes such speech in its own script; Parakeet writes Latin letters whatever it hears)
+            if (!otherLanguage && speech == CohereModel.Files && StreamPicker.LanguageUnknown(audio) && ProbeSlice(pcm) is { } sample
+                && ProbeSaysForeign(tr.TranscribeWords(sample, null, ct)) is { } early)
+                throw new NotEnglishException(early);
             var made = tr.TranscribeWords(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
             // speaker changes inside cues, while the audio is still here (run 118); a broken voice model costs the dashes only
             var changes = new List<double>();

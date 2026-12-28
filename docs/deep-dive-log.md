@@ -2691,3 +2691,13 @@ nor counted as the Swedish subtitles the video already has (a second one was mad
 the title for such a track, taking only a language named in full at its start ("English SDH", "Spanish (Latin
 America)"), not a short code ("HI", "IT" are flags or words). Used by the English pick, the forced pick and the count
 of existing languages. Tests: titles, the tag winning, and the English pick finding such a track.
+
+## Run 229
+The server overnight on 0.6.3.0: no warnings; the Generate task made 342 videos in its 6 hours, none failed, 2,971
+left. Untagged Japanese anime (Naruto, Shippuden: hundreds of episodes) is transcribed whole by Cohere, ~2 minutes an
+episode, before the language check skips it (57-61 % of the letters not Latin script). The skip is remembered, but
+that's hours of the nightly window on videos that end up skipped. Now, with Cohere and untagged audio of 10 minutes
+or more, 3 minutes from a quarter of the way in are transcribed first; twice the non-Latin threshold there skips the
+video at once, anything weaker goes on to the whole video and its usual checks. Tagged audio and Parakeet (which
+writes Latin letters whatever it hears) are not sampled. Tests: Japanese script stops it, English and a stray Japanese
+word don't, too few letters say nothing, the slice is 3 minutes of audio of 10 minutes or more.
