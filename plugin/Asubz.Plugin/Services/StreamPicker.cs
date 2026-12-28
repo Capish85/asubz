@@ -24,6 +24,14 @@ public static class StreamPicker
         "JAPANESE", "KOREAN", "CHINESE", "MANDARIN", "CANTONESE", "THAI",
     };
 
+    /// <summary>Release-name words for a language that aren't its English name: French releases say TRUEFRENCH (French
+    /// audio), Spanish ones CASTELLANO or LATINO (the Spanish dubs). Read as English, they were transcribed by an
+    /// English-only model (run 237).</summary>
+    private static readonly Dictionary<string, string> ReleaseAliases = new(StringComparer.Ordinal)
+    {
+        ["TRUEFRENCH"] = "French", ["CASTELLANO"] = "Spanish", ["LATINO"] = "Spanish",
+    };
+
     private static readonly HashSet<string> MultiAudio = new(StringComparer.Ordinal) { "DL", "MULTI", "DUAL" };
 
     private static readonly HashSet<string> SubtitleWords = new(StringComparer.OrdinalIgnoreCase) { "SUB", "SUBS", "SUBBED", "SUBTITLES", "SUBTITLED", "HARDSUB" };
@@ -48,8 +56,11 @@ public static class StreamPicker
             for (var i = 0; i < words.Length; i++)
                 // scene names write the tag in capitals, often with a small i ("SWEDiSH", "FiNNiSH"); a title word in
                 // ordinary case ("Swedish") isn't a tag
-                if (ReleaseLanguages.Contains(words[i].Replace('i', 'I')) && !(i + 1 < words.Length && SubtitleWords.Contains(words[i + 1].Replace('i', 'I'))))
-                    return words[i][0] + words[i][1..].ToLowerInvariant();
+            {
+                var w = words[i].Replace('i', 'I');
+                if ((ReleaseLanguages.Contains(w) || ReleaseAliases.ContainsKey(w)) && !(i + 1 < words.Length && SubtitleWords.Contains(words[i + 1].Replace('i', 'I'))))
+                    return ReleaseAliases.TryGetValue(w, out var full) ? full : words[i][0] + words[i][1..].ToLowerInvariant();
+            }
         }
         return null;
     }

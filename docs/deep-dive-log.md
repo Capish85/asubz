@@ -2761,3 +2761,12 @@ subtitle to translate). Jellyfin 12.4 lists .ass .mks .sami .smi .srt .ssa .sub 
 not .idx, but the folder count included a VobSub pair's .idx: such a video never matched, so its skip was lifted and
 its audio read and transcribed again on every run. .idx is no longer counted (the .sub changes with it). Test: a
 .sub/.idx pair matches what Jellyfin lists (fails on the old code). Old records with an .idx are looked at once more.
+
+## Run 237
+Audio track choice (StreamPicker): commentary and audio description last, an English track first for the built-in
+engine, then the default flag, channels, order; Jellyfin's numbering of external files is undone for ffmpeg: fine.
+The plugin's web endpoints all need an administrator: fine. Untagged audio goes by the release name, but only by the
+language's English name: French releases write TRUEFRENCH, Spanish ones CASTELLANO or LATINO, so those were taken for
+English and fed to the English model. They now count as French and Spanish (so with "other languages" on they are
+transcribed in that language). Tests: the three words, in capitals and with a small i; "Latino Review" (title case)
+stays nothing.
