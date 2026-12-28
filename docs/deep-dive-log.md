@@ -2726,3 +2726,11 @@ composition (a new palette) per step, so one line became several pictures in a r
 several times, some a frame long, which the translations' reading-time step then stretched over each other. Pictures
 read as the same text, one after another (under 0.1 s apart), are now one cue (ImageSubtitles.Merge). Test: a line in
 four fade steps is one cue from the first start to the last end; the next line and the same words later stay apart.
+
+## Run 233
+Burned-in lines from video frames (BurnedIn.Lines): a misread frame doesn't split a line, a line split by misread
+frames is joined again, the reading seen most often wins, the next line ends the one before: fine. Re-checking run
+232: PGS shows one composition at a time, so merging the same text under 0.1 s apart only joins fade steps. A line
+with no final punctuation gets a full stop so the translator takes it on its own (run 98); a line cut off with a dash
+("I was gonna-") got "I was gonna-." and now gets the ellipsis subtitles write for that ("I was gonna…"), which also
+ends a translation unit. Test added to the full-stop test.

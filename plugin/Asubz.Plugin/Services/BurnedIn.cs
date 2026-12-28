@@ -143,7 +143,8 @@ public static class BurnedIn
             if (t.Length == 0 || char.IsPunctuation(t[^1]) && t[^1] != '\'' && t[^1] != '-') continue;
             var next = i + 1 < lines.Count && lines[i + 1].Start - lines[i].End < 1.0 ? lines[i + 1].Text.TrimStart() : "";
             if (next.Length > 0 && char.IsLower(next[0])) continue;
-            lines[i].Text = t + ".";
+            // speech cut off ("I was gonna-"): the ellipsis subtitles write for it, not "-." (run 233)
+            lines[i].Text = t[^1] == '-' && t.Length > 1 && t[^2] != ' ' ? t[..^1] + "…" : t + ".";
         }
         return lines;
     }

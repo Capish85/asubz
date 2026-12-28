@@ -61,6 +61,10 @@ public class BurnedInTests
             new(5, 6, "He does!"), new(8, 9, "Muad'Dib"),
         });
         Assert.Equal(new[] { "His presence today, watching over", "a spectacle of blood and honor.", "He does!", "Muad'Dib." }, l.Select(c => c.Text));
+        // run 233: cut off, an ellipsis, not "-."; it still ends the line for the translator
+        var cut = BurnedIn.Punctuate(new List<Cue> { new(1, 2, "I was gonna-"), new(2.2, 3, "Don't.") });
+        Assert.Equal("I was gonna…", cut[0].Text);
+        Assert.Equal(2, CueTranslator.Units(cut).Count);
         // so the translator takes each line on its own, not with what is said next
         Assert.Equal(2, CueTranslator.Units(new List<Cue> { new(1, 2, "We bless our brother, Jamis."), new(2.2, 3, "Thank you.") }).Count);
     }
