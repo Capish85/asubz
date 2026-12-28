@@ -2734,3 +2734,13 @@ frames is joined again, the reading seen most often wins, the next line ends the
 with no final punctuation gets a full stop so the translator takes it on its own (run 98); a line cut off with a dash
 ("I was gonna-") got "I was gonna-." and now gets the ellipsis subtitles write for that ("I was gonna…"), which also
 ends a translation unit. Test added to the full-stop test.
+
+## Run 234
+Checked and fine: cue ends moved to shot changes (never too fast to read, never into the next cue, starts left with
+the speech), the cast-name fixer, subtitle file decoding (BOM, strict UTF-8, else Windows-1252), the SRT reader's
+block numbers and short milliseconds ("1,5" = 0.5 s), line wrapping, no cue time below 0. Run 229's sample is taken
+from the whole audio (not only speech), so for every untagged English episode it adds 3 minutes of transcription,
+about 7 % of a 45-minute episode. Once an untagged episode of a series is heard as English (under the non-Latin
+threshold), the other episodes of that series go straight to the whole transcription (kept until Jellyfin restarts;
+a series that turns out mixed only loses the shortcut, the whole-video check still runs). Films are always sampled.
+Test: episodes are known by their series, films and episodes with no series by nothing.

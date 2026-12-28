@@ -25,6 +25,15 @@ public class LanguageProbeTests
     }
 
     [Fact]
+    public void Episodes_are_known_by_their_series_and_films_by_nothing()
+    {
+        var id = Guid.NewGuid();
+        Assert.Equal(id, SubtitleGenerator.SeriesOf(new MediaBrowser.Controller.Entities.TV.Episode { SeriesId = id }));
+        Assert.Null(SubtitleGenerator.SeriesOf(new MediaBrowser.Controller.Entities.TV.Episode()));
+        Assert.Null(SubtitleGenerator.SeriesOf(new MediaBrowser.Controller.Entities.Movies.Movie()));
+    }
+
+    [Fact]
     public void Only_ten_minutes_or_more_is_sampled()
     {
         Assert.Null(SubtitleGenerator.ProbeSlice(new short[16000 * 599]));

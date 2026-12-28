@@ -622,6 +622,13 @@ public sealed class SubtitleGenerator : IDisposable
         return forced.Where(left.Contains).ToList();
     }
 
+    /// <summary>Series with an untagged episode already heard as English (no sample for the others, run 234).</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _englishSeries = new();
+
+    /// <summary>The series of an episode; null for a film.</summary>
+    public static Guid? SeriesOf(BaseItem item) =>
+        item is MediaBrowser.Controller.Entities.TV.Episode { SeriesId: var id } && id != Guid.Empty ? id : null;
+
     /// <summary>Length of the sample of untagged audio transcribed first, and the least audio worth sampling.</summary>
     public const int ProbeSeconds = 180, ProbeFromSeconds = 600;
 
@@ -1057,10 +1064,15 @@ public sealed class SubtitleGenerator : IDisposable
             // untagged audio: a few minutes first, and a clear "not English" stops there. Run 229: 600+ untagged Japanese
             // episodes (Naruto) on the server, each transcribed whole (~2 min) before the same check skipped it
             // (Cohere only: it writes such speech in its own script; Parakeet writes Latin letters whatever it hears)
-            if (!otherLanguage && speech == CohereModel.Files && StreamPicker.LanguageUnknown(audio) && ProbeSlice(pcm) is { } sample
+            // (run 234: not again for a series one of whose episodes has already turned out English: the sample costs
+            // about 7 % of an episode, for nothing on an English series)
+            var probe = !otherLanguage && speech == CohereModel.Files && StreamPicker.LanguageUnknown(audio);
+            var series = SeriesOf(item);
+            if (probe && !(series is { } known && _englishSeries.ContainsKey(known)) && ProbeSlice(pcm) is { } sample
                 && ProbeSaysForeign(tr.TranscribeWords(sample, null, ct)) is { } early)
                 throw new NotEnglishException(early);
             var made = tr.TranscribeWords(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
+            if (probe && series is { } s && LanguageCheck.NonLatinShare(made) is < LanguageCheck.NonLatinThreshold) _englishSeries[s] = 0;
             // speaker changes inside cues, while the audio is still here (run 118); a broken voice model costs the dashes only
             var changes = new List<double>();
             if (voices is not null)
