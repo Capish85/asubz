@@ -2674,3 +2674,11 @@ when a file found growing comes round again it gets two looks (a minute) and goe
 has passed since it was first found growing (time, not rounds), when it is made as it is. Logged once, not per round;
 put back no sooner than the next size look, so a queue with nothing else in it doesn't spin. The record is dropped
 when the video goes away meanwhile. Test: a file that never settles is made once the (shortened) limit passes.
+
+## Run 227
+Network-share safety of the cleanups: deleted-video subtitles, the quality list and the failure list all go through
+PathCompare.IsGone, which counts an unreachable share (or an empty mount point) as not gone: fine. Speaker dashes
+(skip sung and dashed lines, and lines whose text changed since): fine. The translation guards' clause retry (a long
+sentence that came back with under 45 % of its words is translated again clause by clause) ran through the same
+progress reporter as the first pass, so each language's bar reached its end and then went back and climbed again.
+Only the first pass reports now (FirstReports). Test: with a retry, progress only rises and ends at 1.

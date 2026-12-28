@@ -224,8 +224,23 @@ public static partial class OpusMtTranslator
     }
 
     /// <summary>Translates all texts, batching texts of similar length together (less padding, faster).</summary>
-    public static string[] TranslateAll(OpusMt mt, IReadOnlyList<string> texts, int batch, CancellationToken ct, IProgress<double>? progress = null) =>
-        Guarded(texts, segs => Batched(mt, segs, batch, ct, progress));
+    public static string[] TranslateAll(OpusMt mt, IReadOnlyList<string> texts, int batch, CancellationToken ct, IProgress<double>? progress = null)
+    {
+        return Guarded(texts, FirstReports((segs, p) => Batched(mt, segs, batch, ct, p), progress));
+    }
+
+    /// <summary>The model work with progress for its first call only: the clause retry counted from 0 again, and the
+    /// task's bar went back near the end of each language (run 227).</summary>
+    public static Func<IReadOnlyList<string>, string[]> FirstReports(Func<IReadOnlyList<string>, IProgress<double>?, string[]> run, IProgress<double>? progress)
+    {
+        var first = true;
+        return segs =>
+        {
+            var p = first ? progress : null;
+            first = false;
+            return run(segs, p);
+        };
+    }
 
     private static string[] Batched(OpusMt mt, IReadOnlyList<string> texts, int batch, CancellationToken ct, IProgress<double>? progress)
     {
