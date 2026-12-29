@@ -230,6 +230,11 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             var minutes = TimeSpan.FromTicks(runTimeTicks.Value).TotalMinutes;
             if (cues.Count < 2 * minutes) return $"only {cues.Count} lines for {minutes:F0} minutes (forced or partial)";
             if (cues[^1].End < 0.5 * minutes * 60) return $"they end at {TimeSpan.FromSeconds(cues[^1].End):h\\:mm\\:ss}";
+            // made for something longer (a film's subtitles named after an episode, another cut): a fifth of the lines
+            // after the video has ended. A speed difference the timing check corrects (25 against 23.976 frames)
+            // puts about 4 % there (run 243)
+            var past = cues.Count(c => c.Start > minutes * 60 + 60);
+            if (past > cues.Count / 5) return $"{past} of {cues.Count} lines come after the video ends (made for a longer video)";
         }
         if (LanguageCheck.TextLooksForeign(Srt.Write(cues))) return "they don't read as English";
         return null;

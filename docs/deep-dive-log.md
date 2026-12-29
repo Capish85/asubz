@@ -2811,3 +2811,14 @@ the same time, two or three lines), and each layer was its own line: translated 
 in the Swedish and Spanish files. Lines with the same start (to the hundredth of a second) and the same text are now
 one, to the latest end, in the dialogue and the forced reader (EnglishText.Layers). Test: three layers of a sign are
 one line ending at the last, the dialogue under it stays, the same sign later and a doubled "Yes." each once.
+
+## Run 243
+When a video's own English subtitles can't stand in for the dialogue (EnglishText.Unusable): under 30 lines, under 2 a
+minute (forced or partial), ending before half the video, not English. Nothing caught subtitles made for a longer
+video (a film's subtitles named after an episode, another cut), which were translated and laid over the wrong video
+(the timing check keeps such a file as it is, as it keeps a good one). Now more than a fifth of the lines starting over
+a minute after the video ends makes them unusable, and the video is transcribed instead. A speed difference the
+timing check corrects (23.976 against 25 frames) puts about 4 % of the lines there. Test: a 110-minute film's lines
+on a 44-minute episode are refused; 4.3 % longer, and the right length, are fine.
+Not done: a wrong episode of the same length has no such sign; the timing check's fit could tell, but there are no
+measured fits of wrong files yet to set a threshold by.
