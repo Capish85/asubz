@@ -2857,3 +2857,11 @@ overlapping, with italics, {\an8}, two speakers, ♪) through five stand-in tran
 one word, nothing, and 30 long words. Every line ends after it starts, has at most two lines, keeps <i> before </i>
 and {\an8} at its start, the lines stay in order from 0 s on, and the result writes and reads back. The GPU engine's
 translate_cues gets the same test (1,500 files, in test_engine_text.py). No fault found.
+
+## Run 248
+Randomized tests of turning transcribed words into cues (CueBuilder.Build, 3,000 transcripts of 1-199 words with
+pauses up to 4 s, short and long words, dashes): every word kept once and in order, no cue ending before it starts or
+before 0 s, at most two lines, no line over 42 characters (two speakers may run the 8 over that run 167 allows), no
+cue over 7 s, no overlaps. And of moving cue ends to shot changes (ShotChanges.Snap, 3,000 with up to 200 random
+cuts): starts and text unchanged, no cue made shorter than 1 s (or than it was), none run into the next. No fault
+found; the first failure was the intended two-speaker slack.
