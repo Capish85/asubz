@@ -1,6 +1,6 @@
 """Deep-dive run 12: Whisper loop removal and translation guards (no models: heavy imports are stubbed)."""
 from __future__ import annotations
-import importlib, sys, types
+import importlib, random, sys, types
 from pathlib import Path
 import pytest
 
@@ -321,3 +321,34 @@ def test_a_long_line_split_beside_an_overlapping_one_stays_in_start_order():
     out = translate_cues([Cue(12.8, 15.8, "A very long sentence that goes on and on well past the limit of a line, and then some more words."),
                           Cue(12.8, 12.9, "Sign.")], "en", "sv", translate=lambda ts: list(ts))
     assert len(out) > 2 and [c.start for c in out] == sorted(c.start for c in out)
+
+
+# run 247: translate_cues on random subtitles, with translators that answer shorter, longer or with nothing
+RANDOM_WORDS = "where are you going tonight I don't know the station is closed".split()
+RANDOM_ENGINES = [
+    lambda t: list(t),
+    lambda t: [x + " " + x for x in t],
+    lambda t: [x.split(" ")[0] for x in t],
+    lambda t: ["" for _ in t],
+    lambda t: [" ".join(["långtordigt"] * 30) for _ in t],
+]
+
+
+def test_translations_are_always_valid_subtitles(engine):
+    _, L = engine
+    rnd = random.Random(247)
+    for run in range(1500):
+        t, cues = 0.0, []
+        for _ in range(rnd.randint(1, 30)):
+            t += rnd.random() * 3
+            text = " ".join(rnd.choice(RANDOM_WORDS) for _ in range(rnd.randint(1, 11))) + rnd.choice(["", ".", "?"])
+            text = rnd.choice(["<i>" + text + "</i>", "{\\an8}" + text, "- " + text + " - Yes.", "♪ " + text + " ♪"] + [text] * 8)
+            length = 0.3 + rnd.random() * 6
+            cues.append(L.Cue(round(t, 3), round(t + length, 3), text))
+            t += length * rnd.random()
+        out = L.translate_cues(cues, "en", "sv", translate=RANDOM_ENGINES[run % len(RANDOM_ENGINES)])
+        for c in out:
+            assert c.end > c.start, (c.start, c.end, c.text)
+            assert "<i>" not in c.text or c.text.index("<i>") < c.text.find("</i>"), c.text
+            assert "{\\an8}" not in c.text or c.text.startswith("{\\an8}"), c.text
+        assert all(a.start <= b.start + 1e-9 for a, b in zip(out, out[1:])), "out of order"

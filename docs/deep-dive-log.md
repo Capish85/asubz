@@ -2850,3 +2850,10 @@ pass changes nothing. 5,000 damaged .srt files (bytes dropped, inserted, changed
 file order), writing, the check task's rule and cleaning never throw. One failure came up only for labels glued with
 no space between them ("JOHN:MAN ON RADIO:MAN ON RADIO:"), which no subtitle has; the generator now spaces its
 pieces. No fault found.
+
+## Run 247
+A randomized test of the whole translation step (CueTranslator.Translate), 2,000 subtitle files of 1-29 lines (some
+overlapping, with italics, {\an8}, two speakers, ♪) through five stand-in translators: the same text, twice as long,
+one word, nothing, and 30 long words. Every line ends after it starts, has at most two lines, keeps <i> before </i>
+and {\an8} at its start, the lines stay in order from 0 s on, and the result writes and reads back. The GPU engine's
+translate_cues gets the same test (1,500 files, in test_engine_text.py). No fault found.
