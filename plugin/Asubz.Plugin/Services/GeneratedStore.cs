@@ -138,6 +138,9 @@ public sealed class GeneratedStore
     }
 
     private bool _learned;
+    /// <summary>Entries whose video and subtitle were both gone at the last <see cref="CleanOrphans"/>: most often a folder
+    /// moved or renamed, with the subtitles inside it (run 254). Kept for this session, so <see cref="Adopt"/> can find them.</summary>
+    private readonly List<Entry> _moved = new();
 
     private void Save() { if (StoreFile.TrySave(_file, _entries)) _learned = false; }
 
@@ -246,9 +249,44 @@ public sealed class GeneratedStore
                 try { if (HashFile(sub) != e.Sha256) { Forget(sub); continue; } Delete(sub); n++; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
             }
+            else lock (_lock) _moved.Add(e);
             Forget(sub);
         }
         return n;
+    }
+
+    /// <summary>Takes an unknown subtitle file back as ours when it is one of ours that moved: the same language, made for a
+    /// video of the same size and modification time (a moved folder keeps both) and with exactly the text we wrote. Without
+    /// this, after a folder was renamed our subtitles counted as the user's: never replaced when the video was upgraded,
+    /// never removed with it, and "Make again" couldn't touch them (run 254).</summary>
+    public bool Adopt(string subtitlePath, string mediaPath, string lang)
+    {
+        List<Entry> could;
+        lock (_lock)
+        {
+            if (_moved.Count == 0 || _entries.ContainsKey(subtitlePath)) return false;
+            could = _moved.Where(m => m.Lang == lang).ToList();
+        }
+        if (could.Count == 0) return false;
+        var (size, mtime) = PathCompare.Stamp(mediaPath);
+        could = could.Where(m => size >= 0 && m.MediaSize == size && m.MediaMTimeTicks == mtime).ToList();
+        if (could.Count == 0) return false;
+        string hash;
+        try { hash = HashFile(subtitlePath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        var was = could.FirstOrDefault(m => m.Sha256 == hash);
+        if (was is null) return false;
+        var (subSize, subTime) = PathCompare.Stamp(subtitlePath);
+        lock (_lock)
+        {
+            if (!_moved.Remove(was) || _entries.ContainsKey(subtitlePath)) return false;
+            _entries[subtitlePath] = new Entry
+            {
+                Media = mediaPath, Lang = was.Lang, MediaSize = was.MediaSize, MediaMTimeTicks = was.MediaMTimeTicks, Sha256 = was.Sha256,
+                WrittenUtc = was.WrittenUtc, Version = was.Version, SubSize = Math.Max(0, subSize), SubMTimeTicks = Math.Max(0, subTime),
+            };
+            Save();
+        }
+        return true;
     }
 
     /// <summary>Removes our unchanged subtitles of every video whose English one (ours, unchanged) <paramref name="foreign"/>

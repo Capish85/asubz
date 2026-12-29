@@ -2908,3 +2908,14 @@ underscores between them), each with a file Asubz writes for one of its language
 back as that language, and .asubz only when tagged. And 20,000 names other tools give (code in lower or upper case,
 a region, a 3-letter or full-name alias, then .forced, .SDH, .hi, .cc, .default, .foreign or a number): always the
 right language. No fault found.
+
+## Run 254
+Removing our subtitles when their video is gone (CleanOrphans): only files that are ours and unchanged, and only when
+the video is really gone (its folder still has other files, or the folder above does; a share that's offline or an
+empty mount point is left alone): safe. But when a folder was moved or renamed ("Film" to "Film (2020)"), the
+subtitles inside moved with the video, the old entries were forgotten, and at the new place our files counted as the
+user's: never replaced when the video was upgraded, never removed with it, out of reach of "Make again". Now the
+entries whose subtitle had gone too are kept for the session, and when listing finds an unknown subtitle where ours
+would be, it is taken back as ours if it has the same language, exactly the text we wrote, and its video the same size
+and modification time (a move keeps both). Test: a folder renamed with its English and Swedish subtitles: both ours
+and current at the new place; a copy of the English text beside another video stays the user's.

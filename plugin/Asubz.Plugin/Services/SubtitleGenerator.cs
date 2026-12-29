@@ -373,6 +373,9 @@ public sealed class SubtitleGenerator : IDisposable
             foreach (var p in OurPaths(mediaPath, l, cfg, metadataFolder))
             {
                 var st = generated?.Check(p) ?? GeneratedStore.State.Unknown;
+                // one of ours that moved with its video (folder renamed): ours again, not the user's (run 254)
+                if (st == GeneratedStore.State.Unknown && generated is not null && File.Exists(p) && generated.Adopt(p, mediaPath, l))
+                    st = generated.Check(p);
                 if (st is GeneratedStore.State.Current or GeneratedStore.State.Edited || (st == GeneratedStore.State.Deleted && deletedCounts)
                     || (st == GeneratedStore.State.Unknown && File.Exists(p)))
                     have.Add(l);
