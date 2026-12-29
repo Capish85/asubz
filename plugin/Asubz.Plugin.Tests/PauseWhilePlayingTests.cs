@@ -79,6 +79,23 @@ public class PauseWhilePlayingTests
 public class NotReadyTests
 {
     [Fact]
+    public async Task A_video_with_streams_but_no_audio_is_not_read_again()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-noaudio").FullName;
+        var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "silent film");
+        var item = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Moq.Mock<MediaBrowser.Controller.Library.IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaBrowser.Model.Entities.MediaStream>
+            { new() { Type = MediaBrowser.Model.Entities.MediaStreamType.Video, Index = 0 } });
+        var enc = new Moq.Mock<MediaBrowser.Controller.MediaEncoding.IMediaEncoder>(); enc.SetupGet(e => e.EncoderPath).Returns("ffmpeg");
+        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { GenerateEnglish = true, GenerateSwedish = false, GenerateSpanish = false };
+        PluginWiringTests.EnsurePlugin(cfg);
+        var gen = new SubtitleGenerator(src.Object, enc.Object, new Moq.Mock<IHttpClientFactory>().Object, NullLogger<SubtitleGenerator>.Instance);
+        var e = await Assert.ThrowsAsync<ItemNotReadyException>(() => gen.ProcessAsync(item, null, null, CancellationToken.None));
+        Assert.False(e.Unread);   // Jellyfin has read it: reading again wouldn't add audio
+    }
+
+    [Fact]
     public async Task A_video_without_streams_yet_is_not_ready_and_not_a_failure()
     {
         var dir = Directory.CreateTempSubdirectory("asubz-notready").FullName;
@@ -92,7 +109,8 @@ public class NotReadyTests
         PluginWiringTests.EnsurePlugin(cfg);
         var gen = new SubtitleGenerator(src.Object, enc.Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
 
-        await Assert.ThrowsAsync<ItemNotReadyException>(() => gen.ProcessAsync(item, null, null, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<ItemNotReadyException>(() => gen.ProcessAsync(item, null, null, CancellationToken.None));
+        Assert.True(e.Unread);   // run 264: no streams at all, so Jellyfin is asked to read the file again
         Assert.False(gen.Failures.Snapshot().ContainsKey(media));
         Assert.False(gen.Failures.ShouldSkip(media));
     }

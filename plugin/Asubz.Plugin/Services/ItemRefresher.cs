@@ -20,6 +20,18 @@ public sealed class ItemRefresher
             ImageRefreshMode = MetadataRefreshMode.None,
         }, RefreshPriority.High);
 
+    /// <summary>Has Jellyfin read the video file again (its streams), keeping the metadata and images it has: Jellyfin's
+    /// "search for missing metadata". For a video Jellyfin lists no streams for: the usual refresh only reads a file again
+    /// when it changed, so such a video was passed over every night (run 264).</summary>
+    public void ReadAgain(BaseItem item) =>
+        _providers.QueueRefresh(item.Id, new MetadataRefreshOptions(new DirectoryService(_fs))
+        {
+            MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+            ImageRefreshMode = MetadataRefreshMode.None,
+            ReplaceAllMetadata = false,
+            ReplaceAllImages = false,
+        }, RefreshPriority.Normal);
+
     /// <summary>The item and its other versions (e.g. "Film - 1080p.mkv" and "Film - 4K.mkv" shown as one movie).</summary>
     public static IEnumerable<BaseItem> WithVersions(BaseItem item, ILibraryManager library)
     {

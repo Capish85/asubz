@@ -17,7 +17,12 @@ public class SkipItemException(string reason) : Exception(reason);
 public sealed class NotEnglishException(string reason) : SkipItemException(reason);
 
 /// <summary>Jellyfin hasn't read the file's streams yet (a video just added): try again later, not a failure.</summary>
-public sealed class ItemNotReadyException(string reason) : Exception(reason);
+public sealed class ItemNotReadyException(string reason, bool unread = false) : Exception(reason)
+{
+    /// <summary>Jellyfin lists no streams at all for the video: it hasn't read the file (or failed to), and won't on its
+    /// own while the file stays as it is.</summary>
+    public bool Unread { get; } = unread;
+}
 
 /// <summary>Work on the item was stopped because someone started watching (pause while playing): redo it later, not a failure.</summary>
 public sealed class YieldException(string reason) : Exception(reason);
@@ -437,7 +442,7 @@ public sealed class SubtitleGenerator : IDisposable
             var audio = StreamPicker.Pick(candidates, engine is null ? "en" : null);
             // a video just added can be offered before Jellyfin has read its streams (seen: "The Cat in the Hat", 5 min
             // after it arrived, had English 5.1 audio but no streams listed yet)
-            if (audio is null) throw new ItemNotReadyException("Jellyfin lists no audio stream for it (yet)");
+            if (audio is null) throw new ItemNotReadyException("Jellyfin lists no audio stream for it (yet)", unread: streams.Count == 0);
             // untagged audio is taken as English, unless the release name says otherwise (Parakeet turns Swedish
             // speech into English-sounding nonsense, which would then be translated)
             var released = engine is null && StreamPicker.LanguageUnknown(audio) ? StreamPicker.ReleaseLanguage(item.Path) : null;

@@ -350,6 +350,9 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                         {
                             // back to the end of the queue: the new items behind it go first instead of waiting on it
                             var tries = _notReady.AddOrUpdate(item.Id, 1, (_, n) => n + 1);
+                            // Jellyfin usually reads a new file's streams within minutes; still none at the second look:
+                            // it is asked to read the file again (run 264)
+                            if (e.Unread && tries == 2) _refresher?.ReadAgain(item);
                             if (tries < NotReadyAttempts)
                             {
                                 Requeue(newItem.Id, DateTime.UtcNow + NotReadyDelay);   // false: a library event queued it already

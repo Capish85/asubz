@@ -142,6 +142,11 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             catch (ItemNotReadyException e)
             {
                 _log.LogInformation("Asubz: {Path}: skipped this run, {Reason}", item.Path, e.Message);
+                if (e.Unread)
+                {
+                    _refresher.ReadAgain(item);
+                    _log.LogInformation("Asubz: {Path}: asked Jellyfin to read the file again", item.Path);
+                }
             }
             catch (EngineUnavailableException e)
             {

@@ -3000,3 +3000,13 @@ message comes once per reason per 6 hours; the test button reports any failure. 
 reached at all (wrong host, service down, no answer) was only logged at debug level, so notifications went missing
 without a word. It is now a warning, at most once an hour (debug in between). Test: five messages to a host that
 doesn't answer give one warning.
+
+## Run 264
+The server's 29 December run (still 0.6.3.0, Jellyfin not restarted since 21 December): 386 videos made, none
+failed, stopped at the six-hour limit with 2,582 left. One line: an old Criminal Minds episode "skipped this run,
+Jellyfin lists no audio stream for it (yet)". Jellyfin lists no streams at all when it hasn't read the file (or failed
+to), and the refresh Asubz asks for (Default) only reads a file again when it changed, so such a video would be passed
+over every night. Now, when no streams at all are listed, Asubz asks Jellyfin for a full refresh ("search for missing
+metadata": the file read again, metadata and images kept): the scheduled task at once, the new-video queue from its
+second try (a new file is usually read within minutes). A video with streams but no audio isn't read again. Tests of
+both cases.
