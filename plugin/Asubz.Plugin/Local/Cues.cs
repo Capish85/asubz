@@ -221,8 +221,12 @@ public static class Srt
         {
             var text = string.Join('\n', c.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
             if (text.Length == 0) continue;
+            // a line with no length (to the millisecond) shows nothing, and the check task calls the file damaged; one
+            // copied from the video's English subtitles came back with every remake (run 241)
+            string from = Timestamp(c.Start), to = Timestamp(c.End);
+            if (string.CompareOrdinal(to, from) <= 0) continue;
             if (n > 0) sb.Append('\n');
-            sb.Append(++n).Append('\n').Append(Timestamp(c.Start)).Append(" --> ").Append(Timestamp(c.End)).Append('\n').Append(text).Append('\n');
+            sb.Append(++n).Append('\n').Append(from).Append(" --> ").Append(to).Append('\n').Append(text).Append('\n');
         }
         return sb.ToString();
     }

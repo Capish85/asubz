@@ -2795,3 +2795,11 @@ Superseded) but the service has run since 21 Dec, so 0.6.3.0 is still loaded; no
 anything is removed, edited files kept, the first video at once and the rest through the queue: fine. But a show's
 videos were in season order with specials (season 0) first, so the one made at once was a special and the specials
 came before the series. Now S01E01 first and specials last (ShowOrder). Test: S1E1, S1E2, S2E1, then S0E1.
+
+## Run 241
+The check task's damage rules (SubtitleCheck.Problem): no lines, a line ending before or when it starts, lines out of
+order, made before the 0.5.8.0 guards. Run 220 made the writer sort, so "out of order" can't come back from a remake;
+"ends when it starts" could: a translation keeps the timings of the video's English subtitles, and a line of no length
+there (to the millisecond) was written again by every remake, so each check removed and remade the file. Srt.Write
+now leaves out lines whose end, written to the millisecond, isn't after their start (they show nothing), and numbers
+the rest without gaps. Test: zero, backwards and sub-millisecond lines are left out and the result passes the check.
