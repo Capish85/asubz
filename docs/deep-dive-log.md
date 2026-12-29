@@ -2900,3 +2900,11 @@ while it works, so the idle timer can't unload it mid-video. The GPU engine's jo
 queued is never run and its upload is removed, finished jobs are pruned after a day, a stopped worker makes health
 answer 503; the plugin's wait treats a vanished job (engine restarted) as the engine's trouble, not the file's, and
 retries only polls that got no answer. The new-video queue drops a video removed meanwhile. No fault found.
+
+## Run 253
+Randomized tests of subtitle file names (SubtitleNaming): 20,000 video names made of words that look like languages
+or flags ("It", "No", "De", "English", "Fr", "HI", "sdh", "es-MX", "(2020)", "S01E02", accents; dots, spaces or
+underscores between them), each with a file Asubz writes for one of its languages, tagged .asubz or not: always read
+back as that language, and .asubz only when tagged. And 20,000 names other tools give (code in lower or upper case,
+a region, a 3-letter or full-name alias, then .forced, .SDH, .hi, .cc, .default, .foreign or a number): always the
+right language. No fault found.
