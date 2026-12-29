@@ -2831,3 +2831,13 @@ Spider: more than transcribing it. Each frame is decoded at full size and shrunk
 scaler. Measured three times each, interleaved: fast_bilinear makes it ~22 % faster on 5 min of 1080p H.264 (3.5 →
 2.8 s) and on 2 min of 10-bit HEVC (3.8 → 2.9 s), with the cut times identical to the frame on both; skipping the
 decoder's loop filter gains nothing (an 18 % first reading was noise). The argument test is updated.
+
+## Run 245
+Checked, no fault found: queueing the next episode when one starts (specials, other copies of the same episode and
+double-episode files handled, excluded libraries and skips respected); the settings page's number fields (cleaned
+before saving, the thread count capped at the machine's cores); position and italics marks taken off before
+translating and put back. Added randomized tests where hand-picked cases could miss something: the split of a
+translated sentence over its lines (3,000 cases, 1-4 lines, up to 500 words, lines of no length: every word once,
+in order, no empty part while there are words enough), line wrapping (5,000: words kept, one break at most, 42
+characters when the text can fit), and an .srt written and read back (500 files with italics, {\an8}, ♪, dashes and
+lines that are only a number: the same times to the millisecond and the same text). All pass.
