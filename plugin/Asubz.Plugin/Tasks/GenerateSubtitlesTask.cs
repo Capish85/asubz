@@ -33,6 +33,12 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
         new TaskTriggerInfo { Type = TaskTriggerInfoType.DailyTrigger, TimeOfDayTicks = TimeSpan.FromHours(2).Ticks },
     };
 
+    /// <summary>The settings that decide which engine a run uses differ.</summary>
+    public static bool EngineChanged(Configuration.PluginConfiguration was, Configuration.PluginConfiguration now) =>
+        was.UseRemoteEngine != now.UseRemoteEngine
+        || (now.UseRemoteEngine && (!string.Equals(was.EngineUrl?.Trim(), now.EngineUrl?.Trim(), StringComparison.OrdinalIgnoreCase)
+                                    || was.EngineApiKey != now.EngineApiKey));
+
     /// <summary>True once a run that started at <paramref name="startedUtc"/> has used its <paramref name="hours"/>.</summary>
     public static bool OverTime(DateTime startedUtc, int hours, DateTime nowUtc) => hours > 0 && nowUtc - startedUtc >= TimeSpan.FromHours(hours);
 
@@ -101,6 +107,22 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
                 _log.LogInformation("Asubz: stopping after {Hours} hours (the run limit, reached while waiting); {Left} item(s) are left for the next run",
                     Plugin.Instance!.Configuration.RunHourLimit, todo.Count - n);
                 break;
+            }
+            // the settings as they are now (saving the page replaces them): a library left out, or the other engine chosen,
+            // during a run of up to six hours applied only to the next run (run 260)
+            var live = Plugin.Instance?.Configuration ?? cfg;
+            if (!Libraries.Included(item, _library, live.ExcludedLibraries)) continue;
+            if (EngineChanged(cfg, live))
+            {
+                _log.LogInformation("Asubz: the engine setting changed during the run; using the new one from here");
+                cfg = live;
+                try { engine = _generator.CreateEngine(live); }
+                catch (EngineUnavailableException e)   // a key that can't be sent (run 160)
+                {
+                    _log.LogError(e, "Asubz: {Reason}; stopping this run (remaining items are retried next run)", e.Message);
+                    outage = e;
+                    break;
+                }
             }
             try
             {

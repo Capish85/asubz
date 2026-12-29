@@ -2962,3 +2962,12 @@ joined the queue: turning either off didn't stop the videos already waiting, nor
 not ready, engine down). Now they are looked at again before a video is made; "Make again" is the user's own request
 and goes ahead. Test of the rule; two queue tests that turned new videos off and fed the queue by hand now leave the
 setting on.
+
+## Run 260
+As run 259 for the scheduled task: it read the settings once, at its start, and a run lasts up to six hours. The
+languages and the rest are read again per video inside ProcessAsync, but a library left out during the run was still
+worked through, and switching between the built-in engine and the GPU engine (or to another engine address or key)
+applied only to the next run. Now each video is looked at with the settings as they are then: one in a library left
+out is passed over, and a changed engine setting makes the run use the new engine from there (a key that can't be
+sent stops the run, as at its start; an engine that doesn't answer stops it at its first job, as before). Test of the
+rule (the built-in engine with another address left in the box is no change).
