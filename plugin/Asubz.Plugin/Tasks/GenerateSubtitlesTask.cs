@@ -92,7 +92,16 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             var item = todo[n];
             var idx = n;   // Progress<T> callbacks run later; don't capture the loop variable
             var itemProgress = new SyncProgress(p => progress.Report((idx + p / 100.0) * 100.0 / todo.Count));
-            await _gate.WaitAsync(ct).ConfigureAwait(false);   // nobody watching, inside the allowed hours
+            // nobody watching, inside the allowed hours. The wait can be long (the allowed hours closed mid-run: until
+            // they open the next night), so the run limit ends it: before, the run waited all day, did one more video
+            // the next night and only then stopped (run 258)
+            bool Over() => OverTime(started, Plugin.Instance?.Configuration.RunHourLimit ?? 0, DateTime.UtcNow);
+            if (!await _gate.WaitAsync(ct, Over).ConfigureAwait(false) || Over())
+            {
+                _log.LogInformation("Asubz: stopping after {Hours} hours (the run limit, reached while waiting); {Left} item(s) are left for the next run",
+                    Plugin.Instance!.Configuration.RunHourLimit, todo.Count - n);
+                break;
+            }
             try
             {
                 if (await _generator.ProcessAsync(item, engine, itemProgress, ct, _gate.ShouldYield).ConfigureAwait(false))

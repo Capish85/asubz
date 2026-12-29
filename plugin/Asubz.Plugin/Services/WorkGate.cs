@@ -54,16 +54,20 @@ public sealed class WorkGate
         return null;
     }
 
-    /// <summary>Returns when work may start. The settings are read again each time, so a change applies at once.</summary>
-    public async Task WaitAsync(CancellationToken ct)
+    /// <summary>Returns when work may start: true, or false when <paramref name="giveUp"/> turned true while waiting (a run
+    /// whose hours are used up must not wait a whole day for the allowed hours to open again, run 258). The settings are
+    /// read again each time, so a change applies at once.</summary>
+    public async Task<bool> WaitAsync(CancellationToken ct, Func<bool>? giveUp = null)
     {
         string? logged = null;
         while (Plugin.Instance?.Configuration is { } cfg && WaitReason(cfg) is { } why)
         {
+            if (giveUp?.Invoke() == true) return false;
             if (why != logged) _log.LogInformation("Asubz: waiting, {Reason}", why);
             logged = why;
             await Task.Delay(PollInterval, ct).ConfigureAwait(false);
         }
         if (logged is not null) _log.LogInformation("Asubz: continuing");
+        return true;
     }
 }

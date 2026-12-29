@@ -2944,3 +2944,12 @@ centre channel (2.1, quad, 4.0) don't make the surround filters fail (the missin
 engine falls back to the front mix as it should); 6 channels without a layout get ffmpeg's default 5.1 order; a
 stereo file that Jellyfin reports as 6 channels (so the surround filters are used) still gives the speech at the
 expected level. Two ffmpeg tests added (2.1, and the wrong channel count); the rest were covered. No fault found.
+
+## Run 258
+The allowed hours (WorkGate.InWindow): [start, end) of the server's clock, start == end all day, start > end past
+midnight, the page allows 0-23 for both; daylight saving only moves which hour it is: fine. But the scheduled task
+looked at its run limit (6 h by default) before waiting for the allowed hours, not after: when the hours closed
+mid-run, the run waited until they opened the next night, did one more video, and only then stopped, showing as
+running all day meanwhile. The wait now gives up when the run's hours are used up (also when they run out while
+someone is watching), and the limit is looked at again after it. Test: a wait ends, without going ahead, once the
+limit is reached; a free gate still goes ahead.

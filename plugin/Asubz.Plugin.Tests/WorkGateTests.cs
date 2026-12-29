@@ -69,6 +69,22 @@ public class WorkGateTests
         await wait.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
+    [Fact]
+    public async Task A_run_whose_hours_are_up_stops_waiting()
+    {
+        // run 258: the allowed hours closed mid-run; the run waited a whole day for them, then did one more video
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration());
+        var sessions = new List<SessionInfo> { Session(MediaType.Video) };
+        var gate = Gate(sessions);
+        var over = false;
+        var wait = gate.WaitAsync(CancellationToken.None, () => over);
+        await Task.Delay(100);
+        Assert.False(wait.IsCompleted);
+        over = true;
+        Assert.False(await wait.WaitAsync(TimeSpan.FromSeconds(10)));   // gave up, still busy
+        Assert.True(await Gate(new(), hour: 3).WaitAsync(CancellationToken.None, () => true));   // free: goes ahead
+    }
+
     private static (AutoProcessor Ap, Mock<ILibraryManager> Lib, SubtitleGenerator Gen) Auto()
     {
         PluginWiringTests.EnsurePlugin(new PluginConfiguration { GenerateEnglish = true, GenerateSwedish = false, GenerateSpanish = false });
