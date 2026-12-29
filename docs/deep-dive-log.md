@@ -2953,3 +2953,12 @@ mid-run, the run waited until they opened the next night, did one more video, an
 running all day meanwhile. The wait now gives up when the run's hours are used up (also when they run out while
 someone is watching), and the limit is looked at again after it. Test: a wait ends, without going ahead, once the
 limit is reached; a free gate still goes ahead.
+
+## Run 259
+Following run 258, the new-video queue after its waits (2 minutes to settle, up to an hour while a download still
+grows, the allowed hours, someone watching: hours, all told). After them it looks again at what's missing and whether
+the video is still there: fine. But "Process new videos" and the libraries left out were only looked at when the video
+joined the queue: turning either off didn't stop the videos already waiting, nor their retries (still downloading,
+not ready, engine down). Now they are looked at again before a video is made; "Make again" is the user's own request
+and goes ahead. Test of the rule; two queue tests that turned new videos off and fed the queue by hand now leave the
+setting on.

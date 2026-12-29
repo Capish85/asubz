@@ -112,6 +112,12 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     }
 
     /// <summary>Only with automatic work on: someone who switched that off asked for no work behind their back.</summary>
+    /// <summary>After its waits (settling, a download still growing, the allowed hours, someone watching: hours, all told), a
+    /// new video is still made only if new videos are still on and its library is still in (run 259: turning either off
+    /// didn't stop the videos already waiting). "Make again" is the user's own request and goes ahead.</summary>
+    public static bool StillWanted(PluginConfiguration cfg, bool remake, bool libraryIncluded) =>
+        remake || (cfg.AutoProcessNewItems && libraryIncluded);
+
     public static bool WantsNextEpisode([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] PluginConfiguration? cfg) => cfg is { AutoProcessNewItems: true, QueueNextEpisode: true };
 
     /// <summary>The episode after <paramref name="ep"/> in its series (season, then episode number; specials left out).</summary>
@@ -289,6 +295,11 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                     await _gate.WaitAsync(ct).ConfigureAwait(false);   // nobody watching, inside the allowed hours
                     var cfg = Plugin.Instance!.Configuration;
                     bool remake; lock (_burstLock) remake = _remake.Contains(item.Id);   // "Make again" (run 202)
+                    if (!StillWanted(cfg, remake, Libraries.Included(item, _library, cfg.ExcludedLibraries)))
+                    {
+                        _log.LogInformation("Asubz: {Path}: left out, the settings changed while it waited (new videos off, or its library left out)", item.Path);
+                        break;
+                    }
                     if (!remake && _generator.Missing(item, cfg).Count == 0)
                     {
                         // said out loud: a new video passed over in silence looks like a stuck queue (run 66: Ray Gunn and

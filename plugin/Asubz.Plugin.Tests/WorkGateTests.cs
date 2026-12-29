@@ -70,6 +70,18 @@ public class WorkGateTests
     }
 
     [Fact]
+    public void A_waiting_new_video_follows_settings_changed_meanwhile()
+    {
+        // run 259: turning new videos off, or leaving its library out, didn't stop a video already in the queue
+        var on = new PluginConfiguration { AutoProcessNewItems = true };
+        var off = new PluginConfiguration { AutoProcessNewItems = false };
+        Assert.True(AutoProcessor.StillWanted(on, remake: false, libraryIncluded: true));
+        Assert.False(AutoProcessor.StillWanted(off, remake: false, libraryIncluded: true));
+        Assert.False(AutoProcessor.StillWanted(on, remake: false, libraryIncluded: false));
+        Assert.True(AutoProcessor.StillWanted(off, remake: true, libraryIncluded: false));   // "Make again" is asked for
+    }
+
+    [Fact]
     public async Task A_run_whose_hours_are_up_stops_waiting()
     {
         // run 258: the allowed hours closed mid-run; the run waited a whole day for them, then did one more video
@@ -283,7 +295,7 @@ public class WorkGateTests
     public async Task A_file_that_never_stops_growing_is_made_after_the_limit()
     {
         PluginWiringTests.EnsurePlugin(new PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = false,
-            UseRemoteEngine = true, EngineUrl = "http://engine.invalid:8765", AutoProcessNewItems = false });
+            UseRemoteEngine = true, EngineUrl = "http://engine.invalid:8765", AutoProcessNewItems = true });
         var engine = new SwitchEngine();
         var lib = new Mock<ILibraryManager>();
         var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(engine, false));
@@ -311,7 +323,7 @@ public class WorkGateTests
     public async Task A_file_still_being_written_goes_back_in_the_queue_instead_of_being_made()
     {
         PluginWiringTests.EnsurePlugin(new PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = false,
-            UseRemoteEngine = true, EngineUrl = "http://engine.invalid:8765", AutoProcessNewItems = false });
+            UseRemoteEngine = true, EngineUrl = "http://engine.invalid:8765", AutoProcessNewItems = true });
         var engine = new SwitchEngine();
         var lib = new Mock<ILibraryManager>();
         var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(engine, false));
