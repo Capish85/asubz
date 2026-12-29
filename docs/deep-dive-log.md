@@ -2919,3 +2919,13 @@ entries whose subtitle had gone too are kept for the session, and when listing f
 would be, it is taken back as ours if it has the same language, exactly the text we wrote, and its video the same size
 and modification time (a move keeps both). Test: a folder renamed with its English and Swedish subtitles: both ours
 and current at the new place; a copy of the English text beside another video stays the user's.
+
+## Run 255
+Following run 254, the other lists after a folder is moved or renamed. The skip list (failures.json) is kept by the
+video's path, so a renamed folder of videos skipped for good (not English, no speech) had every one transcribed whole
+again, only to be skipped again: hours of CPU for a renamed anime folder. Now the scheduled task notes, once at its
+start, the recorded videos that are gone, by file name; a video with no record whose name, size and modification time
+match one of them takes over its record (then checked as usual: a changed video or new subtitles beside it still lift
+the skip). Test: a skip follows its video to the renamed folder; a different video with the same name elsewhere is not
+skipped. The quality list (the page's "check these first") still loses a moved video's line; it only feeds the page,
+and comes back when the video is made again.

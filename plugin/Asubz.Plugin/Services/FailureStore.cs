@@ -81,7 +81,7 @@ public sealed class FailureStore
     {
         lock (_lock)
         {
-            if (!_entries.TryGetValue(mediaPath, out var e)) return false;
+            if (!_entries.TryGetValue(mediaPath, out var e) && !TakeMoved(mediaPath, out e)) return false;
             if (remoteEngine && BuiltInOnly(e.LastError)) return false;
             if (otherLanguages && e.LastError.Contains("the built-in engine only transcribes English", StringComparison.Ordinal)) return false;
             var (size, mtime) = Stamp(mediaPath);
@@ -106,6 +106,44 @@ public sealed class FailureStore
     private bool NewForLanguage(Entry e) =>
         BuiltInOnly(e.LastError) && (e.Version is null || (Version.TryParse(e.Version, out var v) && v < HardsubSince))
         && Version.TryParse(_version, out var now) && now >= HardsubSince;
+
+    private Dictionary<string, List<string>> _moved = new(PathCompare.Comparer);
+
+    /// <summary>Notes the entries whose video is gone, by file name, so <see cref="ShouldSkip"/> finds them where the video
+    /// moved to (run 255: after a folder was renamed, every video skipped in it as not English or without speech was
+    /// transcribed whole again, only to be skipped again). Once per task run: it looks at each recorded video.</summary>
+    public int NoteMoved()
+    {
+        var gone = Snapshot().Keys.Where(PathCompare.IsGone).ToList();
+        var moved = new Dictionary<string, List<string>>(PathCompare.Comparer);
+        foreach (var k in gone)
+        {
+            var name = Path.GetFileName(k);
+            if (!moved.TryGetValue(name, out var l)) moved[name] = l = new();
+            l.Add(k);
+        }
+        lock (_lock) _moved = moved;
+        return gone.Count;
+    }
+
+    /// <summary>Under the lock: the entry of a gone video with this file name, size and modification time, moved to this path.</summary>
+    private bool TakeMoved(string mediaPath, out Entry e)
+    {
+        e = null!;
+        if (_moved.Count == 0 || !_moved.TryGetValue(Path.GetFileName(mediaPath), out var olds)) return false;
+        var (size, mtime) = Stamp(mediaPath);
+        if (size < 0) return false;
+        foreach (var old in olds)
+            if (_entries.TryGetValue(old, out var was) && was.Size == size && was.MTimeTicks == mtime)
+            {
+                olds.Remove(old);
+                _entries.Remove(old);
+                e = _entries[mediaPath] = was;
+                Save();
+                return true;
+            }
+        return false;
+    }
 
     public void RecordFailure(string mediaPath, string error)
     {

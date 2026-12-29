@@ -47,6 +47,7 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
 
         _generator.CleanTempFiles();
         var orphans = _generator.Generated.CleanOrphans();
+        _generator.Failures.NoteMoved();   // skips follow a video whose folder was moved or renamed (run 255)
         if (orphans > 0) _log.LogInformation("Asubz: removed {Count} generated subtitle(s) whose video is gone", orphans);
         if (_generator.Quality.ForgetGone() is > 0 and var unlisted)
             _log.LogInformation("Asubz: {Count} video(s) whose file is gone left the quality list", unlisted);
