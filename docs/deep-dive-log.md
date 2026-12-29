@@ -2971,3 +2971,12 @@ applied only to the next run. Now each video is looked at with the settings as t
 out is passed over, and a changed engine setting makes the run use the new engine from there (a key that can't be
 sent stops the run, as at its start; an engine that doesn't answer stops it at its first job, as before). Test of the
 rule (the built-in engine with another address left in the box is no change).
+
+## Run 261
+Writing a finished subtitle (WriteSubtitleAsync): to a .tmp, flushed to the disk, then renamed without replacing
+anything; a file already there is left alone; a folder that can't be written (or a full disk there) falls back to
+Jellyfin's metadata folder; a .tmp left by a failure or a cancel is removed: fine. But a full disk (both folders, or
+the temp folder the audio is read into, where ffmpeg says "No space left on device") was recorded against the video,
+and after three nights it was skipped as if it were broken. A full disk now stops the run like an engine outage
+(the video's record stays clean, the "stopped" notice is sent, new videos are retried for hours). Test of the check:
+Windows' two disk-full codes, Linux's ENOSPC, ffmpeg's words, also wrapped; a locked file or a damaged video is not.

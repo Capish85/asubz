@@ -496,6 +496,12 @@ public sealed class SubtitleGenerator : IDisposable
             catch (OperationCanceledException) { throw; }
             catch (YieldException) { throw; }   // someone started watching: redone later, not this file's fault
             catch (EngineUnavailableException) { throw; }   // engine outage / model download: not this file's fault
+            // a full disk (the subtitle's folder, or the temp folder the audio goes to) is the server's trouble, not the
+            // video's: counted against it, three nights of that skipped the video as if it were broken (run 261)
+            catch (Exception e) when (DiskFull(e))
+            {
+                throw new EngineUnavailableException($"the disk is full ({e.Message.Split('\n')[0].Trim()}); free some space", e);
+            }
             catch (Exception e)
             {
                 Failures.RecordFailure(item.Path, e.Message);
@@ -559,6 +565,19 @@ public sealed class SubtitleGenerator : IDisposable
             }
         }
         return null;
+    }
+
+    /// <summary>The error says a disk is full: Windows' ERROR_DISK_FULL / ERROR_HANDLE_DISK_FULL, Linux's ENOSPC (28), or
+    /// ffmpeg's own words for it.</summary>
+    public static bool DiskFull(Exception? e)
+    {
+        for (; e is not null; e = e.InnerException)
+        {
+            if (e is IOException && ((e.HResult & 0xFFFF) is 0x70 or 0x27 || (!OperatingSystem.IsWindows() && e.HResult == 28))) return true;
+            if (e.Message.Contains("No space left on device", StringComparison.OrdinalIgnoreCase)
+                || e.Message.Contains("not enough space on the disk", StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
     }
 
     /// <summary>Free memory (respects container limits). Null when the runtime can't tell.</summary>
