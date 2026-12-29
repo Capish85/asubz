@@ -496,11 +496,21 @@ public sealed class SubtitleGenerator : IDisposable
             catch (OperationCanceledException) { throw; }
             catch (YieldException) { throw; }   // someone started watching: redone later, not this file's fault
             catch (EngineUnavailableException) { throw; }   // engine outage / model download: not this file's fault
+            // waits for another run (too long for the memory free now, the engine refusing every language asked): before,
+            // thrown in here, it was also recorded as the video's failure (run 262)
+            catch (ItemNotReadyException) { throw; }
             // a full disk (the subtitle's folder, or the temp folder the audio goes to) is the server's trouble, not the
             // video's: counted against it, three nights of that skipped the video as if it were broken (run 261)
             catch (Exception e) when (DiskFull(e))
             {
                 throw new EngineUnavailableException($"the disk is full ({e.Message.Split('\n')[0].Trim()}); free some space", e);
+            }
+            // memory ran out while it worked (other programs took it meanwhile, or the estimate fell short): not the
+            // video's fault either; it waits for another run (run 262)
+            catch (Exception e) when (OutOfMemory(e))
+            {
+                Loaded.Expire();   // whatever was loaded may be half built
+                throw new ItemNotReadyException($"memory ran out while it was transcribed ({e.Message.Split('\n')[0].Trim()})");
             }
             catch (Exception e)
             {
@@ -586,6 +596,34 @@ public sealed class SubtitleGenerator : IDisposable
         var info = GC.GetGCMemoryInfo();
         if (info.TotalAvailableMemoryBytes <= 0) return null;
         return Math.Max(0, info.TotalAvailableMemoryBytes - info.MemoryLoadBytes);
+    }
+
+    /// <summary>Why this video can't be transcribed with <paramref name="free"/> bytes of memory, or null. When an hour-long
+    /// video would fit, it is this video's length: it waits for another run and the rest go ahead. Before, it stopped
+    /// the run, at the same video every night (newest first: a long concert just added held up the whole library, run 262).
+    /// When not even that fits, the server is short of memory: the run stops.</summary>
+    public static Exception? MemoryShort(long free, long samples, bool cohere)
+    {
+        var need = SpeechMemoryNeeded(samples, cohere);
+        if (free >= need) return null;
+        var text = $"not enough free memory for the built-in speech engine ({free / 1048576} MB free, about {need / 1048576} MB needed)";
+        return free >= SpeechMemoryNeeded(TypicalSamples, cohere)
+            ? new ItemNotReadyException(text + " for a video this long; tried again on another run")
+            : new EngineUnavailableException(text + "; free some memory or use the separate engine");
+    }
+
+    /// <summary>An hour of 16 kHz audio.</summary>
+    public const long TypicalSamples = 3600L * 16000;
+
+    /// <summary>The error says memory ran out (.NET's, or ONNX Runtime's allocator).</summary>
+    public static bool OutOfMemory(Exception? e)
+    {
+        for (; e is not null; e = e.InnerException)
+            if (e is OutOfMemoryException || (e is Microsoft.ML.OnnxRuntime.OnnxRuntimeException
+                && (e.Message.Contains("bad allocation", StringComparison.OrdinalIgnoreCase) || e.Message.Contains("bad_alloc", StringComparison.OrdinalIgnoreCase)
+                    || e.Message.Contains("Failed to allocate", StringComparison.OrdinalIgnoreCase))))
+                return true;
+        return false;
     }
 
     /// <summary>Approximate peak memory of the built-in speech engine: model and ONNX Runtime buffers, plus the audio.</summary>
@@ -1071,9 +1109,7 @@ public sealed class SubtitleGenerator : IDisposable
             Loaded.DropOther("asr", asrKey);   // a model switched in the settings: the old one's memory is about to be free
             GC.Collect();
             var cohere = speech == CohereModel.Files;
-            if (FreeMemoryBytes() is { } free && free < SpeechMemoryNeeded(pcm.Length, cohere))
-                throw new EngineUnavailableException($"not enough free memory for the built-in speech engine ({free / 1048576} MB free, " +
-                    $"about {SpeechMemoryNeeded(pcm.Length, cohere) / 1048576} MB needed); free some memory or use the separate engine");
+            if (FreeMemoryBytes() is { } free && MemoryShort(free, pcm.Length, cohere) is { } shortExc) throw shortExc;
         }
 
         var started = DateTime.UtcNow;

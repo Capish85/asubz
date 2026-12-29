@@ -2980,3 +2980,15 @@ the temp folder the audio is read into, where ffmpeg says "No space left on devi
 and after three nights it was skipped as if it were broken. A full disk now stops the run like an engine outage
 (the video's record stays clean, the "stopped" notice is sent, new videos are retried for hours). Test of the check:
 Windows' two disk-full codes, Linux's ENOSPC, ffmpeg's words, also wrapped; a locked file or a damaged video is not.
+
+## Run 262
+As run 261 for memory. The check before transcribing (free memory against what the video needs) stopped the whole
+run when it fell short, also when it was only this video's length: a 10-hour concert needs about 4.7 GB with
+Parakeet, and since the newest videos go first, one just added stopped every night's run at the same place and held
+up the whole library. Now, when an hour-long video would fit, the long one waits for another run and the rest go
+ahead; only when not even that fits does the run stop (the server is short of memory). Memory running out while a
+video is transcribed (.NET's OutOfMemoryException, ONNX Runtime's "bad allocation" / "Failed to allocate") no longer
+counts against the video either: it waits for another run and the loaded models are released. And a fault this
+turned up: ItemNotReadyException thrown inside the video's work (this check, and run 124's engine that refuses every
+language asked) went through the catch-all and was recorded as the video's failure too; it now passes through.
+Tests of both rules.
