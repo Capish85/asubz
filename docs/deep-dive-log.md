@@ -2892,3 +2892,11 @@ it). The skip list was only checked before the wait: when the nightly task and t
 video and one skipped it (not English, no speech) while the other waited, the other transcribed it whole to skip it
 again. Now the skip list is checked inside the gate too. Test (fails on the old code): the gate held, the video
 waiting, a skip recorded meanwhile, the gate opened: the video isn't done and the skip stays as it was.
+
+## Run 252
+Following run 251: the gate's other user, removing unused models, only takes the gate when it is free and unloads
+nothing in use; every model taken from the cache (speech, translation, speaker, on-screen text) is held by a lease
+while it works, so the idle timer can't unload it mid-video. The GPU engine's job queue: a job cancelled while
+queued is never run and its upload is removed, finished jobs are pruned after a day, a stopped worker makes health
+answer 503; the plugin's wait treats a vanished job (engine restarted) as the engine's trouble, not the file's, and
+retries only polls that got no answer. The new-video queue drops a video removed meanwhile. No fault found.
