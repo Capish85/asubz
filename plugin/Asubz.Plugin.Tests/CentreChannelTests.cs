@@ -7,7 +7,7 @@ using Xunit;
 /// <summary>Surround audio: the recogniser hears the centre channel alone (run 33), unless the centre is silent.</summary>
 public class CentreChannelTests
 {
-    private static async Task<(short[] Pcm, string Source)> Extract(string layout, string channels)
+    private static async Task<(short[] Pcm, string Source)> Extract(string layout, string channels, int? told = null)
     {
         var dir = Directory.CreateTempSubdirectory("asubz-centre").FullName;
         var src = Path.Combine(dir, "in.mka");
@@ -16,7 +16,7 @@ public class CentreChannelTests
             psi.ArgumentList.Add(a);
         using (var p = Process.Start(psi)!) { var err = p.StandardError.ReadToEnd(); p.WaitForExit(); Assert.True(p.ExitCode == 0, err); }
         var wav = Path.Combine(dir, "out.wav");
-        var n = channels.Split('|').Length;
+        var n = told ?? channels.Split('|').Length;   // told: what Jellyfin says, which can be wrong
         await new AudioExtractor("ffmpeg", NullLogger.Instance).ExtractAsync(src, 0, n, wav, CancellationToken.None);
         var pcm = Wav.ReadDialogue16k(wav, out var source);
         return (pcm, source);
@@ -42,6 +42,25 @@ public class CentreChannelTests
         var (pcm, source) = await Extract("quad", $"{m}|{m}|0|0");
         Assert.StartsWith("centre + front mix", source);
         Assert.InRange(Rms(pcm) / 32768, 0.19, 0.23);   // 0.5·FL + 0.5·FR = 0.3 sine → RMS 0.21
+    }
+
+    [FfmpegFact]
+    public async Task Two_one_without_a_centre_falls_back_to_the_front_mix()
+    {
+        const string m = "0.3*sin(2*PI*300*t)";
+        var (pcm, source) = await Extract("2.1", $"{m}|{m}|0.5*sin(2*PI*50*t)");
+        Assert.StartsWith("centre + front mix", source);
+        Assert.InRange(Rms(pcm) / 32768, 0.19, 0.23);   // the bass channel left out
+    }
+
+    [FfmpegFact]
+    public async Task Stereo_that_Jellyfin_calls_six_channels_still_gives_the_speech()
+    {
+        // run 257: a wrong channel count picks the surround filters; the centre they ask for isn't there
+        const string m = "0.3*sin(2*PI*300*t)";
+        var (pcm, source) = await Extract("stereo", $"{m}|{m}", told: 6);
+        Assert.StartsWith("centre + front mix", source);
+        Assert.InRange(Rms(pcm) / 32768, 0.19, 0.23);
     }
 
     [FfmpegFact]

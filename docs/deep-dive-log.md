@@ -2937,3 +2937,10 @@ deleted: it stayed on the page's list of failures for good, and since run 255 th
 the task notes when a recorded video is first found gone (not on a share that's offline) and forgets it after 30
 days; a video that comes back or turns up moved meanwhile keeps its record. Test: gone on day 0, kept on day 29,
 forgotten on day 31; a video still there is untouched.
+
+## Run 257
+Taking the audio out of the video (AudioExtractor) for every channel layout, tried with ffmpeg: layouts without a
+centre channel (2.1, quad, 4.0) don't make the surround filters fail (the missing centre is silent, and the built-in
+engine falls back to the front mix as it should); 6 channels without a layout get ffmpeg's default 5.1 order; a
+stereo file that Jellyfin reports as 6 channels (so the surround filters are used) still gives the speech at the
+expected level. Two ffmpeg tests added (2.1, and the wrong channel count); the rest were covered. No fault found.
