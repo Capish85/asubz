@@ -421,6 +421,9 @@ public sealed class SubtitleGenerator : IDisposable
             // without them a subtitle the user deleted was made again, and one in the metadata folder was redone each time
             var missing = Missing(streams, item.Path, cfg, Generated, MetadataFolder(item));
             if (missing.Count == 0) return false;
+            // the other worker may also have just skipped it (not English, no speech) while this one waited: without this
+            // the same video was transcribed whole a second time to be skipped again (run 251)
+            if (Failures.ShouldSkip(item.Path, engine is not null, cfg.TranscribeOtherLanguages)) return false;
 
             // external audio files have their own index space; only streams inside the media file can be mapped, and by
             // their number in the file, not Jellyfin's (which counts external subtitle files first)

@@ -2883,3 +2883,12 @@ JSON. A new test runs the steps that write files, ffmpeg arguments or log notes,
 (SRT write and read, retiming, the timing note, shot-change arguments, file and release languages, sentence case,
 cleaning, wrapping) under Swedish, Turkish (İ/ı), Arabic and German, and compares with the invariant culture: all
 the same. No fault found.
+
+## Run 251
+The state files (StoreFile): written to a temporary file, flushed, the old one kept as .bak, then swapped in; a
+damaged file is kept as .bad and the .bak used; every save of the three stores is under its lock: fine. Videos go
+through one gate, one at a time, and inside it Asubz checks again what is missing (the other worker may have made
+it). The skip list was only checked before the wait: when the nightly task and the new-video queue both had the same
+video and one skipped it (not English, no speech) while the other waited, the other transcribed it whole to skip it
+again. Now the skip list is checked inside the gate too. Test (fails on the old code): the gate held, the video
+waiting, a skip recorded meanwhile, the gate opened: the video isn't done and the skip stays as it was.
