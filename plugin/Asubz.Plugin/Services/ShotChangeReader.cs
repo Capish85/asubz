@@ -19,7 +19,10 @@ public static partial class ShotChangeReader
     public static IReadOnlyList<string> Args(string video) => new[]
     {
         "-v", "info", "-nostdin", "-i", video, "-map", "0:V:0", "-an", "-sn", "-dn",
-        "-vf", $"scale=160:-2,select='gt(scene,{SceneScore.ToString(CultureInfo.InvariantCulture)})',showinfo", "-f", "null", "-",
+        // fast_bilinear: the default (bicubic) shrinking of each full-size frame to 160 px cost a fifth of the time; the
+        // cuts found are the same to the frame (run 244: 5 min of H.264 1080p 3.5 → 2.8 s, 2 min of 10-bit HEVC 3.8 →
+        // 2.9 s). Skipping the decoder's loop filter gained nothing measurable
+        "-vf", $"scale=160:-2:flags=fast_bilinear,select='gt(scene,{SceneScore.ToString(CultureInfo.InvariantCulture)})',showinfo", "-f", "null", "-",
     };
 
     /// <summary>The time of a showinfo line, or null.</summary>

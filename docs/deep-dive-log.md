@@ -2822,3 +2822,12 @@ timing check corrects (23.976 against 25 frames) puts about 4 % of the lines the
 on a 44-minute episode are refused; 4.3 % longer, and the right length, are fine.
 Not done: a wrong episode of the same length has no such sign; the timing check's fit could tell, but there are no
 measured fits of wrong files yet to set a threshold by.
+
+## Run 244
+The server tonight (still 0.6.3.0: Jellyfin hasn't restarted since 21 Dec): the 02:00 run made 233 videos' subtitles
+by 04:19, no warnings, nothing skipped. (Run 243's CI failure was GitHub's: an empty commit's run passed.) Finding
+shot changes took 13-27 s on DVD episodes but 63 s on a 1080p episode, 98 s on a film and 259 s on Along Came a
+Spider: more than transcribing it. Each frame is decoded at full size and shrunk to 160 px with the default (bicubic)
+scaler. Measured three times each, interleaved: fast_bilinear makes it ~22 % faster on 5 min of 1080p H.264 (3.5 →
+2.8 s) and on 2 min of 10-bit HEVC (3.8 → 2.9 s), with the cut times identical to the frame on both; skipping the
+decoder's loop filter gains nothing (an 18 % first reading was noise). The argument test is updated.

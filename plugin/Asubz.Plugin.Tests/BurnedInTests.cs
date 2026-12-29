@@ -332,7 +332,7 @@ public class ShotChangeTests
     {
         Assert.Equal(12.345, Asubz.Plugin.Services.ShotChangeReader.Time("[Parsed_showinfo_2 @ 0x1] n:  3 pts: 1 pts_time:12.345  duration: 1"));
         Assert.Null(Asubz.Plugin.Services.ShotChangeReader.Time("frame=  100 fps= 50 time=00:00:04.00"));
-        Assert.Contains("scale=160:-2,select='gt(scene,0.3)',showinfo", Asubz.Plugin.Services.ShotChangeReader.Args("v.mkv"));
+        Assert.Contains("scale=160:-2:flags=fast_bilinear,select='gt(scene,0.3)',showinfo", Asubz.Plugin.Services.ShotChangeReader.Args("v.mkv"));
         Assert.False(Asubz.Plugin.Services.ShotChangeReader.TooBig(1920, 1080));
         Assert.False(Asubz.Plugin.Services.ShotChangeReader.TooBig(null, null));
         Assert.True(Asubz.Plugin.Services.ShotChangeReader.TooBig(3840, 1606));
