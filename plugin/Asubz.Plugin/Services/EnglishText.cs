@@ -235,6 +235,24 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         return null;
     }
 
+    /// <summary>One line for a sign drawn in layers: fansub ASS draws a sign two or three times at once (a glow or border
+    /// under the text), each its own line, which were translated and shown stacked (run 242). Lines with the same start
+    /// (to the hundredth) and text are one, to the latest end; the first keeps its place.</summary>
+    public static List<T> Layers<T>(List<T> items, Func<T, Cue> cue)
+    {
+        var res = new List<T>(items.Count);
+        var seen = new Dictionary<(long, string), Cue>();
+        foreach (var x in items)
+        {
+            var c = cue(x);
+            var key = ((long)Math.Round(c.Start * 100), c.Text);
+            if (seen.TryGetValue(key, out var first)) { first.End = Math.Max(first.End, c.End); continue; }
+            seen[key] = c;
+            res.Add(x);
+        }
+        return res;
+    }
+
     /// <summary>Reads the subtitle (ffmpeg for a track inside the file or a non-SRT file), cleaned for translation.</summary>
     public sealed class Reader(string ffmpeg, string tempFolder)
     {
@@ -259,6 +277,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             var kept = raw.Select(c => (Cue: new Cue(c.Start, c.End, Clean(c.Text, mixed)), Italic: WhollyItalic().IsMatch(TopTag().Replace(c.Text, "")),
                     Top: TopTag().IsMatch(c.Text)))
                 .Where(x => x.Cue.Text.Length > 0 && x.Cue.End > x.Cue.Start).ToList();
+            kept = Layers(kept, x => x.Cue);
             var cues = kept.Select(x => x.Cue).ToList();
             var italic = kept.Select(x => x.Italic).ToList();   // same order as cues, through the steps below
             var top = kept.Select(x => x.Top).ToList();
@@ -284,7 +303,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             {
                 var raw = await CuesAsync(mediaPath, e, ct, yieldWhen).ConfigureAwait(false);
                 var mixed = !MostlyCapitals(raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text))));   // the words, not the tags (run 219)
-                return raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text, mixed))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList();
+                return Layers(raw.Select(c => new Cue(c.Start, c.End, Clean(c.Text, mixed))).Where(c => c.Text.Length > 0 && c.End > c.Start).ToList(), c => c);
             }
             catch (Exception x) when (x is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException
                                           or System.ComponentModel.Win32Exception or HttpRequestException

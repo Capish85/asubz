@@ -2803,3 +2803,11 @@ order, made before the 0.5.8.0 guards. Run 220 made the writer sort, so "out of 
 there (to the millisecond) was written again by every remake, so each check removed and remade the file. Srt.Write
 now leaves out lines whose end, written to the millisecond, isn't after their start (they show nothing), and numbers
 the rest without gaps. Test: zero, backwards and sub-millisecond lines are left out and the result passes the check.
+
+## Run 242
+Cleaning a styled (ASS) source for translation: tags, \N and \h, vector drawings (run 154), sound descriptions, speaker
+labels: fine. But fansub typesetting draws a sign in layers (a blurred border or glow under the text, the same text at
+the same time, two or three lines), and each layer was its own line: translated two or three times and shown stacked
+in the Swedish and Spanish files. Lines with the same start (to the hundredth of a second) and the same text are now
+one, to the latest end, in the dialogue and the forced reader (EnglishText.Layers). Test: three layers of a sign are
+one line ending at the last, the dialogue under it stays, the same sign later and a doubled "Yes." each once.
