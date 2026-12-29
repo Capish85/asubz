@@ -2992,3 +2992,11 @@ counts against the video either: it waits for another run and the loaded models 
 turned up: ItemNotReadyException thrown inside the video's work (this check, and run 124's engine that refuses every
 language asked) went through the catch-all and was recorded as the video's failure too; it now passes through.
 Tests of both rules.
+
+## Run 263
+The webhook notifications (Notifier): sent in the background with a 15-second limit, so a slow or dead webhook never
+holds up the work; a bad address is refused before sending; a refused message is a warning (run 149); the "stopped"
+message comes once per reason per 6 hours; the test button reports any failure. But a webhook that couldn't be
+reached at all (wrong host, service down, no answer) was only logged at debug level, so notifications went missing
+without a word. It is now a warning, at most once an hour (debug in between). Test: five messages to a host that
+doesn't answer give one warning.

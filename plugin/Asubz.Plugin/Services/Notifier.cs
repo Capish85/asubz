@@ -77,7 +77,7 @@ public sealed class Notifier
                 // a refused message (a bad address, a body the service won't take) was silent before run 149
                 if (!r.IsSuccessStatusCode) _log.LogWarning("Asubz: the webhook refused the notification ({Status})", (int)r.StatusCode);
             }
-            catch (Exception e) { _log.LogDebug(e, "Asubz: the notification to the webhook failed"); }
+            catch (Exception e) { Unreachable(e); }
         });
     }
 
@@ -93,8 +93,34 @@ public sealed class Notifier
                 // a refused message (a bad address, a body the service won't take) was silent before run 149
                 if (!r.IsSuccessStatusCode) _log.LogWarning("Asubz: the webhook refused the notification ({Status})", (int)r.StatusCode);
             }
-            catch (Exception e) { _log.LogDebug(e, "Asubz: the notification to the webhook failed"); }
+            catch (Exception e) { Unreachable(e); }
         });
+    }
+
+    private DateTime _warnedUtc = DateTime.MinValue;
+
+    /// <summary>How often a webhook that can't be reached is said as a warning (in between: debug).</summary>
+    public static readonly TimeSpan UnreachableRepeat = TimeSpan.FromHours(1);
+
+    /// <summary>True when a warning about an unreachable webhook is due (and records it as given).</summary>
+    public bool UnreachableDue(DateTime nowUtc)
+    {
+        lock (_stopped)
+        {
+            if (nowUtc - _warnedUtc < UnreachableRepeat) return false;
+            _warnedUtc = nowUtc;
+            return true;
+        }
+    }
+
+    // a webhook that can't be reached at all (wrong address, service down, no answer in 15 s) was only said at debug
+    // level: notifications went missing without a word in the log (run 263)
+    private void Unreachable(Exception e)
+    {
+        if (UnreachableDue(DateTime.UtcNow))
+            _log.LogWarning("Asubz: could not reach the webhook ({Error}); notifications are not arriving (said again in an hour at the most)",
+                e is TaskCanceledException ? "no answer within 15 s" : e.Message);
+        else _log.LogDebug(e, "Asubz: the notification to the webhook failed");
     }
 
     /// <summary>Sends one message now and says how it went (for the settings page's test button).</summary>
