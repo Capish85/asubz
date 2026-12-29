@@ -2841,3 +2841,12 @@ translated sentence over its lines (3,000 cases, 1-4 lines, up to 500 words, lin
 in order, no empty part while there are words enough), line wrapping (5,000: words kept, one break at most, 42
 characters when the text can fit), and an .srt written and read back (500 files with italics, {\an8}, ♪, dashes and
 lines that are only a number: the same times to the millisecond and the same text). All pass.
+
+## Run 246
+More randomized tests. Cleaning a subtitle line (EnglishText.Clean), 20,000 lines of words, speaker labels, dashes,
+">>", sound descriptions, HTML and ASS tags, \N and \h, ♪ and #, with and without mixed case: cleaning the result
+again changes nothing, and no tag, \N, \h or double space is left. Sentence case on capitals, 20,000 lines: a second
+pass changes nothing. 5,000 damaged .srt files (bytes dropped, inserted, changed): decoding, reading (sorted and in
+file order), writing, the check task's rule and cleaning never throw. One failure came up only for labels glued with
+no space between them ("JOHN:MAN ON RADIO:MAN ON RADIO:"), which no subtitle has; the generator now spaces its
+pieces. No fault found.
