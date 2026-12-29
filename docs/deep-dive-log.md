@@ -2929,3 +2929,11 @@ match one of them takes over its record (then checked as usual: a changed video 
 the skip). Test: a skip follows its video to the renamed folder; a different video with the same name elsewhere is not
 skipped. The quality list (the page's "check these first") still loses a moved video's line; it only feeds the page,
 and comes back when the video is made again.
+
+## Run 256
+The plugin page's API: every endpoint needs an administrator, and none opens a path the page sends (clearing a failure
+or a deleted subtitle only removes that key from a list). Fine. The skip list, though, never forgot a video that was
+deleted: it stayed on the page's list of failures for good, and since run 255 the task looked at it every night. Now
+the task notes when a recorded video is first found gone (not on a share that's offline) and forgets it after 30
+days; a video that comes back or turns up moved meanwhile keeps its record. Test: gone on day 0, kept on day 29,
+forgotten on day 31; a video still there is untouched.

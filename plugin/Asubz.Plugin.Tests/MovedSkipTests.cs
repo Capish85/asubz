@@ -26,4 +26,25 @@ public class MovedSkipTests
         Assert.True(store.Snapshot().ContainsKey(moved));
         Assert.False(store.Snapshot().ContainsKey(media));
     }
+
+    [Fact]
+    public void A_deleted_video_leaves_the_list_after_30_days()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-gone").FullName;
+        var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "v");
+        var other = Path.Combine(dir, "Other.mkv"); File.WriteAllText(other, "w");
+        var store = new FailureStore(Directory.CreateTempSubdirectory("asubz-gone-state").FullName);
+        store.RecordPermanent(media, "there is no speech in it");
+        store.RecordPermanent(other, "there is no speech in it");
+        File.Delete(media);
+        var t = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        store.NoteMoved(t);
+        Assert.Equal(t, store.Snapshot()[media].GoneSinceUtc);
+        store.NoteMoved(t.AddDays(29));
+        Assert.True(store.Snapshot().ContainsKey(media));
+        store.NoteMoved(t.AddDays(31));
+        Assert.False(store.Snapshot().ContainsKey(media));
+        Assert.True(store.Snapshot().ContainsKey(other));   // still there: kept
+        Assert.Null(store.Snapshot()[other].GoneSinceUtc);
+    }
 }

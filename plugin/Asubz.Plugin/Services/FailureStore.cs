@@ -25,7 +25,14 @@ public sealed class FailureStore
         /// <summary>For a "not English" skip: the subtitle files beside the video then (<see cref="Sidecars"/>). English
         /// subtitles added later (Bazarr, a download) can be translated, so a change lifts the skip.</summary>
         public string? Sidecars { get; set; }
+
+        /// <summary>When the video was first found gone (null: there at the last look); forgotten after <see cref="GoneFor"/>.</summary>
+        public DateTime? GoneSinceUtc { get; set; }
     }
+
+    /// <summary>How long the record of a deleted video is kept, in case it was only moved (run 256: they stayed on the
+    /// page's list of failures for good).</summary>
+    public static readonly TimeSpan GoneFor = TimeSpan.FromDays(30);
 
     private readonly string _version;
 
@@ -112,9 +119,23 @@ public sealed class FailureStore
     /// <summary>Notes the entries whose video is gone, by file name, so <see cref="ShouldSkip"/> finds them where the video
     /// moved to (run 255: after a folder was renamed, every video skipped in it as not English or without speech was
     /// transcribed whole again, only to be skipped again). Once per task run: it looks at each recorded video.</summary>
-    public int NoteMoved()
+    public int NoteMoved(DateTime? nowUtc = null)
     {
+        var now = nowUtc ?? DateTime.UtcNow;
         var gone = Snapshot().Keys.Where(PathCompare.IsGone).ToList();
+        lock (_lock)
+        {
+            var changed = false;
+            var isGone = gone.ToHashSet(PathCompare.Comparer);
+            foreach (var (k, e) in _entries.ToList())
+            {
+                if (!isGone.Contains(k)) { if (e.GoneSinceUtc is not null) { e.GoneSinceUtc = null; changed = true; } continue; }
+                if (e.GoneSinceUtc is null) { e.GoneSinceUtc = now; changed = true; }
+                else if (now - e.GoneSinceUtc.Value > GoneFor) { _entries.Remove(k); changed = true; }
+            }
+            if (changed) Save();
+            gone = gone.Where(_entries.ContainsKey).ToList();
+        }
         var moved = new Dictionary<string, List<string>>(PathCompare.Comparer);
         foreach (var k in gone)
         {
@@ -138,6 +159,7 @@ public sealed class FailureStore
             {
                 olds.Remove(old);
                 _entries.Remove(old);
+                was.GoneSinceUtc = null;
                 e = _entries[mediaPath] = was;
                 Save();
                 return true;
