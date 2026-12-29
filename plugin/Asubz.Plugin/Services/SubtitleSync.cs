@@ -121,16 +121,19 @@ public static class SubtitleSync
         var text = enc.GetString(srt);
         string T(System.Text.RegularExpressions.Match m)
         {
-            var t = int.Parse(m.Groups[1].Value) * 3600 + int.Parse(m.Groups[2].Value) * 60 + int.Parse(m.Groups[3].Value)
-                    + int.Parse(m.Groups[5].Value.PadRight(3, '0')) / 1000.0;   // "1,5" is 1.5 s, as Srt.Read reads it
+            static int I(string v) => int.Parse(v, System.Globalization.CultureInfo.InvariantCulture);
+            var t = I(m.Groups[1].Value) * 3600 + I(m.Groups[2].Value) * 60 + I(m.Groups[3].Value)
+                    + I(m.Groups[5].Value.PadRight(3, '0')) / 1000.0;   // "1,5" is 1.5 s, as Srt.Read reads it
             var ms = (long)Math.Round(Math.Max(0, r.Ratio * t + r.Shift) * 1000);
             return $"{ms / 3600000:00}:{ms / 60000 % 60:00}:{ms / 1000 % 60:00}{m.Groups[4].Value}{ms % 1000:000}";
         }
         // the time lines Srt.Read accepts (1-2 digit minutes and seconds, 1-3 digit milliseconds, anything before the
         // times such as the cue number on the same line, run 159): a stricter pattern
         // left such times where they were while the rest moved, and the user's file came out half shifted (run 158)
-        var res = System.Text.RegularExpressions.Regex.Replace(text, @"^[^\n]*?\d{1,3}:\d{1,2}:\d{1,2}[,.]\d{1,3}[^\S\n]*-->[^\S\n]*\d{1,3}:\d{1,2}:\d{1,2}[,.]\d{1,3}[^\n]*$", line =>
-            System.Text.RegularExpressions.Regex.Replace(line.Value, @"(?<!\d)(\d{1,3}):(\d{1,2}):(\d{1,2})([,.])(\d{1,3})(?!\d)", T), System.Text.RegularExpressions.RegexOptions.Multiline);
+        // [0-9], not \d: \d also matches other scripts' digits ("٠:٠٢:٠٣,٠٠٤" in a UTF-16 file), which int.Parse refused, so
+        // correcting the file threw; Srt.Read doesn't take such a line for a time line either (runs 213, 249)
+        var res = System.Text.RegularExpressions.Regex.Replace(text, @"^[^\n]*?[0-9]{1,3}:[0-9]{1,2}:[0-9]{1,2}[,.][0-9]{1,3}[^\S\n]*-->[^\S\n]*[0-9]{1,3}:[0-9]{1,2}:[0-9]{1,2}[,.][0-9]{1,3}[^\n]*$", line =>
+            System.Text.RegularExpressions.Regex.Replace(line.Value, @"(?<![0-9])([0-9]{1,3}):([0-9]{1,2}):([0-9]{1,2})([,.])([0-9]{1,3})(?![0-9])", T), System.Text.RegularExpressions.RegexOptions.Multiline);
         return enc.GetBytes(res);
     }
 

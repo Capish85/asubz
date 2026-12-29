@@ -2865,3 +2865,12 @@ before 0 s, at most two lines, no line over 42 characters (two speakers may run 
 cue over 7 s, no overlaps. And of moving cue ends to shot changes (ShotChanges.Snap, 3,000 with up to 200 random
 cuts): starts and text unchanged, no cue made shorter than 1 s (or than it was), none run into the next. No fault
 found; the first failure was the intended two-speaker slack.
+
+## Run 249
+A randomized test of correcting a user's English .srt in place (SubtitleSync.Retime, 2,000 files: UTF-8 with a BOM,
+UTF-16, Latin-1, LF and CRLF, accents, tags, "10:30" and "-->" in the text, shifts of ±2 s): the byte-order mark
+stays, the text and every line but the time lines are unchanged, the times move by the shift. It found the run-213
+fault here too: the time pattern used \d, which also matches other scripts' digits, so a UTF-16 file with a line like
+"٠:٠٢:٠٣,٠٠٤ --> ٠:٠٢:٠٥,٠٠٠" made int.Parse throw and the correction failed (Srt.Read never took such a line for a
+time line). Now [0-9] and invariant parsing. The rest of the plugin's \d patterns parse nothing or use TryParse.
+(The test's own first failure: a culture-aware StartsWith("٠") matched "0"; it compares ordinally now.)
