@@ -2874,3 +2874,12 @@ fault here too: the time pattern used \d, which also matches other scripts' digi
 "٠:٠٢:٠٣,٠٠٤ --> ٠:٠٢:٠٥,٠٠٠" made int.Parse throw and the correction failed (Srt.Read never took such a line for a
 time line). Now [0-9] and invariant parsing. The rest of the plugin's \d patterns parse nothing or use TryParse.
 (The test's own first failure: a culture-aware StartsWith("٠") matched "0"; it compares ordinally now.)
+
+## Run 250
+Text and numbers that depend on the server's language (the test server is Swedish): no culture-aware StartsWith,
+EndsWith, IndexOf or Compare on strings (the two IndexOf hits are list lookups), no Parse of doubles without a culture,
+every number in an ffmpeg argument or filter written invariantly, strings sorted ordinally, the engine client sends
+JSON. A new test runs the steps that write files, ffmpeg arguments or log notes, or read names and release words
+(SRT write and read, retiming, the timing note, shot-change arguments, file and release languages, sentence case,
+cleaning, wrapping) under Swedish, Turkish (İ/ı), Arabic and German, and compares with the invariant culture: all
+the same. No fault found.
