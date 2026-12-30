@@ -118,12 +118,7 @@ public sealed class SubtitleGenerator : IDisposable
         foreach (var p in new[] { tmp, original, file }) _monitor?.ReportFileSystemChangeBeginning(p);
         try
         {
-            var before = File.ReadAllBytes(file);
-            var after = SubtitleSync.Retime(before, r);
-            if (after.AsSpan().SequenceEqual(before)) return;
-            File.WriteAllBytes(original, before);
-            File.WriteAllBytes(tmp, after);
-            File.Move(tmp, file, overwrite: true);
+            if (!RetimeInPlace(file, r)) return;
             _log.LogInformation("Asubz: {Path}: timing of {File} corrected in the file (the file as it was: {Original})", item.Path, Path.GetFileName(file), Path.GetFileName(SubtitleSync.OriginalPath(file)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -136,6 +131,27 @@ public sealed class SubtitleGenerator : IDisposable
             foreach (var p in new[] { tmp, original, file }) QuietPaths.Done(_monitor, p);
         }
     }
+
+    /// <summary>Writes the corrected file (through a temporary one) and keeps the file as it was beside it: only the first
+    /// time, so a file corrected again (a language added later, "Make again") keeps its true original. It was overwritten
+    /// with the once-corrected file each time (run 274). False when nothing changes.</summary>
+    public static bool RetimeInPlace(string file, SubtitleSync.Result r)
+    {
+        var before = File.ReadAllBytes(file);
+        var after = SubtitleSync.Retime(before, r);
+        if (after.AsSpan().SequenceEqual(before)) return false;
+        var original = SubtitleSync.OriginalPath(file);
+        // kept only while it is this file before our corrections (the same lines, other times): a file replaced since
+        // (Bazarr fetched another) gets its own
+        if (!File.Exists(original) || !SameLines(File.ReadAllBytes(original), before)) File.WriteAllBytes(original, before);
+        var tmp = file + ".asubz-tmp";
+        File.WriteAllBytes(tmp, after);
+        File.Move(tmp, file, overwrite: true);
+        return true;
+    }
+
+    private static bool SameLines(byte[] a, byte[] b) =>
+        Srt.Read(Srt.Decode(a), sort: false).Select(c => c.Text).SequenceEqual(Srt.Read(Srt.Decode(b), sort: false).Select(c => c.Text));
 
     /// <summary>Cue edges moved onto the video's shot changes (<see cref="ShotChanges"/>). Never fails the video: when the
     /// cuts can't be found, the cues stay as they are.</summary>

@@ -3087,3 +3087,12 @@ done. Now such a read fails, and as for any unreadable English subtitles the vid
 The other reads lose little: shot changes (fewer cuts to time line ends to), the timing check's samples and the
 burned-in text samples each skip a piece that fails. No new test beyond run 272's of the check itself (a fake ffmpeg
 that exits 0 after an I/O error isn't portable between the Windows and Linux test runs).
+
+## Run 274
+The GPU engine's own audio reading: it reads only the finished upload from its own disk (an upload cut short is
+removed, run 64), so a broken network read can't happen there: fine. Then correcting the user's English .srt in place
+(run 158 on): the file as it was is kept as .asubz-original, but that copy was written each time, so a file corrected
+a second time (a language added later, "Make again", a further shift found) lost its true original to the
+once-corrected one. Now the kept original stays while it has the same lines as the file (only times differ); a file
+replaced since by another (Bazarr fetched a new one) gets its own. Test: corrected twice, the original is still the
+user's file; replaced, the new file's original is kept.
