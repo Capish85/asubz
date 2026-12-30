@@ -3180,3 +3180,11 @@ split). The engine's translate_cues, which applies the guards itself, against th
 with the guards in the model call, as TranslateAll does. The 884 cues out (47 at the top, 90 italic, 106 sung,
 109 with dashes, 503 on two lines) agree in times and text. So the two translators' handling of cues is now checked
 end to end, apart from the models themselves (TranslationParityTests).
+
+## Run 285
+An item left open since run 254: when a video's folder is renamed, its subtitles are taken back as Asubz's (Adopt),
+but the page's quality list lost the video's line: the Generate task drops lines of videos that are gone at the start
+of the run (run 210), before the moved subtitles are found. Now the quality list keeps the lines it drops for the
+session, and the subtitle store reports each move it recognises (old path, new path), so the line moves to the new
+path and is saved. Test: a renamed folder, the task's order of cleaning, the line found under the new path, also
+after loading again.

@@ -142,6 +142,10 @@ public sealed class GeneratedStore
     /// moved or renamed, with the subtitles inside it (run 254). Kept for this session, so <see cref="Adopt"/> can find them.</summary>
     private readonly List<Entry> _moved = new();
 
+    /// <summary>A moved subtitle taken back by <see cref="Adopt"/>: the video's old path and its new one (run 285: for the
+    /// quality list, whose line for the video was otherwise lost with the move).</summary>
+    public Action<string, string>? Adopted { get; set; }
+
     private void Save() { if (StoreFile.TrySave(_file, _entries)) _learned = false; }
 
     /// <summary>Saves subtitle stamps confirmed while listing (run 148): on a complete library nothing else changes the
@@ -286,6 +290,7 @@ public sealed class GeneratedStore
             };
             Save();
         }
+        if (!PathCompare.Comparer.Equals(was.Media, mediaPath)) Adopted?.Invoke(was.Media, mediaPath);
         return true;
     }
 

@@ -226,7 +226,7 @@ public sealed class SubtitleGenerator : IDisposable
     private QualityStore? _quality;
 
     /// <summary>The subtitle files this plugin wrote (replaced videos, deleted subtitles, orphans).</summary>
-    public GeneratedStore Generated => _generated ??= new GeneratedStore(DataFolder) { Monitor = _monitor };
+    public GeneratedStore Generated => _generated ??= new GeneratedStore(DataFolder) { Monitor = _monitor, Adopted = (was, now) => Quality.Moved(was, now) };
 
     private static string TempFolder => Plugin.Instance?.TempFolder ?? Path.GetTempPath();
 

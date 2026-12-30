@@ -31,6 +31,8 @@ public sealed class QualityStore
     private readonly object _lock = new();
     private readonly Dictionary<string, Entry> _entries;
 
+    private readonly Dictionary<string, Entry> _forgotten = new(PathCompare.Comparer);
+
     public QualityStore(string folder)
     {
         Directory.CreateDirectory(folder);
@@ -57,9 +59,26 @@ public sealed class QualityStore
         lock (_lock)
         {
             var gone = _entries.Keys.Where(PathCompare.IsGone).ToList();
-            foreach (var k in gone) _entries.Remove(k);
+            foreach (var k in gone) { _forgotten[k] = _entries[k]; _entries.Remove(k); }
             if (gone.Count > 0) StoreFile.TrySave(_file, _entries);
             return gone.Count;
+        }
+    }
+
+    /// <summary>The line of a video that moved (its subtitles were found again in the new folder): under the new path.
+    /// The old line was dropped by <see cref="ForgetGone"/> at the start of the run, so it is kept here for the session.</summary>
+    public bool Moved(string oldMediaPath, string newMediaPath)
+    {
+        lock (_lock)
+        {
+            if (_entries.ContainsKey(newMediaPath)) return false;
+            if (_entries.Remove(oldMediaPath, out var e) || _forgotten.Remove(oldMediaPath, out e))
+            {
+                _entries[newMediaPath] = e;
+                StoreFile.TrySave(_file, _entries);
+                return true;
+            }
+            return false;
         }
     }
 

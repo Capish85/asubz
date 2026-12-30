@@ -41,4 +41,36 @@ public class MovedFolderTests
         SubtitleGenerator.Missing(new List<MediaStream>(), otherMedia, cfg, store);
         Assert.False(store.IsOurs(SubtitleNaming.PathFor(otherMedia, "en", cfg.TagGeneratedFiles)));
     }
+
+    /// <summary>Run 285: the page's quality line for the video moves with it (it was dropped as gone at the start of the run).</summary>
+    [Fact]
+    public void The_quality_line_follows_a_moved_video()
+    {
+        var lib = Directory.CreateTempSubdirectory("asubz-move-q").FullName;
+        Directory.CreateDirectory(Path.Combine(lib, "Other"));
+        File.WriteAllText(Path.Combine(lib, "Other", "x.mkv"), "x");
+        var oldDir = Directory.CreateDirectory(Path.Combine(lib, "Film")).FullName;
+        var media = Path.Combine(oldDir, "Film.mkv"); File.WriteAllText(media, "video");
+        var cfg = new PluginConfiguration { GenerateEnglish = true, GenerateSwedish = false, GenerateSpanish = false };
+        var state = Directory.CreateTempSubdirectory("asubz-move-q-state").FullName;
+        var quality = new QualityStore(state);
+        var store = new GeneratedStore(state) { Adopted = (was, now) => quality.Moved(was, now) };
+        var p = SubtitleNaming.PathFor(media, "en", cfg.TagGeneratedFiles);
+        File.WriteAllText(p, "1\n00:00:01,000 --> 00:00:02,000\nHello.\n");
+        store.Record(p, media, "en", File.ReadAllText(p));
+        quality.Set(media, new QualityStore.Entry { Name = "Film (2020)", Source = "transcribed", Words = 900, UnsureShare = 0.05 });
+
+        var newDir = Path.Combine(lib, "Film (2020)");
+        Directory.Move(oldDir, newDir);
+        var moved = Path.Combine(newDir, "Film.mkv");
+
+        Assert.Equal(1, quality.ForgetGone());   // as the task does first
+        Assert.Equal(0, store.CleanOrphans());
+        Assert.Empty(SubtitleGenerator.Missing(new List<MediaStream>(), moved, cfg, store));
+        var lines = quality.Snapshot();
+        Assert.False(lines.ContainsKey(media));
+        Assert.Equal(900, lines[moved].Words);
+        Assert.Equal(900, new QualityStore(state).Snapshot()[moved].Words);   // saved
+    }
 }
+
