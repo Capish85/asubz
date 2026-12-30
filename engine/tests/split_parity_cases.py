@@ -56,11 +56,46 @@ def guard_answers(L, g):
     g["guarded"] = [L.guarded(b, fake_translate) for b in g["batches"]]
     return g
 
+def cue_fake(batch):
+    """The model for whole translations: each text's words reversed, and every text of a word count divisible by three
+    lengthened, so that long lines get split (simple to write alike in C#)."""
+    out = []
+    for t in batch:
+        w = t.split()
+        out.append(" ".join(reversed(w)) + (" y un poco más largo que antes" if len(w) % 3 == 0 else ""))
+    return out
+
+def cue_cases(seed: int = 284, n: int = 150):
+    r = random.Random(seed)
+    films = []
+    for _ in range(n):
+        t, cues = 0.0, []
+        for _ in range(r.randint(1, 10)):
+            text = " ".join(r.choice(WORDS + GUARD_WORDS) for _ in range(r.randint(1, 14)))
+            kind = r.random()
+            if kind < 0.1: text = "♪ " + text + " ♪"
+            elif kind < 0.2: text = "<i>" + text + "</i>"
+            elif kind < 0.27: text = "{\\an8}" + text
+            elif kind < 0.37: text = "- " + text + "\n- " + r.choice(GUARD_WORDS)
+            elif kind < 0.45: text = text.replace(" ", "\n", 1)
+            start = round(t + r.choice([-0.5, 0.0, 0.1, 0.8, 1.5, 2.0]), 3)
+            end = round(max(start + 0.05, start + r.uniform(0.2, 6.0)), 3)
+            cues.append({"start": start, "end": end, "text": text}); t = max(t, end)
+        films.append({"cues": cues})
+    return films
+
+def cue_answers(L, films):
+    from asubz_engine.cues import Cue
+    for f in films:
+        f["out"] = [{"start": c.start, "end": c.end, "text": c.text}
+                    for c in L.translate_cues([Cue(c["start"], c["end"], c["text"]) for c in f["cues"]], "en", "es", translate=cue_fake)]
+    return films
+
 def answers(L, units, splits):
     from asubz_engine.cues import Cue
     for u in units: u["units"] = L._units([Cue(c["start"], c["end"], c["text"]) for c in u["cues"]])
     for s in splits: s["parts"] = L._split(s["text"], s["weights"])
-    return {"units": units, "splits": splits, "guards": guard_answers(L, guard_cases())}
+    return {"units": units, "splits": splits, "guards": guard_answers(L, guard_cases()), "films": cue_answers(L, cue_cases())}
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "split_parity.json"
 

@@ -3171,3 +3171,12 @@ cleaned and tamed (invented dashes, loops), and all of them together in guarded(
 text's words (simple to write alike on both sides). 400 seeded texts, 400 output/source pairs and 100 batches, from
 words picked to reach the guards (abbreviations, interjections, repeats, dashes, Spanish punctuation). All agree. The
 fixture is now written compact (one line instead of 17,750).
+
+## Run 284
+The last step of the parity check (runs 282-283): whole translations of cues. 150 seeded runs of up to ten cues
+(813 in all) with lines at the top, wholly in italics, song lines, speaker dashes, two-line cues, overlaps and short
+and long lines, translated with a fake model (each text's words reversed, every third lengthened so long lines get
+split). The engine's translate_cues, which applies the guards itself, against the plugin's CueTranslator.Translate
+with the guards in the model call, as TranslateAll does. The 884 cues out (47 at the top, 90 italic, 106 sung,
+109 with dashes, 503 on two lines) agree in times and text. So the two translators' handling of cues is now checked
+end to end, apart from the models themselves (TranslationParityTests).

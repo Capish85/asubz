@@ -89,5 +89,35 @@ public class SplitParityTests
         Assert.True(bad.Count == 0, $"{bad.Count} differences:\n" + string.Join("\n", bad.Take(15)));
     }
 
+    /// <summary>Run 284: whole translations of cues (lines at the top, italics, song lines, speaker dashes, overlaps,
+    /// long and short lines) with a fake model: the engine's translate_cues, which applies the guards itself, against
+    /// the plugin's Translate with the guards applied in the model call, as TranslateAll does.</summary>
+    [Fact]
+    public void Whole_translations_come_out_as_the_engines_do()
+    {
+        static string[] Fake(IReadOnlyList<string> batch) => batch.Select(t =>
+        {
+            var w = t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            return string.Join(' ', w.Reverse()) + (w.Length % 3 == 0 ? " y un poco más largo que antes" : "");
+        }).ToArray();
+        static List<Cue> Cues(JsonElement e) => e.EnumerateArray()
+            .Select(c => new Cue(c.GetProperty("start").GetDouble(), c.GetProperty("end").GetDouble(), c.GetProperty("text").GetString()!)).ToList();
+        static string Fmt(IEnumerable<Cue> cs) => string.Join(" | ", cs.Select(c => $"{c.Start:0.###}-{c.End:0.###} {c.Text.Replace("\n", "/")}"));
+        var bad = new List<string>();
+        var n = 0;
+        foreach (var f in Fixture().GetProperty("films").EnumerateArray())
+        {
+            var input = Cues(f.GetProperty("cues"));
+            var want = Cues(f.GetProperty("out"));
+            var got = CueTranslator.Translate(input, texts => OpusMtTranslator.Guarded(texts, Fake));
+            var same = want.Count == got.Count && want.Zip(got).All(p =>
+                Math.Abs(p.First.Start - p.Second.Start) < 1e-6 && Math.Abs(p.First.End - p.Second.End) < 1e-6 && p.First.Text == p.Second.Text);
+            if (!same) bad.Add($"IN  {Fmt(input)}\n  engine {Fmt(want)}\n  plugin {Fmt(got)}");
+            n++;
+        }
+        Assert.Equal(150, n);
+        Assert.True(bad.Count == 0, $"{bad.Count} of {n} differ:\n" + string.Join("\n", bad.Take(6)));
+    }
+
     private static string Show(List<List<int>> units) => string.Join(",", units.Select(g => "[" + string.Join(" ", g) + "]"));
 }
