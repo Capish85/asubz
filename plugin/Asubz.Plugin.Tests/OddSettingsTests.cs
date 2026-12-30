@@ -6,6 +6,7 @@ using Moq;
 using Xunit;
 
 /// <summary>Run 266: settings files edited by hand or left by old versions (nulls, negatives, huge numbers, unknown words).</summary>
+[Collection("Plugin.Instance")]   // sets the global settings (run 268)
 public class OddSettingsTests
 {
     private static PluginConfiguration Odd() => new()

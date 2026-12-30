@@ -3035,3 +3035,14 @@ UTF-16, UTF-8 with a BOM and Windows-1252, and .vtt in UTF-8 with a BOM and Wind
 doesn't: ffmpeg refuses it ("Invalid data found when processing input"), so those English subtitles could not be
 translated. Such a file now goes to ffmpeg as a UTF-8 copy in the temp folder, removed afterwards. Test (fails on the
 old code): a UTF-16 .vtt, little- and big-endian, is read with its accents and curly quotes, and no copy is left.
+
+## Run 268
+After run 267's commit the Linux CI test step failed once and passed on a re-run with no change (as after run 243).
+Six full runs here with four threads: no failure, so a race rather than slowness. Tests that set the plugin's global
+settings (PluginWiringTests.EnsurePlugin) run one at a time in the "Plugin.Instance" collection; two classes added
+since were outside it: GateSkipTests (run 251), which runs a whole video job with the GPU engine set, and
+OddSettingsTests (run 266). Running beside the queue tests they could swap the settings under them (since run 259 the
+queue reads "process new videos" again right before a video, so a swap to "off" makes a queue test pass its video
+over). Both are in the collection now. Likely the cause, not proven: the CI log isn't readable without a login. Also
+removed the null warning run 264 brought (AutoProcessor: a "?." on the refresher made the compiler take the field as
+maybe null everywhere after it).

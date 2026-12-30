@@ -9,6 +9,7 @@ using Moq;
 using Xunit;
 
 /// <summary>Run 251: a video skipped by the other worker while this one waited at the gate was done again.</summary>
+[Collection("Plugin.Instance")]   // sets the global settings (run 268: outside the collection it raced the queue tests)
 public class GateSkipTests
 {
     [Fact]

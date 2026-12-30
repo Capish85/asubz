@@ -112,6 +112,9 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     }
 
     /// <summary>Only with automatic work on: someone who switched that off asked for no work behind their back.</summary>
+    // null in tests that build the queue without one; a helper, so the field isn't taken as maybe null after it
+    private static void ReadAgain(ItemRefresher? refresher, BaseItem item) => refresher?.ReadAgain(item);
+
     /// <summary>After its waits (settling, a download still growing, the allowed hours, someone watching: hours, all told), a
     /// new video is still made only if new videos are still on and its library is still in (run 259: turning either off
     /// didn't stop the videos already waiting). "Make again" is the user's own request and goes ahead.</summary>
@@ -352,7 +355,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                             var tries = _notReady.AddOrUpdate(item.Id, 1, (_, n) => n + 1);
                             // Jellyfin usually reads a new file's streams within minutes; still none at the second look:
                             // it is asked to read the file again (run 264)
-                            if (e.Unread && tries == 2) _refresher?.ReadAgain(item);
+                            if (e.Unread && tries == 2) ReadAgain(_refresher, item);
                             if (tries < NotReadyAttempts)
                             {
                                 Requeue(newItem.Id, DateTime.UtcNow + NotReadyDelay);   // false: a library event queued it already
