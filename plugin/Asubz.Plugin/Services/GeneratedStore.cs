@@ -110,6 +110,8 @@ public sealed class GeneratedStore
         /// yet, entries from before run 147). While they are unchanged, listing the library needn't read the file again.</summary>
         public long SubSize { get; set; }
         public long SubMTimeTicks { get; set; }
+        /// <summary>When its video and subtitle were both found gone (kept in moved.json, run 286); null otherwise.</summary>
+        public DateTime? MovedUtc { get; set; }
     }
 
     public enum State
@@ -134,13 +136,19 @@ public sealed class GeneratedStore
     {
         Directory.CreateDirectory(folder);
         _file = Path.Combine(folder, "generated.json");
+        _movedFile = Path.Combine(folder, "moved.json");
+        _moved = StoreFile.Load<Entry>(_movedFile);
         _entries = StoreFile.Load<Entry>(_file);   // damaged: kept as .bad, the previous save (.bak) used, else start over (old files of ours count as someone else's)
     }
 
     private bool _learned;
-    /// <summary>Entries whose video and subtitle were both gone at the last <see cref="CleanOrphans"/>: most often a folder
-    /// moved or renamed, with the subtitles inside it (run 254). Kept for this session, so <see cref="Adopt"/> can find them.</summary>
-    private readonly List<Entry> _moved = new();
+    /// <summary>Entries whose video and subtitle were both gone at a <see cref="CleanOrphans"/>: most often a folder
+    /// moved or renamed, with the subtitles inside it (run 254), so <see cref="Adopt"/> can find them; key: the old
+    /// subtitle path. Saved (run 286): kept only for the session, a move the library hadn't scanned yet when the run
+    /// started, or a run stopped before the moved video, lost them for good. Dropped after <see cref="MovedFor"/>.</summary>
+    private readonly Dictionary<string, Entry> _moved;
+    private readonly string _movedFile;
+    public static readonly TimeSpan MovedFor = TimeSpan.FromDays(30);
 
     /// <summary>A moved subtitle taken back by <see cref="Adopt"/>: the video's old path and its new one (run 285: for the
     /// quality list, whose line for the video was otherwise lost with the move).</summary>
@@ -242,9 +250,13 @@ public sealed class GeneratedStore
 
     /// <summary>Deletes our unchanged subtitles whose video no longer exists. Returns how many were removed.
     /// Videos on an unreachable share are left alone (see <see cref="PathCompare.IsGone"/>).</summary>
-    public int CleanOrphans()
+    public int CleanOrphans(DateTime? nowUtc = null)
     {
         var n = 0;
+        var now = nowUtc ?? DateTime.UtcNow;
+        lock (_lock)
+            foreach (var k in _moved.Where(kv => now - (kv.Value.MovedUtc ?? now) > MovedFor).Select(kv => kv.Key).ToList())
+                _moved.Remove(k);
         foreach (var (sub, e) in Snapshot())
         {
             if (!PathCompare.IsGone(e.Media)) continue;
@@ -253,9 +265,10 @@ public sealed class GeneratedStore
                 try { if (HashFile(sub) != e.Sha256) { Forget(sub); continue; } Delete(sub); n++; }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
             }
-            else lock (_lock) _moved.Add(e);
+            else lock (_lock) { e.MovedUtc ??= now; _moved[sub] = e; }
             Forget(sub);
         }
+        lock (_lock) StoreFile.TrySave(_movedFile, _moved);
         return n;
     }
 
@@ -269,7 +282,7 @@ public sealed class GeneratedStore
         lock (_lock)
         {
             if (_moved.Count == 0 || _entries.ContainsKey(subtitlePath)) return false;
-            could = _moved.Where(m => m.Lang == lang).ToList();
+            could = _moved.Values.Where(m => m.Lang == lang).ToList();
         }
         if (could.Count == 0) return false;
         var (size, mtime) = PathCompare.Stamp(mediaPath);
@@ -282,7 +295,9 @@ public sealed class GeneratedStore
         var (subSize, subTime) = PathCompare.Stamp(subtitlePath);
         lock (_lock)
         {
-            if (!_moved.Remove(was) || _entries.ContainsKey(subtitlePath)) return false;
+            var key = _moved.FirstOrDefault(kv => ReferenceEquals(kv.Value, was)).Key;
+            if (key is null || _entries.ContainsKey(subtitlePath) || !_moved.Remove(key)) return false;
+            StoreFile.TrySave(_movedFile, _moved);
             _entries[subtitlePath] = new Entry
             {
                 Media = mediaPath, Lang = was.Lang, MediaSize = was.MediaSize, MediaMTimeTicks = was.MediaMTimeTicks, Sha256 = was.Sha256,

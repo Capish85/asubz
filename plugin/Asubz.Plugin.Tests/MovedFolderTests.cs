@@ -72,5 +72,46 @@ public class MovedFolderTests
         Assert.Equal(900, lines[moved].Words);
         Assert.Equal(900, new QualityStore(state).Snapshot()[moved].Words);   // saved
     }
+
+    /// <summary>Run 286: a move seen by one run (the new folder not yet in the library, or the run stopped before it) is
+    /// still recognised after a restart, for 30 days.</summary>
+    [Fact]
+    public void A_move_is_still_recognised_after_a_restart()
+    {
+        var lib = Directory.CreateTempSubdirectory("asubz-move-r").FullName;
+        Directory.CreateDirectory(Path.Combine(lib, "Other"));
+        File.WriteAllText(Path.Combine(lib, "Other", "x.mkv"), "x");
+        var oldDir = Directory.CreateDirectory(Path.Combine(lib, "Film")).FullName;
+        var media = Path.Combine(oldDir, "Film.mkv"); File.WriteAllText(media, "video");
+        var cfg = new PluginConfiguration { GenerateEnglish = true, GenerateSwedish = false, GenerateSpanish = false };
+        var state = Directory.CreateTempSubdirectory("asubz-move-r-state").FullName;
+        var first = new GeneratedStore(state);
+        var p = SubtitleNaming.PathFor(media, "en", cfg.TagGeneratedFiles);
+        File.WriteAllText(p, "1\n00:00:01,000 --> 00:00:02,000\nHello.\n");
+        first.Record(p, media, "en", File.ReadAllText(p));
+        var newDir = Path.Combine(lib, "Film (2020)");
+        Directory.Move(oldDir, newDir);
+        var moved = Path.Combine(newDir, "Film.mkv");
+        Assert.Equal(0, first.CleanOrphans());   // the run sees the old one gone; the new folder isn't listed yet
+
+        var later = new GeneratedStore(state);   // Jellyfin restarted, next night
+        Assert.Equal(0, later.CleanOrphans());
+        Assert.Empty(SubtitleGenerator.Missing(new List<MediaStream>(), moved, cfg, later));
+        Assert.True(later.IsOurs(SubtitleNaming.PathFor(moved, "en", cfg.TagGeneratedFiles)));
+
+        // a move nobody comes back to is forgotten after 30 days
+        var media2 = Path.Combine(lib, "Other", "Gone.mkv"); File.WriteAllText(media2, "v2");
+        var p2 = SubtitleNaming.PathFor(media2, "en", cfg.TagGeneratedFiles);
+        File.WriteAllText(p2, "1\n00:00:01,000 --> 00:00:02,000\nBye.\n");
+        later.Record(p2, media2, "en", File.ReadAllText(p2));
+        var keep = File.ReadAllBytes(p2); var mt = File.GetLastWriteTimeUtc(media2); File.Delete(p2); File.Delete(media2);
+        later.CleanOrphans(DateTime.UtcNow);
+        new GeneratedStore(state).CleanOrphans(DateTime.UtcNow.AddDays(31));
+        File.WriteAllText(media2, "v2"); File.SetLastWriteTimeUtc(media2, mt); File.WriteAllBytes(p2, keep);   // as it was
+        var after = new GeneratedStore(state);
+        SubtitleGenerator.Missing(new List<MediaStream>(), media2, cfg, after);
+        Assert.False(after.IsOurs(p2));
+    }
 }
+
 

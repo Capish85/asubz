@@ -3188,3 +3188,11 @@ of the run (run 210), before the moved subtitles are found. Now the quality list
 session, and the subtitle store reports each move it recognises (old path, new path), so the line moves to the new
 path and is saved. Test: a renamed folder, the task's order of cleaning, the line found under the new path, also
 after loading again.
+
+## Run 286
+The other open item from run 254: the list of subtitles whose video and file were both gone (a moved folder) lived
+only in memory, while their entries were forgotten on disk. A move that the night's run saw before Jellyfin had
+scanned the new folder, or a restart before the moved video was listed, lost them for good: the subtitles counted as
+the user's (never replaced on an upgrade, never removed with the video). The list is now saved beside the store
+(moved.json) and dropped after 30 days. Test: a move seen by one store, recognised by a new one (a restart); and an
+entry 31 days old is no longer recognised (29 days still is, checked).
