@@ -3129,3 +3129,10 @@ counted as unreadable, and it was transcribed from the speech instead: the file 
 subtitles than a translation. The limit is now 10 minutes plus a minute per 1.2 GB (20 MB/s): an episode gets barely
 more, a 60 GB remux an hour. The size is the video's only (an external subtitle file is small; checking it first
 opened the yield test's named pipe and took its one connection from ffmpeg, which that test caught). Test of the limit.
+
+## Run 279
+Following run 278, Asubz's other time limits against a large file. The audio read and the shot-change read stop only
+when ffmpeg makes no progress for 5 minutes, not after a fixed time. The burned-in text and timing-check samples each
+seek and read a short piece, 2 and 3 minutes allowed each, so the file's size doesn't matter. Shot changes are not
+looked for in videos over 1080p (run 109). The GPU engine job gets 120 minutes of work, time in its queue not counted;
+the upload is the audio (about 300 MB for four hours), under its 30-minute limit. No fault found.
