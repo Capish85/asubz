@@ -205,7 +205,7 @@ public class ModelDownloadTests
 public class EngineOwnSubtitlesTests
 {
     /// <summary>A fake engine: records what was uploaded; a text job fails when <paramref name="old"/> (an engine before 0.6).</summary>
-    private sealed class FakeEngine(bool old, bool refuseNew = false, string? emptyLang = null) : HttpMessageHandler
+    private sealed class FakeEngine(bool old, bool refuseNew = false, string? emptyLang = null, Action? onSubmit = null) : HttpMessageHandler
     {
         public List<string> Uploads { get; } = new();
         public List<string> Targets { get; } = new();
@@ -223,6 +223,7 @@ public class EngineOwnSubtitlesTests
                     return new HttpResponseMessage(System.Net.HttpStatusCode.BadRequest) { Content = new StringContent("{\"detail\":\"targets must be from ['es', 'sv']\"}") };
                 _kind = file.Headers.ContentDisposition!.FileName!.Trim('"').EndsWith(".srt") ? "srt:" + await file.ReadAsStringAsync(ct) : "audio";
                 Uploads.Add(_kind);
+                onSubmit?.Invoke();
                 return Json("{\"id\":\"j1\"}");
             }
             if (r.Method == HttpMethod.Get && path.EndsWith("/v1/jobs/j1"))
@@ -263,6 +264,34 @@ public class EngineOwnSubtitlesTests
         Assert.False(File.Exists(SubtitleNaming.PathFor(media, "es", cfg.TagGeneratedFiles, null)));
         Assert.Equal("the es subtitles came out with no lines", gen.Failures.Snapshot()[media].LastError);
         Assert.False(gen.Failures.ShouldSkip(media));   // tried again on a later run
+    }
+
+    [Fact]
+    public async Task Subtitles_made_from_a_video_replaced_meanwhile_are_not_written()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-replaced").FullName;
+        var media = Path.Combine(dir, "Film (2020).mkv"); File.WriteAllText(media, "not really a video");
+        var srt = Path.Combine(dir, "Film (2020).en.srt");
+        File.WriteAllText(srt, Srt.Write(Enumerable.Range(0, 40).Select(i => new Cue(i * 3.0, i * 3.0 + 2, $"This is line number {i} of the film.")).ToList()));
+        var item = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Moq.Mock<MediaBrowser.Controller.Library.IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaBrowser.Model.Entities.MediaStream>
+        {
+            new() { Type = MediaBrowser.Model.Entities.MediaStreamType.Audio, Index = 1, Channels = 2, Language = "eng" },
+            new() { Type = MediaBrowser.Model.Entities.MediaStreamType.Subtitle, Index = 2, IsExternal = true, Path = srt, Language = "eng", Codec = "subrip" },
+        });
+        // Sonarr puts a better release in its place while the engine works
+        var fake = new FakeEngine(old: false, onSubmit: () => File.WriteAllText(media, "a better release, of another size"));
+        var http = new Moq.Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(Moq.It.IsAny<string>())).Returns(() => new HttpClient(fake));
+        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { UseRemoteEngine = true, EngineUrl = "http://engine.test:8765", CheckSubtitleTiming = false };
+        PluginWiringTests.EnsurePlugin(cfg);
+        var gen = new SubtitleGenerator(src.Object, new Moq.Mock<MediaBrowser.Controller.MediaEncoding.IMediaEncoder>().Object, http.Object,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<SubtitleGenerator>.Instance);
+
+        var e = await Assert.ThrowsAsync<ItemNotReadyException>(() => gen.ProcessAsync(item, gen.CreateEngine(cfg)!, null, CancellationToken.None));
+        Assert.Contains("replaced", e.Message);
+        Assert.Empty(Directory.GetFiles(dir, "*.asubz.srt"));
+        Assert.False(gen.Failures.Snapshot().ContainsKey(media));   // not a failure: made from the new file later
     }
 
     [Fact]

@@ -3136,3 +3136,13 @@ when ffmpeg makes no progress for 5 minutes, not after a fixed time. The burned-
 seek and read a short piece, 2 and 3 minutes allowed each, so the file's size doesn't matter. Shot changes are not
 looked for in videos over 1080p (run 109). The GPU engine job gets 120 minutes of work, time in its queue not counted;
 the upload is the audio (about 300 MB for four hours), under its 30-minute limit. No fault found.
+
+## Run 280
+Switching the ".asubz" tag setting: Asubz looks for its files under both names, so nothing is made twice: fine. The
+GPU engine's uploads are removed when a job ends, fails, is cancelled or is cut short, and a crash's leftovers are
+swept at startup: fine. A video replaced while its subtitles were being made (Sonarr upgrading it during the night's
+run, which takes minutes for a transcription): the video's size and date were recorded when the subtitles were
+written, so subtitles made from the old file were recorded as matching the new one and never made again, though the
+new release can be cut or timed differently. The size and date are now taken before the work starts and compared
+before writing; when they changed, nothing is written and the video counts as not ready (not a failure), so it is
+made from the new file on a later run. Test with the fake engine replacing the video mid-job; it fails on the old code.

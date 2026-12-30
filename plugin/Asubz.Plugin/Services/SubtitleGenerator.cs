@@ -496,10 +496,15 @@ public sealed class SubtitleGenerator : IDisposable
                 foreach (var lang in missing)
                     foreach (var p in OurPaths(item.Path, lang, cfg, MetadataFolder(item)))
                         if (Generated.RemoveStale(p)) _log.LogInformation("Asubz: removed {Path}, made for an earlier version of the video", p);
+                var before = PathCompare.Stamp(item.Path);
                 var srts = engine is null
                     ? await BuiltInAsync(item, audio, cfg, missing, english, f => tmp = f, progress, ct, notEnglish).ConfigureAwait(false)
                     : await RemoteAsync(item, audio, engine, cfg, missing, english, f => tmp = f, progress, ct).ConfigureAwait(false);
 
+                // replaced meanwhile (Sonarr upgraded it during the work): these subtitles belong to the old file, but
+                // were recorded against the new one and never made again (run 280). Made from the new file later
+                if (PathCompare.Stamp(item.Path) != before)
+                    throw new ItemNotReadyException("the video was replaced while its subtitles were being made");
                 var empty = new List<string>();
                 foreach (var lang in missing)
                 {
