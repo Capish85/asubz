@@ -3079,3 +3079,11 @@ recorded as done, and never made again. Now ffmpeg's error output is read too: "
 "Connection reset", "Connection timed out", "Network is unreachable" make the read a failure (tried again on the next
 runs). Damage ffmpeg reads past, including "Error during demuxing: Invalid data found", is left as it was. Tests of
 the check, and a file with a damaged stretch is still read whole.
+
+## Run 273
+Run 272's check for the other ffmpeg reads. Taking a video's own English subtitle track out to translate it had the
+same hole: a read that failed partway gave the subtitles up to there, they were translated and the video counted as
+done. Now such a read fails, and as for any unreadable English subtitles the video is made from its speech instead.
+The other reads lose little: shot changes (fewer cuts to time line ends to), the timing check's samples and the
+burned-in text samples each skip a piece that fails. No new test beyond run 272's of the check itself (a fake ffmpeg
+that exits 0 after an I/O error isn't portable between the Windows and Linux test runs).

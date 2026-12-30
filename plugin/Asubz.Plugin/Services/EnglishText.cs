@@ -394,6 +394,10 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
                     throw new TimeoutException($"ffmpeg took over {Timeout.TotalMinutes:F0} min");
                 }
                 if (p.ExitCode != 0) throw new InvalidOperationException($"ffmpeg failed ({p.ExitCode}): {await err.ConfigureAwait(false)}");
+                // the read failed partway with ffmpeg still ending "successfully": only the subtitles up to there, which
+                // were translated and the video counted as done (run 273, as run 272 for the audio)
+                if (AudioExtractor.ReadBrokeOff(await err.ConfigureAwait(false)) is { } broke)
+                    throw new IOException($"reading the subtitles broke off ({broke})");
                 return File.Exists(tmp) ? await File.ReadAllBytesAsync(tmp, ct).ConfigureAwait(false) : Array.Empty<byte>();
             }
             finally
