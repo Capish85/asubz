@@ -3113,3 +3113,11 @@ check calls that damaged, and a remake gave the same file again. Such a language
 recorded as a failure ("the es subtitles came out with no lines"), so it is tried on later runs and then left (three
 tries), and the languages that did come out are written as before. Test: a fake engine that returns an empty Spanish
 file; Swedish is written, Spanish isn't, and the failure is recorded.
+
+## Run 277
+How the server's 30 December run ended: stopped at the 6-hour limit at 08:01 with 297 videos made, 0 failed,
+2,284 left (about eight more nights at this pace). Mostly Supernatural episodes translated from their own English
+subtitles, about 45 s each: some 30 s taking the subtitle track out (ffmpeg reads the whole file over the share, as
+the tracks are interleaved), 2-3 s for the timing check, 5-8 s to translate. Die Hard with a Vengeance took 2.5 min,
+most of it reading 57 s of non-English scenes for burned-in text. No fault found; nothing to speed up cheaply, since
+reading the track is limited by the share.
