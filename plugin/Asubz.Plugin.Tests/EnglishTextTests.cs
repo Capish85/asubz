@@ -448,3 +448,19 @@ public class TopPlacementTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+/// <summary>Run 278. Reads the settable <see cref="EnglishText.Reader.Timeout"/>: in the collection, so a test that changes it later can't race this one.</summary>
+[Collection("Plugin.Instance")]
+public class SubtitleReadLimitTests
+{
+    [Fact]
+    public void A_large_file_gets_longer_to_have_its_subtitle_track_read()
+    {
+        var was = EnglishText.Reader.Timeout;
+        Assert.Equal(TimeSpan.FromMinutes(10), was);
+        Assert.Equal(was, EnglishText.Reader.LimitFor(0));
+        Assert.Equal(was, EnglishText.Reader.LimitFor(-1));
+        Assert.InRange(EnglishText.Reader.LimitFor(2_000_000_000).TotalMinutes, 11.6, 11.8);   // an episode: barely more
+        Assert.InRange(EnglishText.Reader.LimitFor(60_000_000_000).TotalMinutes, 59, 61);    // a 4K remux: an hour, not 10 min
+    }
+}

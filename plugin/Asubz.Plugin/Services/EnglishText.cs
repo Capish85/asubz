@@ -263,6 +263,11 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
     {
         public static TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(10);
 
+        /// <summary>The time allowed to take a track out: ffmpeg reads the whole file, over the share, so a 60 GB remux
+        /// (about 20 min at the server's 50 MB/s) went over a flat 10 minutes and was transcribed from its speech instead,
+        /// reading the file again (run 278). <see cref="Timeout"/> plus a minute per 1.2 GB (20 MB/s).</summary>
+        public static TimeSpan LimitFor(long fileBytes) => Timeout + TimeSpan.FromSeconds(Math.Max(0, fileBytes) / 20e6);
+
         /// <summary>The on-screen text reader, for image subtitles (loaded, downloaded the first time); null: images are not read.</summary>
         public Func<CancellationToken, Task<ScreenText>>? Ocr { get; init; }
 
@@ -366,7 +371,12 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
                 using var p = Process.Start(psi) ?? throw new InvalidOperationException("could not start ffmpeg");
                 AudioExtractor.LowerPriority(p);
                 using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                limit.CancelAfter(Timeout);
+                long size = 0;
+                // only the video's size (a track inside it): an external subtitle file is small, and may be a pipe
+                if (e.ExternalPath is null)
+                    try { size = new FileInfo(mediaPath).Length; } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+                var allowed = LimitFor(size);
+                limit.CancelAfter(allowed);
                 var err = p.StandardError.ReadToEndAsync(limit.Token);
                 try
                 {
@@ -391,7 +401,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
                     try { p.Kill(true); } catch { /* already gone */ }
                     try { p.WaitForExit(10000); } catch (InvalidOperationException) { }   // let go of tmp before it is deleted
                     if (ct.IsCancellationRequested) throw;
-                    throw new TimeoutException($"ffmpeg took over {Timeout.TotalMinutes:F0} min");
+                    throw new TimeoutException($"ffmpeg took over {allowed.TotalMinutes:F0} min");
                 }
                 if (p.ExitCode != 0) throw new InvalidOperationException($"ffmpeg failed ({p.ExitCode}): {await err.ConfigureAwait(false)}");
                 // the read failed partway with ffmpeg still ending "successfully": only the subtitles up to there, which

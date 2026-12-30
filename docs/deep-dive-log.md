@@ -3121,3 +3121,11 @@ subtitles, about 45 s each: some 30 s taking the subtitle track out (ffmpeg read
 the tracks are interleaved), 2-3 s for the timing check, 5-8 s to translate. Die Hard with a Vengeance took 2.5 min,
 most of it reading 57 s of non-English scenes for burned-in text. No fault found; nothing to speed up cheaply, since
 reading the track is limited by the share.
+
+## Run 278
+Following run 277: taking a subtitle track out of a video reads the whole file over the share (about 50 MB/s on the
+server), under a flat 10-minute limit. A file over about 30 GB (a 4K remux) went over it; its English subtitles
+counted as unreadable, and it was transcribed from the speech instead: the file read a second time, and worse
+subtitles than a translation. The limit is now 10 minutes plus a minute per 1.2 GB (20 MB/s): an episode gets barely
+more, a 60 GB remux an hour. The size is the video's only (an external subtitle file is small; checking it first
+opened the yield test's named pipe and took its one connection from ffmpeg, which that test caught). Test of the limit.
