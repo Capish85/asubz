@@ -352,3 +352,14 @@ def test_translations_are_always_valid_subtitles(engine):
             assert "<i>" not in c.text or c.text.index("<i>") < c.text.find("</i>"), c.text
             assert "{\\an8}" not in c.text or c.text.startswith("{\\an8}"), c.text
         assert all(a.start <= b.start + 1e-9 for a, b in zip(out, out[1:])), "out of order"
+
+
+def test_split_parity_fixture_matches_the_engine(engine):
+    """Run 282: the plugin's SplitParityTests checks its CueTranslator against this file, so a change to either side's
+    grouping or splitting without the other fails one of the two. Rewrite it with `python tests/split_parity_cases.py`."""
+    import json
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import split_parity_cases as P
+    _, L = engine
+    want = json.loads(P.FIXTURE.read_text(encoding="utf-8"))
+    assert P.answers(L, *P.cases()) == want

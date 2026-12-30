@@ -3153,3 +3153,13 @@ token and the end), output is allowed 2.5 times the input plus 10, up to 512. Cu
 of at most four cues (about 170 characters, some 50 tokens), so neither limit is reached by real subtitles; only a
 single cue of 350 words or more would be cut. The translated words are spread back over the cues by length, each part
 kept within two lines where the text allows (run 50). No fault found.
+
+## Run 282
+The plugin's CueTranslator is a port of the engine's translate.py, "keep the two in step", but only the translation
+model's output was compared (TranslationParityTests, and only with reference files set). Read side by side, the
+grouping into sentence units and the splitting back over the cues match, rounding and ties included, and both use
+42 characters a line. Now checked for good: engine/tests/split_parity_cases.py writes the engine's answers to 600
+seeded random cases (300 runs of cues to group, 300 translations to split, 51 of them too long for the balanced
+split) to engine/tests/fixtures/split_parity.json. An engine test checks the file still matches the engine, and the
+plugin's SplitParityTests checks the plugin gives the same answers. All agree; a four-cue cap changed to five on the
+plugin side fails it.
