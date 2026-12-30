@@ -3069,3 +3069,13 @@ the new rule wouldn't reach them (Supernatural S09E06 on the server among them).
 update that ordinary failures get; failing again makes the record an ordinary failure (RecordFailure clears
 Permanent), so it isn't tried again on every later update. Other permanent skips (no speech, not English) are as
 before. Test: set aside by 0.6.3.0, still skipped by 0.6.3.0, tried once by a newer version, then skipped.
+
+## Run 272
+Following run 270: does a read that fails partway get noticed? Tried with ffmpeg: a file cut off ("File ended
+prematurely") and one with a damaged stretch ("invalid as first byte of an EBML number") both end with exit code 0,
+the first with a third of the audio, the second whole. A read error from the share would end the same way, and when
+more than half the audio had come through (the incomplete check's limit), subtitles were made for part of the video,
+recorded as done, and never made again. Now ffmpeg's error output is read too: "Input/output error", "I/O error",
+"Connection reset", "Connection timed out", "Network is unreachable" make the read a failure (tried again on the next
+runs). Damage ffmpeg reads past, including "Error during demuxing: Invalid data found", is left as it was. Tests of
+the check, and a file with a damaged stretch is still read whole.

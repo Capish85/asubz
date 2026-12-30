@@ -42,6 +42,14 @@ public sealed class AudioExtractor
         };
     }
 
+    private static readonly string[] ReadErrors =
+        { "Input/output error", "I/O error", "Connection reset", "Connection timed out", "Network is unreachable" };
+
+    /// <summary>The line of ffmpeg's error output that says reading the input failed, or null. Damage inside the file
+    /// ("invalid as first byte of an EBML number") is skipped over by ffmpeg and isn't counted.</summary>
+    public static string? ReadBrokeOff(string? stderr) =>
+        (stderr ?? "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => ReadErrors.Any(e => l.Contains(e, StringComparison.OrdinalIgnoreCase)));
+
     /// <summary>Background work: Jellyfin's own transcodes (normal priority) and playback come first.</summary>
     public static bool LowerPriority(Process p)
     {
@@ -101,6 +109,11 @@ public sealed class AudioExtractor
             throw new TimeoutException($"ffmpeg made no progress for {StallTimeout.TotalMinutes:F0} min reading {input} (stalled share or broken file)");
         if (p.ExitCode != 0)
             throw new InvalidOperationException($"ffmpeg failed ({p.ExitCode}): {await err.ConfigureAwait(false)}");
+        // ffmpeg ends "successfully" when reading the file failed partway (a network share dropping the connection, a bad
+        // sector): the audio stops there, and subtitles were made for part of the video and never made again (run 272).
+        // A failure instead, tried again on the next runs
+        if (ReadBrokeOff(await err.ConfigureAwait(false)) is { } broke)
+            throw new IOException($"reading {input} broke off ({broke})");
         _log.LogDebug("Asubz: extracted audio stream {Index} of {File}", streamIndex, input);
     }
 }
