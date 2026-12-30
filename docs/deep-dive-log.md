@@ -3027,3 +3027,11 @@ TimeSpan.FromHours, and a limit above about 256 million hours (the page allows a
 overflowed it, so every run failed before its first video. Now compared in hours. The engine's job timeout in minutes
 can't overflow (the largest is about 4,000 years). Tests: every odd value through the code that reads it, and an
 engine without an address is an outage, not a crash.
+
+## Run 267
+The GPU engine's address: trimmed, and always given a trailing "/" so an engine behind a proxy path keeps it; the
+webhook's trimmed too: fine. Then the user's own English subtitle files that aren't .srt, through ffmpeg: .ass in
+UTF-16, UTF-8 with a BOM and Windows-1252, and .vtt in UTF-8 with a BOM and Windows-1252 all convert. A UTF-16 .vtt
+doesn't: ffmpeg refuses it ("Invalid data found when processing input"), so those English subtitles could not be
+translated. Such a file now goes to ffmpeg as a UTF-8 copy in the temp folder, removed afterwards. Test (fails on the
+old code): a UTF-16 .vtt, little- and big-endian, is read with its accents and curly quotes, and no copy is left.

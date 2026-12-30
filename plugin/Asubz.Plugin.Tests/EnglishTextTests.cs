@@ -299,6 +299,29 @@ public class ItalicLinesTests
 public class SubtitleEncodingTests
 {
     [FfmpegFact]
+    public async Task A_utf16_vtt_file_is_read_instead_of_refused()
+    {
+        // run 267: ffmpeg refuses a UTF-16 .vtt ("Invalid data found when processing input")
+        var dir = Directory.CreateTempSubdirectory("asubz-u16").FullName;
+        try
+        {
+            var vtt = Path.Combine(dir, "Film.en.vtt");
+            var body = "WEBVTT\n\n" + string.Concat(Enumerable.Range(0, 40).Select(i =>
+                $"00:00:{i:00}.000 --> 00:00:{i:00}.900\n{(i == 2 ? "I don\u2019t know\u2026 caf\u00e9." : $"This is the line number {i} of the film.")}\n\n"));
+            foreach (var enc in new System.Text.Encoding[] { new System.Text.UnicodeEncoding(false, true), new System.Text.UnicodeEncoding(true, true) })
+            {
+                await File.WriteAllBytesAsync(vtt, enc.GetPreamble().Concat(enc.GetBytes(body)).ToArray());
+                var (got, why) = await new EnglishText.Reader("ffmpeg", dir).ReadAsync(Path.Combine(dir, "Film.mkv"),
+                    new EnglishText(null, vtt, "Film.en.vtt", false), null, CancellationToken.None);
+                Assert.True(got is not null, why);
+                Assert.Equal("I don\u2019t know\u2026 caf\u00e9.", got![2].Text);
+            }
+            Assert.Single(Directory.GetFiles(dir));   // the UTF-8 copy is gone
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [FfmpegFact]
     public async Task A_windows_1252_vtt_file_is_converted_by_ffmpeg_instead_of_refused()
     {
         var dir = Directory.CreateTempSubdirectory("asubz-enc").FullName;

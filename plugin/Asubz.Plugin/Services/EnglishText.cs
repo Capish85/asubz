@@ -338,16 +338,29 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
                 return e.Image ? await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false)
                                : System.Text.Encoding.UTF8.GetBytes(Srt.Decode(await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false)));
             var tmp = Path.Combine(tempFolder, $"asubz-{Guid.NewGuid():N}" + (e.Image ? ".sup" : ".srt"));
+            string? utf8Copy = null;
             try
             {
                 var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-                // an external .ass or .vtt that isn't UTF-8: ffmpeg would refuse it or garble it, so name the likely encoding
+                var input = e.ExternalPath ?? mediaPath;
                 if (!e.Image && e.ExternalPath is { } ext
                     && !ext.StartsWith(@"\\.\", StringComparison.Ordinal)   // a pipe or device: even a size query takes its one connection
-                    && new FileInfo(ext).Length is > 0 and < 20_000_000
-                    && !Srt.IsUnicode(await File.ReadAllBytesAsync(ext, ct).ConfigureAwait(false)))
-                    foreach (var a in new[] { "-sub_charenc", "CP1252" }) psi.ArgumentList.Add(a);
-                foreach (var a in new[] { "-v", "error", "-y", "-i", e.ExternalPath ?? mediaPath, "-map", e.ExternalPath is null ? $"0:{e.FileIndex}" : "0:s:0",
+                    && new FileInfo(ext).Length is > 0 and < 20_000_000)
+                {
+                    var bytes = await File.ReadAllBytesAsync(ext, ct).ConfigureAwait(false);
+                    if (bytes.AsSpan().StartsWith(new byte[] { 0xFF, 0xFE }) || bytes.AsSpan().StartsWith(new byte[] { 0xFE, 0xFF }))
+                    {
+                        // UTF-16: ffmpeg reads it in .ass but refuses a .vtt ("Invalid data found"), so the user's English
+                        // subtitles couldn't be translated (run 267); it gets a UTF-8 copy
+                        utf8Copy = Path.Combine(tempFolder, $"asubz-{Guid.NewGuid():N}{Path.GetExtension(ext)}");
+                        await File.WriteAllBytesAsync(utf8Copy, System.Text.Encoding.UTF8.GetBytes(Srt.Decode(bytes)), ct).ConfigureAwait(false);
+                        input = utf8Copy;
+                    }
+                    // an external .ass or .vtt that isn't UTF-8: ffmpeg would refuse it or garble it, so name the likely encoding
+                    else if (!Srt.IsUnicode(bytes))
+                        foreach (var a in new[] { "-sub_charenc", "CP1252" }) psi.ArgumentList.Add(a);
+                }
+                foreach (var a in new[] { "-v", "error", "-y", "-i", input, "-map", e.ExternalPath is null ? $"0:{e.FileIndex}" : "0:s:0",
                              "-vn", "-an", "-dn", "-c:s", e.Image ? "copy" : "srt", "-f", e.Image ? "sup" : "srt", tmp })
                     psi.ArgumentList.Add(a);
                 using var p = Process.Start(psi) ?? throw new InvalidOperationException("could not start ffmpeg");
@@ -386,6 +399,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             finally
             {
                 SubtitleGenerator.TryDelete(tmp);
+                if (utf8Copy is not null) SubtitleGenerator.TryDelete(utf8Copy);
             }
         }
     }
