@@ -3146,3 +3146,10 @@ written, so subtitles made from the old file were recorded as matching the new o
 new release can be cut or timed differently. The size and date are now taken before the work starts and compared
 before writing; when they changed, nothing is written and the video counts as not ready (not a failure), so it is
 made from the new file on a later run. Test with the fake engine replacing the video mid-job; it fails on the old code.
+
+## Run 281
+The built-in translator's length limits. Input is cut at 510 tokens (the models' 512 positions, with the language
+token and the end), output is allowed 2.5 times the input plus 10, up to 512. Cues are translated in sentence units
+of at most four cues (about 170 characters, some 50 tokens), so neither limit is reached by real subtitles; only a
+single cue of 350 words or more would be cut. The translated words are spread back over the cues by length, each part
+kept within two lines where the text allows (run 50). No fault found.
