@@ -3163,3 +3163,11 @@ seeded random cases (300 runs of cues to group, 300 translations to split, 51 of
 split) to engine/tests/fixtures/split_parity.json. An engine test checks the file still matches the engine, and the
 plugin's SplitParityTests checks the plugin gives the same answers. All agree; a four-cue cap changed to five on the
 plugin side fails it.
+
+## Run 283
+Run 282's parity check extended to the guards around the translation model, also ported from the engine: sound-only
+lines kept as they are, a "- Where? - Here." line split into its turns, turns into sentences, the model's output
+cleaned and tamed (invented dashes, loops), and all of them together in guarded() with a fake model that reverses each
+text's words (simple to write alike on both sides). 400 seeded texts, 400 output/source pairs and 100 batches, from
+words picked to reach the guards (abbreviations, interjections, repeats, dashes, Spanish punctuation). All agree. The
+fixture is now written compact (one line instead of 17,750).

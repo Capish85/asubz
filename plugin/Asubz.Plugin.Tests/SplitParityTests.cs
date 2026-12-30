@@ -47,5 +47,47 @@ public class SplitParityTests
         Assert.Equal(300, n);
     }
 
+    /// <summary>Run 283: the guards around the model (sound-only lines, dialogue turns, sentences, cleaning and taming
+    /// the output, and all of them together with a fake model that reverses each text's words).</summary>
+    [Fact]
+    public void The_translation_guards_answer_as_the_engines_do()
+    {
+        var g = Fixture().GetProperty("guards");
+        static List<string> Strings(JsonElement e) => e.EnumerateArray().Select(x => x.GetString()!).ToList();
+        var texts = Strings(g.GetProperty("texts"));
+        var pairs = g.GetProperty("pairs").EnumerateArray().Select(p => (Out: p.GetProperty("output").GetString()!, Src: p.GetProperty("source").GetString()!)).ToList();
+        var bad = new List<string>();
+        void Check<T>(string what, string input, T want, T got, Func<T, T, bool> same)
+        {
+            if (!same(want, got)) bad.Add($"{what}({input}): engine {Fmt(want)}, plugin {Fmt(got)}");
+        }
+        static string Fmt(object? o) => o is IEnumerable<string> l ? "[" + string.Join(" | ", l) + "]" : $"{o}";
+
+        var ns = g.GetProperty("non_speech").EnumerateArray().Select(x => x.GetBoolean()).ToList();
+        var turns = g.GetProperty("turns").EnumerateArray().Select(Strings).ToList();
+        var sents = g.GetProperty("sentences").EnumerateArray().Select(Strings).ToList();
+        for (var i = 0; i < texts.Count; i++)
+        {
+            Check("non_speech", texts[i], ns[i], OpusMtTranslator.IsNonSpeech(texts[i]), (a, b) => a == b);
+            Check("turns", texts[i], turns[i], OpusMtTranslator.Turns(texts[i]), (a, b) => a.SequenceEqual(b));
+            Check("sentences", texts[i], sents[i], OpusMtTranslator.Sentences(texts[i]), (a, b) => a.SequenceEqual(b));
+        }
+        var clean = Strings(g.GetProperty("clean"));
+        var tame = Strings(g.GetProperty("tame"));
+        for (var i = 0; i < pairs.Count; i++)
+        {
+            Check("clean", $"{pairs[i].Out} / {pairs[i].Src}", clean[i], OpusMtTranslator.Clean(pairs[i].Out, pairs[i].Src), (a, b) => a == b);
+            Check("tame", $"{pairs[i].Out} / {pairs[i].Src}", tame[i], OpusMtTranslator.Tame(pairs[i].Out, pairs[i].Src), (a, b) => a == b);
+        }
+        var batches = g.GetProperty("batches").EnumerateArray().Select(Strings).ToList();
+        var guarded = g.GetProperty("guarded").EnumerateArray().Select(Strings).ToList();
+        static string[] Fake(IReadOnlyList<string> batch) =>
+            batch.Select(t => string.Join(' ', t.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Reverse())).ToArray();
+        for (var i = 0; i < batches.Count; i++)
+            Check("guarded", string.Join(" | ", batches[i]), guarded[i], OpusMtTranslator.Guarded(batches[i], Fake).ToList(), (a, b) => a.SequenceEqual(b));
+
+        Assert.True(bad.Count == 0, $"{bad.Count} differences:\n" + string.Join("\n", bad.Take(15)));
+    }
+
     private static string Show(List<List<int>> units) => string.Join(",", units.Select(g => "[" + string.Join(" ", g) + "]"));
 }
