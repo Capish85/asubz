@@ -26,6 +26,16 @@ public class ConfigPageTests
         Assert.All(checkboxes, n => Assert.Contains($"id=\"{n}\"", Html));
     }
 
+    /// <summary>Run 288: one quality line without a share (null) threw in toFixed and left the whole list empty.</summary>
+    [Fact]
+    public void The_quality_list_copes_with_a_line_without_a_share()
+    {
+        var page = Html;
+        var at = page.IndexOf("(v.UnsureShare * 100).toFixed", StringComparison.Ordinal);
+        Assert.True(at > 0);
+        Assert.Contains("v.UnsureShare == null ?", page[Math.Max(0, at - 80)..at]);
+    }
+
     [Fact]
     public void Every_element_the_script_looks_up_is_on_the_page()
     {

@@ -592,8 +592,10 @@
             ApiClient.getJSON(ApiClient.getUrl('Asubz/Quality')).then(function (list) {
                 var shown = list.slice(0, 40);
                 q('#AsubzQuality').innerHTML = shown.length ? shown.map(function (v) {
+                    // a transcription with no words of its own (only a forced track's lines) has no share: toFixed on
+                    // null threw, and the whole list stayed empty (run 288)
                     var what = v.Source === 'transcribed'
-                        ? (v.UnsureShare * 100).toFixed(1) + ' % unsure words (' + esc(v.Label) + ') · ' + esc(v.Words) + ' words · ' + esc(v.Model)
+                        ? (v.UnsureShare == null ? 'no words to rate' : (v.UnsureShare * 100).toFixed(1) + ' % unsure words (' + esc(v.Label) + ')') + ' · ' + esc(v.Words) + ' words · ' + esc(v.Model)
                         : v.Source === 'subtitles' ? 'translated from the video\'s own English subtitles' : 'read from English subtitles in the picture';
                     if (v.BurnedLines > 0) what += ' · ' + esc(v.BurnedLines) + ' lines from the picture';
                     return '<div class="az-row"><div class="az-row-main">' + esc(v.Name) + '<div class="az-row-sub">' + what + '</div></div></div>';

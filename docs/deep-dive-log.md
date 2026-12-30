@@ -3203,3 +3203,11 @@ move recognised after a restart (now possible, run 286) still lost the video's l
 (quality-gone.json) with the time the video was found gone, and dropped after 30 days, as the moved subtitles are.
 The quality test now recognises the move in a new session, and a line nobody comes back for is saved, then gone
 31 days later.
+
+## Run 288
+The server's night run hadn't started (00:19), so the plugin page instead: every name and message from the server
+(video names, paths, errors, library names, ids in attributes) goes through esc() before it enters the page, so a file
+named like page code is shown as text: fine. One weak spot: the quality list called toFixed on a line's unsure share
+without checking it; a line with none (null) would throw and leave the whole list empty. Today's code doesn't write
+such a line (a transcription with no words is skipped before), so this is defence: the line now reads "no words to
+rate". A page test checks the guard is there.
