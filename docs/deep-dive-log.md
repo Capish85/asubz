@@ -3010,3 +3010,11 @@ over every night. Now, when no streams at all are listed, Asubz asks Jellyfin fo
 metadata": the file read again, metadata and images kept): the scheduled task at once, the new-video queue from its
 second try (a new file is usually read within minutes). A video with streams but no audio isn't read again. Tests of
 both cases.
+
+## Run 265
+The Blu-ray subtitle reader (Pgs.Read, bytes straight out of video files) fuzzed: 1,500 streams of display sets
+(composition, palette, objects, end) with random states, positions, cropping, object sizes up to 65535×65535, random
+run-length data, segments cut short, garbage between them, missing ends, the file cut off and bytes flipped; and 300
+of plain noise. Nothing thrown, every picture ends after it starts, its size matches its pixels, none is over the 4K
+cap, and the picture prepared for the text reader has the right size. The first version of the test reached no
+decoding at all (random object ids never matched), so it now checks that pictures come out. No fault found.
