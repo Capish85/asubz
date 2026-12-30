@@ -3046,3 +3046,10 @@ queue reads "process new videos" again right before a video, so a swap to "off" 
 over). Both are in the collection now. Likely the cause, not proven: the CI log isn't readable without a login. Also
 removed the null warning run 264 brought (AutoProcessor: a "?." on the refresher made the compiler take the field as
 maybe null everywhere after it).
+
+## Run 269
+Following run 268, the tests' other shared state: the static timings (stall timeout, retry delays, the subtitle
+read's yield check, the watcher hold) and the global log. Each is set by a test in the "Plugin.Instance" collection
+or only makes another test poll faster, and is put back afterwards: harmless. A guard test now reads the test sources
+and fails, naming the class, when one that calls EnsurePlugin (sets the global settings) is outside that collection;
+checked by taking the attribute off GateSkipTests for a moment.
