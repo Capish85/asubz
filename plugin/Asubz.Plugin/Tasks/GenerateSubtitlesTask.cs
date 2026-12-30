@@ -40,7 +40,9 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
                                     || was.EngineApiKey != now.EngineApiKey));
 
     /// <summary>True once a run that started at <paramref name="startedUtc"/> has used its <paramref name="hours"/>.</summary>
-    public static bool OverTime(DateTime startedUtc, int hours, DateTime nowUtc) => hours > 0 && nowUtc - startedUtc >= TimeSpan.FromHours(hours);
+    /// In hours, not as a TimeSpan: a limit of hundreds of millions of hours (typed to mean "never") overflowed it and every
+    /// run failed before its first video (run 266).
+    public static bool OverTime(DateTime startedUtc, int hours, DateTime nowUtc) => hours > 0 && (nowUtc - startedUtc).TotalHours >= hours;
 
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken ct)
     {

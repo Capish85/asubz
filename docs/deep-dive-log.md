@@ -3018,3 +3018,12 @@ run-length data, segments cut short, garbage between them, missing ends, the fil
 of plain noise. Nothing thrown, every picture ends after it starts, its size matches its pixels, none is over the 4K
 cap, and the picture prepared for the text reader has the right size. The first version of the test reached no
 decoding at all (random object ids never matched), so it now checks that pictures come out. No fault found.
+
+## Run 266
+Odd values in the settings (a hand-edited file, an old version's): nulls for the speech model, engine address and key,
+webhook, language and library lists; negative threads, limits and log sizes; hours out of range; the largest
+numbers. All read without failing (clamped, or taken as "none") except one: the run limit in hours went through
+TimeSpan.FromHours, and a limit above about 256 million hours (the page allows any number, typed to mean "never stop")
+overflowed it, so every run failed before its first video. Now compared in hours. The engine's job timeout in minutes
+can't overflow (the largest is about 4,000 years). Tests: every odd value through the code that reads it, and an
+engine without an address is an outage, not a crash.
