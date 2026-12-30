@@ -3096,3 +3096,12 @@ a second time (a language added later, "Make again", a further shift found) lost
 once-corrected one. Now the kept original stays while it has the same lines as the file (only times differ); a file
 replaced since by another (Bazarr fetched a new one) gets its own. Test: corrected twice, the original is still the
 user's file; replaced, the new file's original is kept.
+
+## Run 275
+The page's "Check" of the subtitles Asubz made: it runs only on the button, stops when the page is left (the
+request's abort token), and reads only Asubz's own unchanged files. It flags only what a remake would write
+differently: no lines, a line ending before it starts, lines out of order, or a file from before 0.5.8.0's guards
+against invented translations; overlaps aren't flagged (run 172), so checking can't remake the same file again and
+again; and nothing is offered for removal that the Generate task wouldn't make again (language off, library unticked,
+video skipped or gone). No fault found. Left alone: a .asubz-original (run 158) whose subtitle is later deleted stays
+in the folder; finding them would mean listing every video folder over the share each night.
