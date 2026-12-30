@@ -3105,3 +3105,11 @@ against invented translations; overlaps aren't flagged (run 172), so checking ca
 again; and nothing is offered for removal that the Generate task wouldn't make again (language off, library unticked,
 video skipped or gone). No fault found. Left alone: a .asubz-original (run 158) whose subtitle is later deleted stays
 in the folder; finding them would mean listing every video folder over the share each night.
+
+## Run 276
+Following run 275: can a subtitle with no lines be written? Srt.Write drops lines with no text or no length, so a
+translation that came back blank throughout, or an empty file from the GPU engine, was written as an empty .srt: the
+check calls that damaged, and a remake gave the same file again. Such a language is no longer written; the video is
+recorded as a failure ("the es subtitles came out with no lines"), so it is tried on later runs and then left (three
+tries), and the languages that did come out are written as before. Test: a fake engine that returns an empty Spanish
+file; Swedish is written, Spanish isn't, and the failure is recorded.

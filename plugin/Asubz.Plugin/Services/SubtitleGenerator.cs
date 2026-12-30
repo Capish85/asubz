@@ -500,13 +500,23 @@ public sealed class SubtitleGenerator : IDisposable
                     ? await BuiltInAsync(item, audio, cfg, missing, english, f => tmp = f, progress, ct, notEnglish).ConfigureAwait(false)
                     : await RemoteAsync(item, audio, engine, cfg, missing, english, f => tmp = f, progress, ct).ConfigureAwait(false);
 
+                var empty = new List<string>();
                 foreach (var lang in missing)
                 {
                     if (!srts.TryGetValue(lang, out var srt)) continue;
+                    // every line dropped (translations that came back blank, lines with no length): an empty file is
+                    // what the check calls damaged, and remaking it gave the same file again (run 276)
+                    if (Srt.Read(srt, sort: false).Count == 0) { empty.Add(lang); continue; }
                     var dest = await WriteSubtitleAsync(item, lang, srt, cfg, ct).ConfigureAwait(false);
                     if (dest is not null) { written.Add(dest); madeLangs.Add(lang); }
                 }
-                Failures.RecordSuccess(item.Path);
+                if (empty.Count > 0)
+                {
+                    var why = $"the {string.Join(", ", empty)} subtitles came out with no lines";
+                    Failures.RecordFailure(item.Path, why);
+                    _log.LogWarning("Asubz: {Path}: {Why}; not written, tried again on a later run", item.Path, why);
+                }
+                else Failures.RecordSuccess(item.Path);
                 progress?.Report(100);
                 if (written.Count > 0)
                     Notify.Send(cfg.NotifyUrl, "written", item, madeLangs);
