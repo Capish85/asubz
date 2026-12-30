@@ -3196,3 +3196,10 @@ scanned the new folder, or a restart before the moved video was listed, lost the
 the user's (never replaced on an upgrade, never removed with the video). The list is now saved beside the store
 (moved.json) and dropped after 30 days. Test: a move seen by one store, recognised by a new one (a restart); and an
 entry 31 days old is no longer recognised (29 days still is, checked).
+
+## Run 287
+Run 285's fix had run 286's gap: the quality lines held back for a moved video were kept only for the session, so a
+move recognised after a restart (now possible, run 286) still lost the video's line. They are now saved
+(quality-gone.json) with the time the video was found gone, and dropped after 30 days, as the moved subtitles are.
+The quality test now recognises the move in a new session, and a line nobody comes back for is saved, then gone
+31 days later.

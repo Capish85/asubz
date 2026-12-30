@@ -66,11 +66,21 @@ public class MovedFolderTests
 
         Assert.Equal(1, quality.ForgetGone());   // as the task does first
         Assert.Equal(0, store.CleanOrphans());
+        // run 287: recognised in a later session (Jellyfin restarted)
+        quality = new QualityStore(state);
+        store = new GeneratedStore(state) { Adopted = (was, now) => quality.Moved(was, now) };
         Assert.Empty(SubtitleGenerator.Missing(new List<MediaStream>(), moved, cfg, store));
         var lines = quality.Snapshot();
         Assert.False(lines.ContainsKey(media));
         Assert.Equal(900, lines[moved].Words);
         Assert.Equal(900, new QualityStore(state).Snapshot()[moved].Words);   // saved
+        Assert.Null(lines[moved].GoneUtc);
+        // a line nobody comes back for goes after 30 days
+        quality.Set(Path.Combine(lib, "Other", "gone.mkv"), new QualityStore.Entry { Name = "Gone", Words = 5 });
+        quality.ForgetGone(DateTime.UtcNow);
+        Assert.Contains("gone.mkv", File.ReadAllText(Path.Combine(state, "quality-gone.json")));
+        quality.ForgetGone(DateTime.UtcNow.AddDays(31));
+        Assert.DoesNotContain("gone.mkv", File.ReadAllText(Path.Combine(state, "quality-gone.json")));
     }
 
     /// <summary>Run 286: a move seen by one run (the new folder not yet in the library, or the run stopped before it) is
