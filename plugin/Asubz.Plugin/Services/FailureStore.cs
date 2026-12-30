@@ -103,7 +103,12 @@ public sealed class FailureStore
     /// fixes the cause (0.5.5's audio-track fix needed a one-off migration for this). Failing again records this version,
     /// so it is tried once per version, not every run.</summary>
     private bool RetryAfterUpdate(Entry e) =>
-        (!e.Permanent && e.Version is not null && e.Version != _version) || NewForLanguage(e);
+        ((!e.Permanent || WasPermanentIncomplete(e)) && e.Version is not null && e.Version != _version) || NewForLanguage(e);
+
+    /// <summary>Set aside for good as incomplete by a version before run 270, which made that an ordinary failure (a read
+    /// that broke off on a share looks the same): it gets the one try after an update that other failures get.</summary>
+    private static bool WasPermanentIncomplete(Entry e) =>
+        e.Permanent && e.LastError.StartsWith("the file looks incomplete", StringComparison.Ordinal);
 
     /// <summary>The first version that reads English subtitles burned into a video whose speech isn't English.</summary>
     public static readonly Version HardsubSince = new(0, 6, 0, 0);
@@ -175,6 +180,7 @@ public sealed class FailureStore
             if (!_entries.TryGetValue(mediaPath, out var e) || e.Size != size || e.MTimeTicks != mtime)
                 e = _entries[mediaPath] = new Entry { Size = size, MTimeTicks = mtime };
             e.Attempts++;
+            e.Permanent = false;   // what failed now is an ordinary failure, whatever the record said before
             e.LastError = error.Length > 500 ? error[..500] : error;
             e.LastAttemptUtc = DateTime.UtcNow;
             e.Version = _version;

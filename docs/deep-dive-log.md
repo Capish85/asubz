@@ -3062,3 +3062,10 @@ and a read that breaks off on a network share can come out short just the same, 
 aside for good (until the file changes). It is now an ordinary failure: tried on three runs, then left until the file
 changes (a truly cut-off file costs a few minutes of reading each time). The test of a partly downloaded video now
 checks three tries before it is set aside.
+
+## Run 271
+Following run 270: videos that earlier versions set aside as incomplete are marked permanent in failures.json, so
+the new rule wouldn't reach them (Supernatural S09E06 on the server among them). They now get the one try after an
+update that ordinary failures get; failing again makes the record an ordinary failure (RecordFailure clears
+Permanent), so it isn't tried again on every later update. Other permanent skips (no speech, not English) are as
+before. Test: set aside by 0.6.3.0, still skipped by 0.6.3.0, tried once by a newer version, then skipped.
