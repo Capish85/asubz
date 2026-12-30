@@ -3053,3 +3053,12 @@ read's yield check, the watcher hold) and the global log. Each is set by a test 
 or only makes another test poll faster, and is put back afterwards: harmless. A guard test now reads the test sources
 and fails, naming the class, when one that calls EnsurePlugin (sets the global settings) is outside that collection;
 checked by taking the attribute off GateSkipTests for a moment.
+
+## Run 270
+The server's 30 December run (02:00, 0.6.3.0 still loaded): 2,583 to do, nothing failed by 06:19. Criminal Minds
+S05E09 "lists no audio stream" for the second night (what run 264 handles, once installed). Supernatural S09E06 was
+set aside as "the file looks incomplete: 6:56 of audio in a 0:42:30 video". That check looks at the audio ffmpeg read,
+and a read that breaks off on a network share can come out short just the same, after which a sound video was set
+aside for good (until the file changes). It is now an ordinary failure: tried on three runs, then left until the file
+changes (a truly cut-off file costs a few minutes of reading each time). The test of a partly downloaded video now
+checks three tries before it is set aside.

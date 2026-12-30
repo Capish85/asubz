@@ -58,6 +58,10 @@ public class RemoteIncompleteTests
 
         Assert.False(await gen.ProcessAsync(item, gen.CreateEngine(cfg)!, null, CancellationToken.None));
         Assert.StartsWith("the file looks incomplete", gen.Failures.Snapshot()[media].LastError);
-        Assert.True(gen.Failures.ShouldSkip(media));
+        // run 270: an ordinary failure, not set aside at once (a read that broke off on the share looks the same)
+        Assert.False(gen.Failures.ShouldSkip(media));
+        for (var i = 1; i < FailureStore.MaxAttempts; i++)
+            Assert.False(await gen.ProcessAsync(item, gen.CreateEngine(cfg)!, null, CancellationToken.None));
+        Assert.True(gen.Failures.ShouldSkip(media));   // after three: left until the file changes
     }
 }

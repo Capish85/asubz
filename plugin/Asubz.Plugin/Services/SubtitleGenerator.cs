@@ -17,6 +17,10 @@ public class SkipItemException(string reason) : Exception(reason);
 public sealed class NotEnglishException(string reason) : SkipItemException(reason);
 
 /// <summary>Jellyfin hasn't read the file's streams yet (a video just added): try again later, not a failure.</summary>
+/// <summary>The audio read is much shorter than the video: a file cut off, or a read that broke off on the share.
+/// Counted as an ordinary failure, so a one-off bad read doesn't set a sound video aside for good (run 270).</summary>
+public sealed class IncompleteFileException(string reason) : Exception(reason);
+
 public sealed class ItemNotReadyException(string reason, bool unread = false) : Exception(reason)
 {
     /// <summary>Jellyfin lists no streams at all for the video: it hasn't read the file (or failed to), and won't on its
@@ -496,6 +500,14 @@ public sealed class SubtitleGenerator : IDisposable
             {
                 Failures.RecordPermanent(item.Path, e.Message, ListedSubtitleFiles(streams));
                 _log.LogInformation("Asubz: {Path}: skipped, {Reason}", item.Path, e.Message);
+                return false;
+            }
+            catch (IncompleteFileException e)
+            {
+                Failures.RecordFailure(item.Path, e.Message);
+                var tries = Failures.Snapshot().TryGetValue(item.Path, out var f) ? f.Attempts : 1;
+                _log.LogInformation("Asubz: {Path}: skipped, {Reason} (try {N} of {Max}; then left until the file changes)",
+                    item.Path, e.Message, tries, FailureStore.MaxAttempts);
                 return false;
             }
             catch (OperationCanceledException) { throw; }
@@ -1103,7 +1115,7 @@ public sealed class SubtitleGenerator : IDisposable
         var pcm = Wav.ReadDialogue16k(wav, out var source);
         TryDelete(wav);   // a moment's hold on it must not fail the item
         if (audio.Channels > 2) _log.LogInformation("Asubz: {Path}: speech from the {Source}", item.Path, source);
-        if (Incomplete(pcm.Length / 16000.0, item.RunTimeTicks) is { } cut) throw new SkipItemException(cut);
+        if (Incomplete(pcm.Length / 16000.0, item.RunTimeTicks) is { } cut) throw new IncompleteFileException(cut);
         progress?.Report(10);
 
         var asrKey = $"{modelDir}|{threads}";
@@ -1247,7 +1259,7 @@ public sealed class SubtitleGenerator : IDisposable
         setTmp(flac);
         _log.LogInformation("Asubz: {Path}: extracting audio stream {Idx} ({Ch} ch)", item.Path, audio.Index, audio.Channels);
         await new AudioExtractor(_encoder.EncoderPath, _log).ExtractAsync(item.Path, audio.Index, audio.Channels, flac, ct, _yieldWhen).ConfigureAwait(false);
-        if (Flac.Seconds(flac) is { } sec && Incomplete(sec, item.RunTimeTicks) is { } cut) throw new SkipItemException(cut);
+        if (Flac.Seconds(flac) is { } sec && Incomplete(sec, item.RunTimeTicks) is { } cut) throw new IncompleteFileException(cut);
         progress?.Report(5);
 
         // The engine always produces English first; sv/es are translated from it.
