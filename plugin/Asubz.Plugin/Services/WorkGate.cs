@@ -48,6 +48,7 @@ public sealed class WorkGate
     /// <summary>Why work has to wait now, or null when it may go ahead.</summary>
     public string? WaitReason(PluginConfiguration cfg)
     {
+        if (cfg.Paused) return "paused from the settings page";
         if (cfg.UseTimeWindow && !InWindow(cfg.WindowStartHour, cfg.WindowEndHour, Now().Hour))
             return $"outside the allowed hours ({cfg.WindowStartHour:00}:00-{cfg.WindowEndHour:00}:00)";
         if (cfg.PauseWhilePlaying && SomeoneWatching()) return "someone is watching";

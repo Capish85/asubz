@@ -297,8 +297,9 @@ public sealed class AutoProcessor : IHostedService, IDisposable
 
                     await _gate.WaitAsync(ct).ConfigureAwait(false);   // nobody watching, inside the allowed hours
                     var cfg = Plugin.Instance!.Configuration;
-                    bool remake; lock (_burstLock) remake = _remake.Contains(item.Id);   // "Make again" (run 202)
-                    if (!StillWanted(cfg, remake, Libraries.Included(item, _library, cfg.ExcludedLibraries)))
+                    bool remake, asked;
+                    lock (_burstLock) { remake = _remake.Contains(item.Id); asked = _asked.Contains(item.Id); }   // "Make again" (run 202), "Generate all"
+                    if (!StillWanted(cfg, remake || asked, Libraries.Included(item, _library, cfg.ExcludedLibraries)))
                     {
                         _log.LogInformation("Asubz: {Path}: left out, the settings changed while it waited (new videos off, or its library left out)", item.Path);
                         break;
@@ -313,6 +314,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                                 item.Path, string.Join(", ", left.Select(Local.Languages.Name)));
                         else
                             _log.LogInformation("Asubz: {Path}: new, already has subtitles in all chosen languages", item.Path);
+                        lock (_burstLock) _asked.Remove(item.Id);
                         continue;
                     }
                     EngineClient? engine;
@@ -327,6 +329,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                         EngineDown(newItem.Id, item.Path, EngineClient.Explain(cfg.EngineUrl, down.Problem));
                         break;
                     }
+                    lock (_burstLock) _asked.Remove(item.Id);
                     if (remake)
                     {
                         // its old files go only now, with the engine known to answer: an engine down meanwhile must not
@@ -436,15 +439,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         // a library folder or a collection would remake a whole library in one click (run 193)
         if (root is not (Video or MediaBrowser.Controller.Entities.TV.Series or MediaBrowser.Controller.Entities.TV.Season))
             return new("only a movie, an episode, a season or a show can be made again");
-        var videos = root is Video ? new List<BaseItem> { root }
-            : _library.GetItemList(new InternalItemsQuery
-            {
-                AncestorIds = new[] { root.Id },
-                IncludeItemTypes = new[] { Jellyfin.Data.Enums.BaseItemKind.Episode, Jellyfin.Data.Enums.BaseItemKind.Movie },
-                IsVirtualItem = false,
-                Recursive = true,
-            }).ToList();
-        var items = ShowOrder(videos.SelectMany(v => ItemRefresher.WithVersions(v, _library)).DistinctBy(i => i.Id).Where(SubtitleGenerator.IsCandidate)).ToList();
+        var items = VideosOf(root);
         if (items.Count == 0) return new("no video file Asubz can process here (only movies and episodes; no disc folders, .strm or multi-part films)");
         EngineClient? engine;
         try { engine = _generator.CreateEngine(cfg); }
@@ -473,6 +468,50 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         return new(null, replaced, kept, todo.Count, todo.Count - 1);
     }
 
+    /// <summary>The video files of a movie, an episode, a season or a show (every version), in watching order.</summary>
+    private List<BaseItem> VideosOf(BaseItem root)
+    {
+        var videos = root is Video ? new List<BaseItem> { root }
+            : _library.GetItemList(new InternalItemsQuery
+            {
+                AncestorIds = new[] { root.Id },
+                IncludeItemTypes = new[] { Jellyfin.Data.Enums.BaseItemKind.Episode, Jellyfin.Data.Enums.BaseItemKind.Movie },
+                IsVirtualItem = false,
+                Recursive = true,
+            }).ToList();
+        return ShowOrder(videos.SelectMany(v => ItemRefresher.WithVersions(v, _library)).DistinctBy(i => i.Id).Where(SubtitleGenerator.IsCandidate)).ToList();
+    }
+
+    /// <summary>"Generate" for a whole season or show from the settings page: the episodes missing subtitles, the first right
+    /// away as "Generate now", the others through the queue (nobody watching, the allowed hours, not while paused), even
+    /// with new videos off or the library left out, as asked for by hand. Nothing is removed.</summary>
+    public async Task<RemakeResult> GenerateAllAsync(Guid id, CancellationToken ct)
+    {
+        if (Plugin.Instance?.Configuration is not { } cfg) return new("Asubz is not initialised");
+        var root = _library.GetItemById(id);
+        if (root is null) return new("item not found");
+        if (root is not (MediaBrowser.Controller.Entities.TV.Series or MediaBrowser.Controller.Entities.TV.Season))
+            return new("only a season or a show (for one video, use Generate now)");
+        var items = VideosOf(root);
+        if (items.Count == 0) return new("no video file Asubz can process here (only movies and episodes; no disc folders, .strm or multi-part films)");
+        var todo = items.Where(i => _generator.Missing(i, cfg).Count > 0).ToList();
+        if (todo.Count == 0) return new("every episode here already has subtitles in all chosen languages");
+        EngineClient? engine;
+        try { engine = _generator.CreateEngine(cfg); }
+        catch (EngineUnavailableException e) { return new(e.Message); }
+        if (engine is not null && await engine.CheckAsync(ct).ConfigureAwait(false) is { Ok: false } down)
+            return new(EngineClient.Explain(cfg.EngineUrl, down.Problem, "start it, or untick \"Use a separate Asubz engine\""));
+        _log.LogInformation("Asubz: generate all: {Videos} video(s) of {Name} without subtitles in every chosen language", todo.Count, root.Name);
+        Start(todo.Take(1).ToList(), cfg);
+        foreach (var later in todo.Skip(1))
+        {
+            _generator.Failures.Clear(later.Path);
+            lock (_burstLock) _asked.Add(later.Id);
+            Requeue(later.Id, DateTime.UtcNow);
+        }
+        return new(null, 0, 0, todo.Count, todo.Count - 1);
+    }
+
     /// <summary>A show's videos in watching order: S01E01 first (it is made right away), specials (season 0) last; they
     /// came first, so "Make again" on a show began with a special (run 240).</summary>
     public static IEnumerable<BaseItem> ShowOrder(IEnumerable<BaseItem> items) =>
@@ -481,6 +520,9 @@ public sealed class AutoProcessor : IHostedService, IDisposable
 
     /// <summary>Queued by "Make again": their own files are removed when the queue reaches them.</summary>
     private readonly HashSet<Guid> _remake = new();
+
+    /// <summary>Queued by "Generate" for a season or show: made even with new videos off or the library left out.</summary>
+    private readonly HashSet<Guid> _asked = new();
 
     /// <summary>The video's subtitles of ours in the languages it makes now: unchanged, edited, deleted by the user.</summary>
     private (int Current, int Edited, int Deleted) Plan(BaseItem item, PluginConfiguration cfg)

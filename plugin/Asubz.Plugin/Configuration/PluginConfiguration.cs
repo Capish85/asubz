@@ -78,6 +78,10 @@ public class PluginConfiguration : BasePluginConfiguration
     /// audio read in progress is stopped (the item is redone once nobody is watching).</summary>
     public bool PauseWhilePlaying { get; set; } = true;
 
+    /// <summary>Paused from the settings page: background work (the scheduled task, new videos, the queue) starts nothing
+    /// until resumed; the video in progress is finished. Kept over a restart. "Generate now" still works.</summary>
+    public bool Paused { get; set; } = false;
+
     /// <summary>Background work only starts items between <see cref="WindowStartHour"/> and <see cref="WindowEndHour"/>
     /// (server's local time; start later than end spans midnight).</summary>
     public bool UseTimeWindow { get; set; } = false;

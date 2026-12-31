@@ -58,6 +58,10 @@ Design, decisions and benchmark numbers: [DESIGN.md](DESIGN.md).
    100 MB) and older Asubz version folders Jellyfin couldn't delete when updating on Windows.
 
 The settings page is in the dashboard's side menu under the plugins section (**Asubz**), as well as under Plugins.
+Its Overview shows what Asubz is doing now and has buttons to run the nightly task, pause or resume background
+work (kept over a restart; "Generate now" still works) and open the log. Generate finds a movie, episode, season or
+show and makes or remakes its subtitles; Maintenance lists failed videos (retry one now) and the transcription quality
+(make one again).
 Asubz also keeps its own log, `asubz.log` in Jellyfin's log folder (rolling, 5 MB × 3 by default), viewable under
 Maintenance → Log.
 

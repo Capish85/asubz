@@ -3378,3 +3378,20 @@ Which readers of raw bytes have no fuzz yet. PGS pictures (run 265), subtitle te
 306-307) are covered. The WAV reader only reads what Asubz's own ffmpeg has just written, and a short or damaged one
 fails that video's attempt like any other read; the model files are checked by their hashes before use. No issues
 reported on GitHub. Nothing to change.
+
+## Run 309: settings page redesign
+At the user's request. Layout: a side navigation on wide screens (a scrolling tab bar on phones), a page heading per
+tab, settings grouped into cards side by side, dependent options indented and locked while the one they need is off
+(timing check → .srt fix under "Translate from existing English subtitles", next episode under new videos), languages
+as a grid, a save bar that says when something is unsaved and can discard it (Ctrl+S saves). Theme-aware: the bars take
+the page's own background and a light Jellyfin theme gets lighter cards (the old page had dark colours fixed).
+Overview: a status card with the nightly task's progress, quick actions, tiles, counts per language and a summary of
+the setup with links to each setting. New buttons and what they need on the server: Pause/Resume (a saved setting the
+work gate obeys: the task, new videos and the queue start nothing; the video in progress finishes; Generate now still
+works), Run the nightly task now (POST Asubz/RunTask), Generate missing for a season or show (POST Asubz/GenerateAll:
+the episodes missing subtitles, the first now, the rest through the queue even with new videos off; nothing removed),
+Retry now / Open / Forget for each failed video and Make again / Open for each quality line (their library items are
+looked up for the 40 rows shown), search filters and pictures, a filter for the quality list, the log downloadable.
+Checked in a local preview with stand-ins for Jellyfin's API (dark, light, 390 px wide; a switched-off parent option,
+Pause). Tests: pause waits; generate-all for a show starts the first missing episode, queues the rest, removes nothing,
+and refuses a film or an unknown item. Not yet seen inside Jellyfin itself.

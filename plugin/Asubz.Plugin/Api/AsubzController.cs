@@ -78,7 +78,23 @@ public sealed class AsubzController : ControllerBase
             byLanguage = made.GroupBy(e => e.Lang).ToDictionary(g => g.Key, g => g.Count()),
             failed = failures.Count,
             skipped = failures.Count(f => f.Attempts >= FailureStore.MaxAttempts && !(cfg.UseRemoteEngine && FailureStore.BuiltInOnly(f.LastError))),
+            paused = cfg.Paused,
+            task = TaskState(),
         });
+    }
+
+    /// <summary>The "Generate subtitles (Asubz)" task: running (and how far), and when it last finished.</summary>
+    private object? TaskState()
+    {
+        var t = _tasks?.ScheduledTasks.FirstOrDefault(x => x.ScheduledTask is Tasks.GenerateSubtitlesTask);
+        if (t is null) return null;
+        return new
+        {
+            running = t.State == MediaBrowser.Model.Tasks.TaskState.Running,
+            progress = t.CurrentProgress,
+            lastEndUtc = t.LastExecutionResult?.EndTimeUtc,
+            lastStatus = t.LastExecutionResult?.Status.ToString(),
+        };
     }
 
     /// <summary>Generate one item's subtitles now (in the background); 400 with the reason when it can't.</summary>
@@ -97,16 +113,54 @@ public sealed class AsubzController : ControllerBase
                                     : Ok(new { removed = r.Removed, kept = r.Kept, videos = r.Videos, queued = r.Queued });
     }
 
-    public sealed record FailureDto(string Path, int Attempts, bool Skipped, string LastError, DateTime LastAttemptUtc);
+    /// <summary>Generate the episodes of a season or show that miss subtitles (the first now, the rest queued); 400 with
+    /// the reason when nothing can be done.</summary>
+    [HttpPost("GenerateAll/{itemId}")]
+    public async Task<ActionResult<object>> GenerateAll([FromRoute] Guid itemId)
+    {
+        var r = await _auto.GenerateAllAsync(itemId, HttpContext?.RequestAborted ?? CancellationToken.None).ConfigureAwait(false);
+        return r.Problem is { } why ? BadRequest(new { problem = why }) : Ok(new { videos = r.Videos, queued = r.Queued });
+    }
+
+    /// <summary>Pause (?on=true) or resume (?on=false) background work; kept over a restart.</summary>
+    [HttpPost("Pause")]
+    public ActionResult Pause([FromQuery] bool on = true)
+    {
+        if (Plugin.Instance is not { } plugin) return Problem("plugin not initialised");
+        plugin.Configuration.Paused = on;
+        plugin.SaveConfiguration();
+        Logging.AsubzLog.Instance?.Info(on ? "Asubz: background work paused from the settings page" : "Asubz: background work resumed");
+        return NoContent();
+    }
+
+    /// <summary>Start the "Generate subtitles (Asubz)" task now, as Dashboard → Scheduled Tasks does.</summary>
+    [HttpPost("RunTask")]
+    public ActionResult RunTask()
+    {
+        if (_tasks is null) return Problem("Jellyfin's task manager is not available");
+        _tasks.QueueScheduledTask<Tasks.GenerateSubtitlesTask>();
+        return Accepted();
+    }
+
+    /// <summary>The library item of a media path, for the settings page's buttons (Retry, Make again, Show).</summary>
+    private Guid? ItemOf(string path) =>
+        _library?.FindByPath(path, false) is { } item && item.Id != Guid.Empty ? item.Id : null;
+
+    public sealed record FailureDto(string Path, int Attempts, bool Skipped, string LastError, DateTime LastAttemptUtc, Guid? ItemId = null);
 
     [HttpGet("Failures")]
     public ActionResult<IEnumerable<FailureDto>> GetFailures() =>
         Ok(_generator.Failures.Snapshot()
             .Select(kv => new FailureDto(kv.Key, kv.Value.Attempts, kv.Value.Attempts >= FailureStore.MaxAttempts
                 && !(Plugin.Instance?.Configuration.UseRemoteEngine == true && FailureStore.BuiltInOnly(kv.Value.LastError)), kv.Value.LastError, kv.Value.LastAttemptUtc))
-            .OrderByDescending(f => f.LastAttemptUtc));
+            .OrderByDescending(f => f.LastAttemptUtc)
+            .Select((f, i) => i < ShownWithButtons ? f with { ItemId = ItemOf(f.Path) } : f));
 
-    public sealed record QualityDto(string Path, string Name, string Source, string? Model, int Words, double? UnsureShare, string Label, int BurnedLines, DateTime WhenUtc);
+    /// <summary>The rows the page shows with buttons: their items are looked up, the rest (thousands, for the quality
+    /// list) aren't.</summary>
+    public const int ShownWithButtons = 40;
+
+    public sealed record QualityDto(string Path, string Name, string Source, string? Model, int Words, double? UnsureShare, string Label, int BurnedLines, DateTime WhenUtc, Guid? ItemId = null);
 
     /// <summary>Per video, how sure the speech model was: least sure first.</summary>
     [HttpGet("Quality")]
@@ -114,7 +168,8 @@ public sealed class AsubzController : ControllerBase
         Ok(_generator.Quality.Snapshot()
             .Select(kv => new QualityDto(kv.Key, kv.Value.Name, kv.Value.Source, kv.Value.Model, kv.Value.Words, kv.Value.UnsureShare,
                 QualityStore.Label(kv.Value.UnsureShare), kv.Value.BurnedLines, kv.Value.WhenUtc))
-            .OrderByDescending(q => q.UnsureShare ?? -1).ThenByDescending(q => q.WhenUtc));
+            .OrderByDescending(q => q.UnsureShare ?? -1).ThenByDescending(q => q.WhenUtc)
+            .Select((q, i) => i < ShownWithButtons ? q with { ItemId = ItemOf(q.Path) } : q).ToList());
 
     /// <summary>Clear one item (?path=...) or all, so they are retried on the next run.</summary>
     [HttpDelete("Failures")]

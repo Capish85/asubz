@@ -56,6 +56,47 @@ public class WorkGateTests
         Assert.Null(Gate(new(), hour: 12).WaitReason(new PluginConfiguration()));
     }
 
+    [Fact]   // the settings page's Pause: nothing new starts, kept in the settings
+    public void Paused_from_the_settings_page_waits_whatever_else_holds()
+    {
+        Assert.Equal("paused from the settings page", Gate(new()).WaitReason(new PluginConfiguration { Paused = true, PauseWhilePlaying = false }));
+        Assert.Null(Gate(new()).WaitReason(new PluginConfiguration { PauseWhilePlaying = false }));
+    }
+
+    [Fact]   // "Generate missing" for a show: only the episodes missing subtitles, the first now, nothing removed
+    public async Task Generate_all_for_a_show_starts_the_first_missing_episode_and_queues_the_rest()
+    {
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = false,
+            UseRemoteEngine = true, EngineUrl = "http://engine.invalid:8765" });
+        var lib = new Mock<ILibraryManager>();
+        var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(new HealthyEngine()));
+        var gen = new SubtitleGenerator(new Mock<IMediaSourceManager>().Object, new Mock<IMediaEncoder>().Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
+        var ap = new AutoProcessor(lib.Object, gen, null!, null!, NullLogger<AutoProcessor>.Instance);
+        var dir = Directory.CreateTempSubdirectory("asubz-genall").FullName;
+        var show = new MediaBrowser.Controller.Entities.TV.Series { Id = Guid.NewGuid(), Path = dir };
+        var eps = Enumerable.Range(1, 3).Select(n =>
+        {
+            var e = new MediaBrowser.Controller.Entities.TV.Episode { Id = Guid.NewGuid(), Path = Path.Combine(dir, $"Show S01E0{n}.mkv"), ParentIndexNumber = 1, IndexNumber = n };
+            File.WriteAllText(e.Path, "video");
+            return e;
+        }).ToList();
+        var has = Path.ChangeExtension(eps[1].Path, ".sv.srt"); const string Srt = "1\n00:00:01,000 --> 00:00:02,000\nHej.\n";
+        File.WriteAllText(has, Srt); gen.Generated.Record(has, eps[1].Path, "sv", Srt);
+        lib.Setup(l => l.GetItemById(show.Id)).Returns(show);
+        lib.Setup(l => l.GetItemList(It.IsAny<MediaBrowser.Controller.Entities.InternalItemsQuery>())).Returns(eps.Cast<MediaBrowser.Controller.Entities.BaseItem>().ToList());
+
+        var r = await ap.GenerateAllAsync(show.Id, CancellationToken.None);
+
+        Assert.Null(r.Problem);
+        Assert.Equal((0, 2, 1), (r.Removed, r.Videos, r.Queued));   // episodes 1 and 3; episode 2 has its Swedish
+        Assert.Equal(1, ap.QueuedCount);
+        Assert.True(File.Exists(has));
+        Assert.Equal("item not found", (await ap.GenerateAllAsync(Guid.NewGuid(), CancellationToken.None)).Problem);
+        var film = new Movie { Id = Guid.NewGuid(), Path = Path.Combine(dir, "Film.mkv") };
+        lib.Setup(l => l.GetItemById(film.Id)).Returns(film);
+        Assert.StartsWith("only a season or a show", (await ap.GenerateAllAsync(film.Id, CancellationToken.None)).Problem);
+    }
+
     [Fact]
     public async Task Waiting_ends_when_playback_stops()
     {
