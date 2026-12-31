@@ -3371,3 +3371,10 @@ Run 306's fuzz on the GPU engine's copy of those steps (Python): 20,000 word lis
 building, writing and reading back, and the translation of cues (with blank translations, the models stubbed as in
 the engine's tests). None raised; every cue built or translated ends after it starts, has text and doesn't overlap
 the one before, and a written file reads back with all its lines. The script is not kept.
+
+## Run 308
+Which readers of raw bytes have no fuzz yet. PGS pictures (run 265), subtitle text (runs 289, 302), the saved state
+(run 303), cue building and translation splitting (CueFuzz, SplitFuzz, TranscriptChainFuzz, TranslatorFuzz, runs
+306-307) are covered. The WAV reader only reads what Asubz's own ffmpeg has just written, and a short or damaged one
+fails that video's attempt like any other read; the model files are checked by their hashes before use. No issues
+reported on GitHub. Nothing to change.
