@@ -3365,3 +3365,9 @@ cue building, the name fixing, the language and quality shares, song marking, sp
 the translation splitting (with blank translations) and its clean-up, writing and reading back, and the forced lines
 merge. None threw; every cue built or translated ends after it starts, has text and doesn't overlap the one before,
 and a written file reads back with all its lines. The temporary test is not kept.
+
+## Run 307
+Run 306's fuzz on the GPU engine's copy of those steps (Python): 20,000 word lists of the same kinds through the cue
+building, writing and reading back, and the translation of cues (with blank translations, the models stubbed as in
+the engine's tests). None raised; every cue built or translated ends after it starts, has text and doesn't overlap
+the one before, and a written file reads back with all its lines. The script is not kept.
