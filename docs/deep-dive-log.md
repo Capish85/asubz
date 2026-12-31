@@ -3292,3 +3292,9 @@ skipped this way; with burned-in reading on, the picture is still read. Such a s
 episode's own audio, so it gets one try after an update (the memory starts empty: three episodes a series are heard,
 the rest skipped again). Tests: skipped after three, not for tagged audio, another series or films; heard once after
 an update, while a verdict on an episode's own audio stays.
+
+## Run 297
+The order of the nightly run, with 1,909 videos left: newest additions first (by the day added), then by path, so
+something added today is made today and a season goes episode by episode. That also suits run 296: a series' untagged
+episodes come one after another, so its first three verdicts come before the rest are reached. New videos between
+runs are handled as they arrive (AutoProcessor). No fault found.
