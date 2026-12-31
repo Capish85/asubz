@@ -3340,3 +3340,11 @@ each loaded and used (checked, cleaned, recorded, skipped, moved). Damaged files
 read, the bad file kept), and so were null fields. One fault: an entry of null ({"path": null}) loaded as is and
 threw at the first look at it, in every one of the five. Such entries are now dropped on loading. Test: each file with
 null entries loads and works (all five fail without the change).
+
+## Run 304
+The settings with odd values, after run 303's find. The hours of the time window are clamped to 0-23; a run limit or
+items-per-run of 0 or below means none; the log size and backups are clamped (at least 1 MB, 0-20 files, sizes in
+long); the engine's job timeout is at least 5 minutes and any int fits a TimeSpan; missing lists (more languages,
+excluded libraries) count as empty; an engine address that isn't http(s) is refused with a message before a client is
+made, and every place that makes one catches that (the scheduled task fails with the message, the settings page shows
+it); the notification address is checked before use. No fault found.
