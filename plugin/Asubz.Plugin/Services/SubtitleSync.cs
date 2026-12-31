@@ -81,12 +81,18 @@ public static class SubtitleSync
     public const double SpeedGain = 0.05;
 
     /// <summary>Whether to apply <paramref name="r"/>: clearly better than as it is, most samples (and at least 3) agreeing,
-    /// and a change big enough to see somewhere in the video. Thresholds from run 89 (deep-dive log).</summary>
+    /// a change big enough to see somewhere in the video, and a fit worth trusting. Thresholds from run 89 (deep-dive log);
+    /// <see cref="MinFit"/> from run 291.</summary>
     public static bool Worth(Result r, double videoSeconds, double minGain = 0.05, double minAgree = 0.6, double minMove = 0.3)
     {
         var move = Math.Max(Math.Abs(r.Shift), Math.Abs((r.Ratio - 1) * videoSeconds + r.Shift));
-        return r.Fit - r.Before >= minGain && r.Samples >= 3 && r.Agree >= minAgree && move >= minMove;
+        return r.Fit >= MinFit && r.Fit - r.Before >= minGain && r.Samples >= 3 && r.Agree >= minAgree && move >= minMove;
     }
+
+    /// <summary>The least fit a correction must reach. Run 291, the server's 42 corrections: 39 reached 0.29 or more (most
+    /// 0.5-0.8; Futurama's steady +0.5-0.8 s); three Bob's Burgers episodes only 0.17-0.21, with shifts all over the place
+    /// (+0.74, +0.92, +1.80 s) where music under the dialogue blurs the speech. So weak a match keeps the timing as published.</summary>
+    public const double MinFit = 0.25;
 
     /// <summary>Checks <paramref name="cues"/> against the video's audio and returns them corrected when that is clearly
     /// right, with a sentence for the log.</summary>

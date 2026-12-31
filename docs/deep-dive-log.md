@@ -3233,3 +3233,13 @@ video's own subtitles the capitals now count only when few of the commonest Engl
 English subtitles have 0.36-0.44, Swedish and Spanish at most 0.011): a real foreign track is still set aside either
 way. The clean-up of Asubz's own old transcripts keeps the capitals test alone. Tests: English full of names and
 without full stops passes, romanised Japanese is still set aside, ordinary English passes both ways.
+
+## Run 291
+More of tonight's run. Rick and Morty S02E05's "English [SDH]" track was also set aside as "they don't read as
+English": a real case of what run 290 fixed. Three Bob's Burgers episodes had their English timing "corrected" by
++0.74, +0.92 and +1.80 s with fits of only 0.10-0.14 before and 0.17-0.21 after (4-5 of 6 samples agreeing). All 42
+corrections in the server's logs (1,014 kept): 39 reached 0.29 or more, most 0.5-0.8, and a series' real shift is
+steady (Futurama +0.5-0.8 s); only those three fell below, with shifts all over the place, where music under the
+dialogue blurs the speech detection. A correction must now reach a fit of 0.25 (MinFit): so weak a match keeps the
+timing as published, and every other correction on the server would still be made. Tests with the server's numbers
+(two Bob's Burgers kept; Superstore, Futurama and Jersey Shore, the weakest accepted, corrected).

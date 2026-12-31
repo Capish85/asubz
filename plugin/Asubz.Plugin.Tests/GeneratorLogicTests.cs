@@ -357,6 +357,16 @@ public class BuiltInOnlySkipTests
         return (cues, samples);
     }
 
+    /// <summary>Run 291: the server's own numbers. Bob's Burgers' weak matches keep their timing; real ones are corrected.</summary>
+    [Theory]
+    [InlineData(1.80, 0.13, 0.21, 4, false)]   // Bob's Burgers S12E16
+    [InlineData(0.92, 0.10, 0.17, 5, false)]   // Bob's Burgers S12E12
+    [InlineData(0.52, 0.29, 0.35, 5, true)]    // Superstore S03E08, the weakest accepted
+    [InlineData(0.66, 0.60, 0.71, 6, true)]    // Futurama S06E03
+    [InlineData(0.96, 0.238, 0.291, 4, true)]  // Jersey Shore S03E01 (DVD rip; the log rounds to 0.24 and 0.29)
+    public void A_correction_needs_a_fit_worth_trusting(double shift, double before, double fit, int agree, bool apply) =>
+        Assert.Equal(apply, SubtitleSync.Worth(new SubtitleSync.Result(shift, 1, fit, before, agree / 6.0, 6), 1300));
+
     [Theory]
     [InlineData(0.0, 1.0, false)]
     [InlineData(2.5, 1.0, true)]
