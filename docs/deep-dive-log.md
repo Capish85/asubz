@@ -3356,3 +3356,12 @@ CJK, zero-width spaces, path characters and no extension, through the language n
 track title, from a subtitle's file name and from a stream, Asubz's own file names, the release-name language and
 the Asubz-file test. None threw, and every name Asubz makes, for every language with and without the ".asubz" tag,
 reads back as its language and as Asubz's (or not) as it should. The temporary test is not kept.
+
+## Run 306
+A fuzz of the transcript-to-subtitles steps: 20,000 word lists of up to 60 words with zero, negative and 20 s
+durations, words starting before the last one ended or minutes later, unknown (NaN) confidence, empty and
+punctuation-only words, line breaks, music notes, italics and position tags, CJK and very long words. Through the
+cue building, the name fixing, the language and quality shares, song marking, speaker dashes, shot-change snapping,
+the translation splitting (with blank translations) and its clean-up, writing and reading back, and the forced lines
+merge. None threw; every cue built or translated ends after it starts, has text and doesn't overlap the one before,
+and a written file reads back with all its lines. The temporary test is not kept.
