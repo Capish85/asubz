@@ -3332,3 +3332,11 @@ A fuzz of the subtitle reading: 40,000 inputs (random bytes, a good file with by
 and with digits, colons, arrows, line breaks, byte-order marks and no-break spaces inserted) through the decoding,
 the encoding guess (run 289), reading sorted and unsorted, writing, the timing correction's in-place retime and the
 language check (run 290). None threw. The temporary test is not kept.
+
+## Run 303
+A fuzz of the five saved state files (generated, moved, failures, quality, quality-gone): cut short anywhere, bytes
+changed, values replaced by null, wrong types, numbers too large, whole files of "null", "[]", "{}" and the like,
+each loaded and used (checked, cleaned, recorded, skipped, moved). Damaged files were already handled (the .bak is
+read, the bad file kept), and so were null fields. One fault: an entry of null ({"path": null}) loaded as is and
+threw at the first look at it, in every one of the five. Such entries are now dropped on loading. Test: each file with
+null entries loads and works (all five fail without the change).

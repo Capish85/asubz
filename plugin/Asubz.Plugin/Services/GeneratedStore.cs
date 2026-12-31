@@ -49,7 +49,8 @@ internal static class StoreFile
         try
         {
             if (File.Exists(file) && JsonSerializer.Deserialize<Dictionary<string, T>>(File.ReadAllText(file)) is { } d)
-                return new Dictionary<string, T>(d, PathCompare.Comparer);
+                // an entry of null (a hand edit, a damaged write) took the plugin down at the first look at it (run 303)
+                return new Dictionary<string, T>(d.Where(kv => kv.Value is not null), PathCompare.Comparer);
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
