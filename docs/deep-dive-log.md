@@ -3348,3 +3348,11 @@ long); the engine's job timeout is at least 5 minutes and any int fits a TimeSpa
 excluded libraries) count as empty; an engine address that isn't http(s) is refused with a message before a client is
 made, and every place that makes one catches that (the scheduled task fails with the message, the settings page shows
 it); the notification address is checked before use. No fault found.
+
+## Run 305
+A fuzz of the file-name handling: 60,000 videos and subtitle files with names built from dots, spaces, brackets,
+language words and codes (en, eng, English, forced, sdh, asubz...), release words (DUAL, MULTi, NORDiC), accents,
+CJK, zero-width spaces, path characters and no extension, through the language normalising, the language from a
+track title, from a subtitle's file name and from a stream, Asubz's own file names, the release-name language and
+the Asubz-file test. None threw, and every name Asubz makes, for every language with and without the ".asubz" tag,
+reads back as its language and as Asubz's (or not) as it should. The temporary test is not kept.
