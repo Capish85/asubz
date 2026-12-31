@@ -31,6 +31,38 @@ public static class SubtitleCheck
         return null;
     }
 
+    /// <summary>The last version whose check of a video's own English subtitles misfired: it set aside 55 real English
+    /// tracks here (Supernatural, Criminal Minds, Naruto...) as "they don't read as English" and transcribed the videos
+    /// instead (runs 290-292).</summary>
+    public static readonly Version LanguageCheckFixedAfter = new(0, 6, 4, 0);
+
+    /// <summary>Whether a subtitle file was made by a version with that misfiring check, and not by the one running
+    /// (so a remade file is never flagged again, whatever the next version is called).</summary>
+    public static bool MadeBeforeLanguageFix(GeneratedStore.Entry e, Version? running) =>
+        (e.Version is null || (Version.TryParse(e.Version, out var v) && v <= LanguageCheckFixedAfter))
+        && !(running is not null && e.Version == running.ToString());
+
+    /// <summary>Swedish and Spanish (all but English) subtitles made from the speech by such a version for a video that has
+    /// its own English text subtitles: made again, they are translated from those (run 293). The English file is left:
+    /// the video has its own. Only with "Translate from subtitles" on.</summary>
+    public static List<Finding> TranscribedDespiteSubtitles(GeneratedStore store, QualityStore quality, Func<string, bool> hasOwnEnglish,
+        Version? running, CancellationToken ct = default)
+    {
+        var res = new List<Finding>();
+        var lines = quality.Snapshot();
+        var own = new Dictionary<string, bool>(PathCompare.Comparer);
+        foreach (var (sub, e) in store.Snapshot())
+        {
+            ct.ThrowIfCancellationRequested();
+            if (e.Lang == "en" || !MadeBeforeLanguageFix(e, running)) continue;
+            if (!lines.TryGetValue(e.Media, out var q) || q.Source != "transcribed") continue;
+            if (store.Check(sub) != GeneratedStore.State.Current) continue;
+            if (!own.TryGetValue(e.Media, out var has)) own[e.Media] = has = hasOwnEnglish(e.Media);
+            if (has) res.Add(new Finding(sub, e.Media, e.Lang, "made from the speech, though the video has its own English subtitles (set aside by mistake before 0.6.5)"));
+        }
+        return res;
+    }
+
     /// <summary>Whether the Generate task would make a removed file again: a file it would skip (a language switched off,
     /// a library unticked, a video on the skip list or gone) must not be removed, or it would be lost for good.</summary>
     public static bool WouldBeRemade(string lang, Configuration.PluginConfiguration cfg, bool candidate, bool included, bool skipped) =>

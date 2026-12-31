@@ -84,7 +84,8 @@ public sealed class QualityStore
         {
             if (_entries.ContainsKey(newMediaPath)) return false;
             var wasGone = false;
-            if (_entries.Remove(oldMediaPath, out var e) || (wasGone = _forgotten.Remove(oldMediaPath, out e)))
+            if (!_entries.Remove(oldMediaPath, out var e)) wasGone = _forgotten.Remove(oldMediaPath, out e);
+            if (e is not null)
             {
                 e.GoneUtc = null;
                 _entries[newMediaPath] = e;

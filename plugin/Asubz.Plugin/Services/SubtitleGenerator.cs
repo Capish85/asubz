@@ -408,6 +408,23 @@ public sealed class SubtitleGenerator : IDisposable
         return wanted.Where(l => !have.Contains(l)).ToList();
     }
 
+    /// <summary>Whether the video has its own English text subtitles (a track or a file beside it, not ours): run 293.</summary>
+    public bool HasOwnEnglishText(BaseItem item) => EnglishText.Pick(_sources.GetMediaStreams(item.Id), item.Path, Generated) is { Image: false };
+
+    /// <summary>The check's findings: damaged or outdated files (<see cref="SubtitleCheck.Review"/>), and translations made
+    /// from the speech though the video has its own English subtitles (<see cref="SubtitleCheck.TranscribedDespiteSubtitles"/>).</summary>
+    public List<SubtitleCheck.Finding> CheckFindings(MediaBrowser.Controller.Library.ILibraryManager? library, PluginConfiguration? cfg, CancellationToken ct)
+    {
+        var all = SubtitleCheck.Review(Generated, ct);
+        if (library is null || cfg is not { TranslateFromSubtitles: true }) return all;
+        var seen = new HashSet<string>(all.Select(f => f.Subtitle), PathCompare.Comparer);
+        all.AddRange(SubtitleCheck.TranscribedDespiteSubtitles(Generated, Quality,
+                media => library.FindByPath(media, false) is { } item && HasOwnEnglishText(item),
+                typeof(SubtitleGenerator).Assembly.GetName().Version, ct)
+            .Where(f => seen.Add(f.Subtitle)));
+        return all;
+    }
+
     /// <summary>True when one of our subtitles for this item was made for an earlier version of the video.</summary>
     public bool HasStale(BaseItem item, PluginConfiguration cfg)
     {

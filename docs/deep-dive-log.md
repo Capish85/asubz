@@ -3254,3 +3254,13 @@ tips over it; and it doesn't tell Swedish or Spanish (0.02-0.09) from English at
 English 0.32-0.44 in every file, Swedish and Spanish 0.000-0.011. So run 290's rule accepts every English file here
 and no foreign one. Those 55 videos keep their transcribed subtitles (not damaged); remaking them would now use their
 own English tracks. No code change.
+
+## Run 293
+Following run 292's 55 videos: "Check and remake subtitles" now also finds Swedish and Spanish (all but English)
+subtitles made from the speech, by a version up to 0.6.4.0 (whose check misfired), for a video that has its own
+English text subtitles; the quality list tells how a video was made. Made again, they are translated from those
+subtitles. Asubz's English file for such a video is left: the video has its own. A file made by the running version
+is never flagged, so a remake can't come back on every check whatever the next version is called. Only with
+"Translate from subtitles" on, and, as for every finding, only what the Generate task would make again. Tests: found
+when the video has English subtitles and not otherwise; English, the running version's files and translations
+already made from subtitles left; the version rule. Also: a nullable warning from run 287 in QualityStore.Moved.

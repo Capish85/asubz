@@ -26,7 +26,7 @@ public sealed class AsubzController : ControllerBase
     [HttpGet("Check")]
     public ActionResult<object> Check()
     {
-        var all = SubtitleCheck.Review(_generator.Generated, HttpContext?.RequestAborted ?? CancellationToken.None);
+        var all = _generator.CheckFindings(_library, Plugin.Instance?.Configuration, HttpContext?.RequestAborted ?? CancellationToken.None);
         var found = _library is not null && Plugin.Instance?.Configuration is { } cfg ? SubtitleCheck.Remakeable(all, cfg, _library, _generator) : all;
         return Ok(new
         {

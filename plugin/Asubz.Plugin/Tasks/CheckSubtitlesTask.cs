@@ -29,7 +29,7 @@ public sealed class CheckSubtitlesTask : IScheduledTask
 
     public Task ExecuteAsync(IProgress<double> progress, CancellationToken ct)
     {
-        var all = SubtitleCheck.Review(_generator.Generated, ct);
+        var all = _generator.CheckFindings(_library, Plugin.Instance?.Configuration, ct);
         _generator.Generated.SaveLearned();   // the file stamps the review confirmed: not hashed again next time (as run 148)
         var found = Plugin.Instance?.Configuration is { } cfg ? SubtitleCheck.Remakeable(all, cfg, _library, _generator) : new List<SubtitleCheck.Finding>();
         if (found.Count < all.Count)
