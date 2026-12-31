@@ -3402,3 +3402,9 @@ before writing them, so it doesn't undo a Pause pressed after the page was opene
 language the user deleted as done, as Generate now does. A resume is noticed within the gate's one-minute check.
 One fix: "Run the nightly task now" while paused said "Started" and then nothing happened, because the task waits at
 the gate. The page now says it waits until background work is resumed.
+
+## Run 311: the row buttons' library lookups
+The Failed and Quality lists look up each shown row's library item for its buttons. A lookup that threw (a path the
+library refuses, the database busy) broke the whole list, and because the Failed list was built lazily the error came
+while the reply was already being written, so the page got a cut-off answer. Now a failed lookup only leaves that row
+without buttons, and the list is built before the reply starts. Test: one row's lookup throws, the other's works.

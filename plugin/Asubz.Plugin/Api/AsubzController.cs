@@ -143,8 +143,13 @@ public sealed class AsubzController : ControllerBase
     }
 
     /// <summary>The library item of a media path, for the settings page's buttons (Retry, Make again, Show).</summary>
-    private Guid? ItemOf(string path) =>
-        _library?.FindByPath(path, false) is { } item && item.Id != Guid.Empty ? item.Id : null;
+    /// A lookup that throws (a path the library refuses, the database busy) gives that row no buttons rather than
+    /// breaking the whole list (run 311).
+    private Guid? ItemOf(string path)
+    {
+        try { return _library?.FindByPath(path, false) is { } item && item.Id != Guid.Empty ? item.Id : null; }
+        catch (Exception e) when (e is not OutOfMemoryException) { return null; }
+    }
 
     public sealed record FailureDto(string Path, int Attempts, bool Skipped, string LastError, DateTime LastAttemptUtc, Guid? ItemId = null);
 
@@ -154,7 +159,7 @@ public sealed class AsubzController : ControllerBase
             .Select(kv => new FailureDto(kv.Key, kv.Value.Attempts, kv.Value.Attempts >= FailureStore.MaxAttempts
                 && !(Plugin.Instance?.Configuration.UseRemoteEngine == true && FailureStore.BuiltInOnly(kv.Value.LastError)), kv.Value.LastError, kv.Value.LastAttemptUtc))
             .OrderByDescending(f => f.LastAttemptUtc)
-            .Select((f, i) => i < ShownWithButtons ? f with { ItemId = ItemOf(f.Path) } : f));
+            .Select((f, i) => i < ShownWithButtons ? f with { ItemId = ItemOf(f.Path) } : f).ToList());
 
     /// <summary>The rows the page shows with buttons: their items are looked up, the rest (thousands, for the quality
     /// list) aren't.</summary>

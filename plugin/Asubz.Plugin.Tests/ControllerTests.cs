@@ -41,6 +41,24 @@ public class ControllerTests
         Assert.False(g.Failures.ShouldSkip(f));
     }
 
+    [Fact]   // run 311: one row's library lookup failing must not break the list
+    public void A_failed_library_lookup_leaves_that_row_without_buttons()
+    {
+        var (_, g) = Make();
+        g.Failures.Clear();
+        var bad = Path.Combine(Path.GetTempPath(), "asubz-bad.mkv"); var good = Path.Combine(Path.GetTempPath(), "asubz-good.mkv");
+        g.Failures.RecordFailure(bad, "x"); g.Failures.RecordFailure(good, "y");
+        var lib = new Mock<ILibraryManager>();
+        var film = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid(), Path = good };
+        lib.Setup(l => l.FindByPath(bad, false)).Throws(new InvalidOperationException("database is locked"));
+        lib.Setup(l => l.FindByPath(good, false)).Returns(film);
+        var c = new AsubzController(g, null!, null!, null, lib.Object);
+        var list = Assert.IsAssignableFrom<IEnumerable<AsubzController.FailureDto>>(((OkObjectResult)c.GetFailures().Result!).Value).ToList();
+        Assert.Null(Assert.Single(list, x => x.Path == bad).ItemId);
+        Assert.Equal(film.Id, Assert.Single(list, x => x.Path == good).ItemId);
+        g.Failures.Clear();
+    }
+
     [Fact]
     public async Task Reports_unreachable_engine()
     {
