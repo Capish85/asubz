@@ -3395,3 +3395,10 @@ looked up for the 40 rows shown), search filters and pictures, a filter for the 
 Checked in a local preview with stand-ins for Jellyfin's API (dark, light, 390 px wide; a switched-off parent option,
 Pause). Tests: pause waits; generate-all for a show starts the first missing episode, queues the rest, removes nothing,
 and refuses a film or an unknown item. Not yet seen inside Jellyfin itself.
+
+## Run 310: the new settings-page buttons reviewed
+Read GenerateAll, Pause, RunTask, the row lookups and the page's save path. Saving the page re-reads the settings
+before writing them, so it doesn't undo a Pause pressed after the page was opened. Generate missing counts a
+language the user deleted as done, as Generate now does. A resume is noticed within the gate's one-minute check.
+One fix: "Run the nightly task now" while paused said "Started" and then nothing happened, because the task waits at
+the gate. The page now says it waits until background work is resumed.

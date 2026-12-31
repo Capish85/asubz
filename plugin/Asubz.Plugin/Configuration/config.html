@@ -856,7 +856,9 @@
         // quick actions
         function runTask(out) {
             ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('Asubz/RunTask') }).then(function () {
-                if (out) out.textContent = 'Started.';
+                var held = status && status.paused;
+                if (out) out.textContent = held ? 'Started, but it waits until you resume background work.' : 'Started.';
+                else if (held) Dashboard.alert({ title: 'Started, but paused', message: 'The task waits until you resume background work (Resume at the top).' });
                 setTimeout(refresh, 800);
             }, function () { Dashboard.alert({ title: 'Not started', message: 'Could not start the task; start it under Dashboard → Scheduled Tasks.' }); });
         }
