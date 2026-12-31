@@ -803,6 +803,7 @@
             if (running && t.progress != null) q('#AzProgressBar').style.width = Math.max(2, Math.min(100, t.progress)) + '%';
         }
         function refresh() {
+            if (document.hidden) return;   // a background browser tab asks nothing; caught up when shown again (run 313)
             ApiClient.getJSON(ApiClient.getUrl('Asubz/Status')).then(function (s) {
                 status = s;
                 var t = s.task, taskLine = t && t.running ? 'The nightly task is running' + (t.progress != null ? ': ' + Math.round(t.progress) + ' % done' : '') + '.' : '';
@@ -1181,6 +1182,7 @@
             clearInterval(timer); timer = setInterval(refresh, 5000);
         });
         page.addEventListener('pagehide', function () { clearInterval(timer); timer = null; });
+        document.addEventListener('visibilitychange', function () { if (!document.hidden && timer) refresh(); });
     })();
     </script>
 </div>

@@ -3416,3 +3416,9 @@ video: with "Generate automatically for newly added items" off, or its library l
 changed". After Make again its own files had already been removed, so the video was left with no subtitles of ours.
 Now those two retries keep the mark. Test: Generate missing on a show with new videos off, the queued episode isn't
 ready, and it is still marked for its retry (it fails without the fix).
+
+## Run 313: the settings page's listeners and timers
+Every listener is attached once per page load; the 5-second refresh stops when Jellyfin hides the page; the Ctrl+S
+handler only acts while the page is shown; saving reads the settings again first. One waste: a background browser tab
+still asked for the status every 5 seconds, and for the whole log when it was open. Now a hidden tab asks nothing and
+catches up the moment it is shown again. Checked in the local preview that the status still fills in.
