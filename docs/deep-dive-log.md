@@ -3221,3 +3221,15 @@ Srt.Wide tells UTF-16 and UTF-32 by their marks, and UTF-16 without one by its z
 text). It is used to read, to give ffmpeg a UTF-8 copy of an external file, and to correct a file's timing in its own
 encoding. Tests for six encodings (read and retimed, mark and length kept), and UTF-8 and Latin-1 files aren't taken
 for wide ones; 8 of them fail on the old code.
+
+## Run 290
+Tonight's run (31 December, 02:00, 0.6.3.0 still loaded): 2,285 to do, writing steadily; Criminal Minds S05E09
+"no audio stream" again. Naked Gun 33⅓ took 9 minutes: its English subtitle track was set aside as "they don't read
+as English" and the film transcribed. That check (run 47, meant for Asubz's own garbled transcripts of One Piece and
+Naruto) counts capitals mid-sentence, 0.13 and up meaning foreign; a comedy full of names, with lines that end without
+a full stop (so each next line's first word counts as mid-sentence), can pass that on English alone. The track itself
+couldn't be read from here (the ssh login has no access to the share), so it may also really be mislabelled. For a
+video's own subtitles the capitals now count only when few of the commonest English words are there too (under 0.15;
+English subtitles have 0.36-0.44, Swedish and Spanish at most 0.011): a real foreign track is still set aside either
+way. The clean-up of Asubz's own old transcripts keeps the capitals test alone. Tests: English full of names and
+without full stops passes, romanised Japanese is still set aside, ordinary English passes both ways.

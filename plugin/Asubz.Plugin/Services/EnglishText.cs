@@ -236,7 +236,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             var past = cues.Count(c => c.Start > minutes * 60 + 60);
             if (past > cues.Count / 5) return $"{past} of {cues.Count} lines come after the video ends (made for a longer video)";
         }
-        if (LanguageCheck.TextLooksForeign(Srt.Write(cues))) return "they don't read as English";
+        if (LanguageCheck.SubtitlesLookForeign(Srt.Write(cues))) return "they don't read as English";
         return null;
     }
 

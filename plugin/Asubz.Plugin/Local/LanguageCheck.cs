@@ -76,6 +76,27 @@ public static class LanguageCheck
         return n < MinWords ? null : common / (double)n;
     }
 
+    /// <summary><see cref="EnglishShare"/> of a subtitle text (null under <see cref="MinWords"/> words).</summary>
+    public static double? TextEnglishShare(string text)
+    {
+        int n = 0, common = 0;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"\p{L}[\p{L}']*"))
+        {
+            var t = m.Value.Trim('\'');
+            if (t.Length == 0) continue;
+            n++;
+            if (Common.Contains(t)) common++;
+        }
+        return n < MinWords ? null : common / (double)n;
+    }
+
+    /// <summary>A video's own English subtitles that read like another language: many capitals mid-sentence
+    /// (<see cref="TextLooksForeign"/>) and few of the commonest English words. Run 290: Naked Gun 33⅓'s English track was
+    /// set aside on the capitals alone (a comedy full of names, lines without full stops) and the film transcribed
+    /// instead; English subtitles have 0.36-0.44 of the common words, Swedish and Spanish at most 0.011.</summary>
+    public static bool SubtitlesLookForeign(string srt) =>
+        TextLooksForeign(srt) && !(TextEnglishShare(srt) is { } share && share >= EnglishShareThreshold);
+
     /// <summary>At or over this the speech is English, whatever the audio's tag says.</summary>
     public const double EnglishShareThreshold = 0.15;
 
