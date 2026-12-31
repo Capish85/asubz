@@ -3243,3 +3243,14 @@ steady (Futurama +0.5-0.8 s); only those three fell below, with shifts all over 
 dialogue blurs the speech detection. A correction must now reach a fit of 0.25 (MinFit): so weak a match keeps the
 timing as published, and every other correction on the server would still be made. Tests with the server's numbers
 (two Bob's Burgers kept; Superstore, Futurama and Jersey Shore, the weakest accepted, corrected).
+
+## Run 292
+How often the "they don't read as English" check (run 290) misfired: in all the server's logs it refused 55 videos'
+own English tracks, against 5 refused for other reasons: 15 Criminal Minds S14 episodes, about 30 Supernatural (S04,
+S08-S10), 4 Rick and Morty, 6 Naruto ("English(SRT)"), Naked Gun 33⅓, and The Devil's Advocate (a Nordic release's
+track 3). All were transcribed instead of translated from their subtitles. Measured on 46 local subtitle files: the
+capitals score of real English reaches 0.112 (Family Guy), close under the 0.13 limit, so a show heavier on names
+tips over it; and it doesn't tell Swedish or Spanish (0.02-0.09) from English at all. The common-word share does:
+English 0.32-0.44 in every file, Swedish and Spanish 0.000-0.011. So run 290's rule accepts every English file here
+and no foreign one. Those 55 videos keep their transcribed subtitles (not damaged); remaking them would now use their
+own English tracks. No code change.
