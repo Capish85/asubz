@@ -3264,3 +3264,10 @@ is never flagged, so a remake can't come back on every check whatever the next v
 "Translate from subtitles" on, and, as for every finding, only what the Generate task would make again. Tests: found
 when the video has English subtitles and not otherwise; English, the running version's files and translations
 already made from subtitles left; the version rule. Also: a nullable warning from run 287 in QualityStore.Moved.
+
+## Run 294
+The other refusals of a video's own English subtitles in the server's logs (run 292 found 5 besides the 55): At the
+Place of Ghosts (a dual-language release, 135 lines in 89 minutes: the foreign parts only), Blade Runner 2099 S01E02
+(a picture track read to 4 lines: signs), Naruto 093 (an 11-line file), Supernatural S09E06 (ends at 6:57: the file
+is cut off, its audio 6:56 too, run 270). All right: those checks don't misfire. The Devil's Advocate (run 292) is a
+Nordic release whose track 3 may well be Nordic text tagged English; run 290's rule decides that by its words.
