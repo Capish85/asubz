@@ -108,7 +108,10 @@ public sealed class FailureStore
     /// <summary>Set aside for good as incomplete by a version before run 270, which made that an ordinary failure (a read
     /// that broke off on a share looks the same): it gets the one try after an update that other failures get.</summary>
     private static bool WasPermanentIncomplete(Entry e) =>
-        e.Permanent && e.LastError.StartsWith("the file looks incomplete", StringComparison.Ordinal);
+        e.Permanent && (e.LastError.StartsWith("the file looks incomplete", StringComparison.Ordinal)
+                        // skipped unread for its series (run 296), not on its own audio: heard once after an update; the
+                        // series memory starts empty then, so three episodes a series are listened to, the rest skipped again
+                        || e.LastError.StartsWith("untagged audio, and ", StringComparison.Ordinal));
 
     /// <summary>The first version that reads English subtitles burned into a video whose speech isn't English.</summary>
     public static readonly Version HardsubSince = new(0, 6, 0, 0);

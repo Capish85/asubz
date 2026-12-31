@@ -753,6 +753,28 @@ public sealed class SubtitleGenerator : IDisposable
     /// <summary>Series with an untagged episode already heard as English (no sample for the others, run 234).</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> _englishSeries = new();
 
+    /// <summary>Series with untagged episodes heard as not English, and how many (run 296).</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int> _foreignSeries = new();
+
+    /// <summary>After this many untagged episodes of a series turned out not to be English, its other untagged episodes are
+    /// skipped unread. Run 296: One Piece 831-853 on the server, untagged Japanese, about 2.3 minutes each (reading the
+    /// audio over the share and transcribing it) to be skipped; over a thousand episodes, many nights.</summary>
+    public const int ForeignSeriesAfter = 3;
+
+    /// <summary>One more untagged episode of the series heard as not English.</summary>
+    public void NoteForeignEpisode(BaseItem item)
+    {
+        if (SeriesOf(item) is { } s) _foreignSeries.AddOrUpdate(s, 1, (_, n) => n + 1);
+    }
+
+    /// <summary>The skip reason for an untagged episode of a series whose untagged episodes have turned out not to be
+    /// English (<see cref="ForeignSeriesAfter"/> of them, none English), or null.</summary>
+    public string? ForeignSeries(BaseItem item, AudioCandidate audio) =>
+        StreamPicker.LanguageUnknown(audio) && SeriesOf(item) is { } s && !_englishSeries.ContainsKey(s)
+        && _foreignSeries.TryGetValue(s, out var n) && n >= ForeignSeriesAfter
+            ? $"untagged audio, and {n} other untagged episodes of this series weren't English (not read: tag the audio's language to have it handled)"
+            : null;
+
     /// <summary>The series of an episode; null for a film.</summary>
     public static Guid? SeriesOf(BaseItem item) =>
         item is MediaBrowser.Controller.Entities.TV.Episode { SeriesId: var id } && id != Guid.Empty ? id : null;
@@ -1155,6 +1177,7 @@ public sealed class SubtitleGenerator : IDisposable
     private async Task<(List<Word> Words, List<(double A, double B)> Speech, List<(double A, double B)> Sung, List<double> Turns)> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, ModelStore.ModelSet speech, int threads, double asrShare,
         Action<string> setTmp, IProgress<double>? progress, CancellationToken ct, string? voices = null, bool otherLanguage = false)
     {
+        if (!otherLanguage && ForeignSeries(item, audio) is { } likeTheRest) throw new NotEnglishException(likeTheRest);
         if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, audio.Channels > 2 ? 2 : 1) is { } full) throw new EngineUnavailableException(full);
         var wav = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.wav");
         setTmp(wav);
@@ -1196,7 +1219,10 @@ public sealed class SubtitleGenerator : IDisposable
             var series = SeriesOf(item);
             if (probe && !(series is { } known && _englishSeries.ContainsKey(known)) && ProbeSlice(pcm) is { } sample
                 && ProbeSaysForeign(tr.TranscribeWords(sample, null, ct)) is { } early)
+            {
+                NoteForeignEpisode(item);
                 throw new NotEnglishException(early);
+            }
             var made = tr.TranscribeWords(pcm, new SyncProgress(p => progress?.Report(10 + asrShare * p)), ct);
             if (probe && series is { } s && LanguageCheck.NonLatinShare(made) is < LanguageCheck.NonLatinThreshold) _englishSeries[s] = 0;
             // speaker changes inside cues, while the audio is still here (run 118); a broken voice model costs the dashes only
@@ -1221,7 +1247,12 @@ public sealed class SubtitleGenerator : IDisposable
             foreign is { } f ? f.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : "-");
 
         if (cues.Count == 0) throw new SkipItemException("no speech found");
-        if (!otherLanguage && LanguageCheck.NotEnglish(foreign, confidence, tokens, nonLatin) is { } why) throw new NotEnglishException(why);
+        if (!otherLanguage && LanguageCheck.NotEnglish(foreign, confidence, tokens, nonLatin) is { } why)
+        {
+            if (StreamPicker.LanguageUnknown(audio)) NoteForeignEpisode(item);
+            throw new NotEnglishException(why);
+        }
+        if (!otherLanguage && StreamPicker.LanguageUnknown(audio) && SeriesOf(item) is { } heardEnglish) _englishSeries[heardEnglish] = 0;
         return (words, heard.LastSpeech, heard.LastSung, turns);
     }
 

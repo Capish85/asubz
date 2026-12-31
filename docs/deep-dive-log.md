@@ -3280,3 +3280,15 @@ never when it is a common word of 4 letters or fewer ("let's" became "Leto's" be
 only when the model was unsure of it (under 0.6), other words under 0.95; plurals ("the Harkonnens") and possessives
 are kept. Two words are joined only when together they are a name. A low-confidence "castle" in Supernatural would
 become "Castiel", more often right than wrong there. No fault found.
+
+## Run 296
+Tonight's run ended at the 6-hour limit (08:01): 296 made, 0 failed, 1,909 left. Its last 50 minutes went on One
+Piece 831-853, untagged Japanese, each about 2.3 minutes (the server's 0.6.3.0 transcribes the whole episode) to be
+skipped as not English. Run 229's 3-minute sample cuts that to about a minute, still reading the whole audio over the
+share; with over a thousand One Piece and hundreds of Naruto episodes, many nights. Now a series whose untagged
+episodes have turned out not to be English, three of them and none English, has its other untagged episodes skipped
+unread. Tagged audio is decided by its tag as before; a series with an untagged episode heard as English is never
+skipped this way; with burned-in reading on, the picture is still read. Such a skip rests on the series, not the
+episode's own audio, so it gets one try after an update (the memory starts empty: three episodes a series are heard,
+the rest skipped again). Tests: skipped after three, not for tagged audio, another series or films; heard once after
+an update, while a verdict on an episode's own audio stays.
