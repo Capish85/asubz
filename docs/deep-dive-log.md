@@ -3306,3 +3306,9 @@ track picker leaves out forced tracks, so a foreign-parts track never counts as 
 series skip applies to untagged audio only, never in the other-language path, and ends as run 229's sample verdict
 does (burned-in reading included); run 286 rewrites moved.json at each clean-up, harmless; run 280 reads a share that
 drops at the very end as "replaced": the video is redone later, harmless. No fault found.
+
+## Run 299
+The server's log since 27 Dec has no warning or error from Asubz. One film this morning took 15-19 s to write each
+subtitle file. Across the log, consecutive writes take a median of 0.05 s; about 120 of 1,200 took 17-19 s, spread
+over every share, so the delay comes from the network share at those moments, not from the plugin (a write is one
+small file flushed, renamed and read back once). About 9 minutes a night; not worth changing.
