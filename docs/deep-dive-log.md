@@ -3271,3 +3271,12 @@ Place of Ghosts (a dual-language release, 135 lines in 89 minutes: the foreign p
 (a picture track read to 4 lines: signs), Naruto 093 (an 11-line file), Supernatural S09E06 (ends at 6:57: the file
 is cut off, its audio 6:56 too, run 270). All right: those checks don't misfire. The Devil's Advocate (run 292) is a
 Nordic release whose track 3 may well be Nordic text tagged English; run 290's rule decides that by its words.
+
+## Run 295
+The misheard-name fixing ("6 misheard character names fixed" on Naked Gun 33⅓). Names come from the cast's roles,
+4 letters or more and not among the ~32,000 common words, so "Frank", "Dean", "Paul", "Baron" are never targets. A
+heard word is changed only within 1 letter of a name (2 for names of 7 letters or more, and under half its letters),
+never when it is a common word of 4 letters or fewer ("let's" became "Leto's" before run 179), a longer common word
+only when the model was unsure of it (under 0.6), other words under 0.95; plurals ("the Harkonnens") and possessives
+are kept. Two words are joined only when together they are a name. A low-confidence "castle" in Supernatural would
+become "Castiel", more often right than wrong there. No fault found.
