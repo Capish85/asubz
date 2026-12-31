@@ -3312,3 +3312,10 @@ The server's log since 27 Dec has no warning or error from Asubz. One film this 
 subtitle file. Across the log, consecutive writes take a median of 0.05 s; about 120 of 1,200 took 17-19 s, spread
 over every share, so the delay comes from the network share at those moments, not from the plugin (a write is one
 small file flushed, renamed and read back once). About 9 minutes a night; not worth changing.
+
+## Run 300
+How long reading the audio takes on the server (from "extracting audio" to the transcript, less the transcription;
+the model loading falls in it too): 216 videos since 27 Dec, a median of 6 s, 12 s at the 90th percentile, against a
+median of 112 s to transcribe. Four took longer than half their transcription (122-855 s), the longest an mp4 whose
+audio is probably stored far from its video, so the whole file is read back and forth over the share. Rare, and the
+work still finishes; no change.
