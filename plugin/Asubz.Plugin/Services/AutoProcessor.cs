@@ -248,6 +248,11 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         }
     }
 
+    private void KeepAsked(bool keep, Guid id) { if (keep) lock (_burstLock) _asked.Add(id); }
+
+    /// <summary>Whether the queue holds the video as asked for by the user (for tests).</summary>
+    public bool IsAsked(Guid id) { lock (_burstLock) return _asked.Contains(id); }
+
     private async Task RunAsync(CancellationToken ct)
     {
         await foreach (var (id, added) in _queue.Reader.ReadAllAsync(ct).ConfigureAwait(false))
@@ -330,6 +335,9 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                         break;
                     }
                     lock (_burstLock) _asked.Remove(item.Id);
+                    // asked for (Make again, Generate missing): a retry queued below keeps that, or with new videos off it
+                    // was "left out", and after Make again that left the video with its files removed and none made (run 312)
+                    var keep = remake || asked;
                     if (remake)
                     {
                         // its old files go only now, with the engine known to answer: an engine down meanwhile must not
@@ -361,6 +369,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                             if (e.Unread && tries == 2) ReadAgain(_refresher, item);
                             if (tries < NotReadyAttempts)
                             {
+                                KeepAsked(keep, item.Id);
                                 Requeue(newItem.Id, DateTime.UtcNow + NotReadyDelay);   // false: a library event queued it already
                                 _log.LogInformation("Asubz: {Path}: {Reason}; trying again in {Min:F0} minutes", item.Path, e.Message, NotReadyDelay.TotalMinutes);
                             }
@@ -373,6 +382,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                         }
                         catch (EngineUnavailableException e)
                         {
+                            KeepAsked(keep, item.Id);
                             EngineDown(newItem.Id, item.Path, e.Message);   // no point trying the other versions now
                             _generator.Notify.SendStopped(Plugin.Instance?.Configuration.NotifyUrl, e.Message);
                             engineDown = true;

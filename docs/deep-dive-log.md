@@ -3408,3 +3408,11 @@ The Failed and Quality lists look up each shown row's library item for its butto
 library refuses, the database busy) broke the whole list, and because the Failed list was built lazily the error came
 while the reply was already being written, so the page got a cut-off answer. Now a failed lookup only leaves that row
 without buttons, and the list is built before the reply starts. Test: one row's lookup throws, the other's works.
+
+## Run 312: a retried "Make again" or "Generate missing" video was left out
+The queue dropped the mark saying the user asked for a video just before making it. When the video then went back in
+the queue (Jellyfin hadn't read its audio yet, or the engine stopped answering mid-way), the retry was an ordinary new
+video: with "Generate automatically for newly added items" off, or its library left out, it was "left out, the settings
+changed". After Make again its own files had already been removed, so the video was left with no subtitles of ours.
+Now those two retries keep the mark. Test: Generate missing on a show with new videos off, the queued episode isn't
+ready, and it is still marked for its retry (it fails without the fix).

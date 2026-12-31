@@ -97,6 +97,50 @@ public class WorkGateTests
         Assert.StartsWith("only a season or a show", (await ap.GenerateAllAsync(film.Id, CancellationToken.None)).Problem);
     }
 
+    [Fact]   // run 312: a retry of an asked-for video lost the request and, with new videos off, was "left out"
+    public async Task An_asked_for_video_that_is_not_ready_stays_asked_for_its_retry()
+    {
+        PluginWiringTests.EnsurePlugin(new PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = false,
+            UseRemoteEngine = true, EngineUrl = "http://engine.invalid:8765", AutoProcessNewItems = false });
+        var lib = new Mock<ILibraryManager>();
+        var http = new Mock<IHttpClientFactory>(); http.Setup(h => h.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(new HealthyEngine()));
+        var src = new Mock<IMediaSourceManager>();
+        var looks = 0;
+        var dir = Directory.CreateTempSubdirectory("asubz-asked").FullName;
+        var show = new MediaBrowser.Controller.Entities.TV.Series { Id = Guid.NewGuid(), Path = dir };
+        var eps = Enumerable.Range(1, 2).Select(n =>
+        {
+            var e = new MediaBrowser.Controller.Entities.TV.Episode { Id = Guid.NewGuid(), Path = Path.Combine(dir, $"Show S01E0{n}.mkv"), ParentIndexNumber = 1, IndexNumber = n };
+            File.WriteAllText(e.Path, "video"); File.SetLastWriteTimeUtc(e.Path, DateTime.UtcNow.AddHours(-1));
+            lib.Setup(l => l.GetItemById(e.Id)).Returns(e);
+            return e;
+        }).ToList();
+        // a video stream and no audio: not ready (Jellyfin has read it)
+        src.Setup(x => x.GetMediaStreams(It.IsAny<Guid>())).Returns((Guid id) =>
+        {
+            if (id == eps[1].Id) Interlocked.Increment(ref looks);
+            return new List<MediaBrowser.Model.Entities.MediaStream> { new() { Type = MediaBrowser.Model.Entities.MediaStreamType.Video, Index = 0 } };
+        });
+        var gen = new SubtitleGenerator(src.Object, new Mock<IMediaEncoder>().Object, http.Object, NullLogger<SubtitleGenerator>.Instance);
+        var gate = new WorkGate(new Mock<ISessionManager>().Object, NullLogger<WorkGate>.Instance);
+        var ap = new AutoProcessor(lib.Object, gen, null!, gate, NullLogger<AutoProcessor>.Instance) { SizeCheck = TimeSpan.FromMilliseconds(10), SizeChecks = 1 };
+        lib.Setup(l => l.GetItemById(show.Id)).Returns(show);
+        lib.Setup(l => l.GetItemList(It.IsAny<MediaBrowser.Controller.Entities.InternalItemsQuery>())).Returns(eps.Cast<MediaBrowser.Controller.Entities.BaseItem>().ToList());
+        try
+        {
+            looks = 0;
+            var r = await ap.GenerateAllAsync(show.Id, CancellationToken.None);
+            Assert.Null(r.Problem);
+            looks = 0;   // GenerateAll itself looked at it
+            await ap.StartAsync(CancellationToken.None);
+            for (var i = 0; i < 100 && Volatile.Read(ref looks) < 2; i++) await Task.Delay(50);
+            Assert.True(Volatile.Read(ref looks) >= 2);   // the queue reached it and it wasn't ready
+            await Task.Delay(300);
+            Assert.True(ap.IsAsked(eps[1].Id));   // its retry is still the user's request
+        }
+        finally { await ap.StopAsync(CancellationToken.None); Directory.Delete(dir, true); }
+    }
+
     [Fact]
     public async Task Waiting_ends_when_playback_stops()
     {
