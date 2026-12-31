@@ -3298,3 +3298,11 @@ The order of the nightly run, with 1,909 videos left: newest additions first (by
 something added today is made today and a season goes episode by episode. That also suits run 296: a series' untagged
 episodes come one after another, so its first three verdicts come before the rest are reached. New videos between
 runs are handled as they arrive (AutoProcessor). No fault found.
+
+## Run 298
+A review of runs 280-296 before they reach the server. Run 290's common-word share only overrules the capitals test
+(never adds a refusal), and both need 150 words; run 291's fit floor only withholds corrections; run 293's English
+track picker leaves out forced tracks, so a foreign-parts track never counts as "has its own English"; run 296's
+series skip applies to untagged audio only, never in the other-language path, and ends as run 229's sample verdict
+does (burned-in reading included); run 286 rewrites moved.json at each clean-up, harmless; run 280 reads a share that
+drops at the very end as "replaced": the video is redone later, harmless. No fault found.
