@@ -3326,3 +3326,9 @@ version, made from the speech by the quality list), then the file's state (two s
 already does for every file), and the video's own tracks are looked up once a video, not once a language. A video
 whose English track the new check still refuses (a Nordic track tagged English) is remade once: its new files carry
 the running version and are never flagged again, whatever the next version is called. No fault found.
+
+## Run 302
+A fuzz of the subtitle reading: 40,000 inputs (random bytes, a good file with bytes changed, cut short at any point,
+and with digits, colons, arrows, line breaks, byte-order marks and no-break spaces inserted) through the decoding,
+the encoding guess (run 289), reading sorted and unsorted, writing, the timing correction's in-place retime and the
+language check (run 290). None threw. The temporary test is not kept.
