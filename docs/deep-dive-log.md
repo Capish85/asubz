@@ -3211,3 +3211,13 @@ named like page code is shown as text: fine. One weak spot: the quality list cal
 without checking it; a line with none (null) would throw and leave the whole list empty. Today's code doesn't write
 such a line (a transcription with no words is skipped before), so this is defence: the line now reads "no words to
 rate". A page test checks the guard is there.
+
+## Run 289
+The night's run hadn't started (01:19). Subtitle files in wide encodings: only UTF-16 with a byte-order mark was
+known. UTF-32's mark starts as UTF-16 LE's does, so such a file was read as UTF-16 (a null after every letter); and
+UTF-16 without a mark passed as valid UTF-8 (its zero bytes are), so no time line was found and the user's English
+subtitles counted as unreadable: the video was transcribed instead, and a timing fix found nothing to correct. Now
+Srt.Wide tells UTF-16 and UTF-32 by their marks, and UTF-16 without one by its zero bytes (every other byte, in Latin
+text). It is used to read, to give ffmpeg a UTF-8 copy of an external file, and to correct a file's timing in its own
+encoding. Tests for six encodings (read and retimed, mark and length kept), and UTF-8 and Latin-1 files aren't taken
+for wide ones; 8 of them fail on the old code.

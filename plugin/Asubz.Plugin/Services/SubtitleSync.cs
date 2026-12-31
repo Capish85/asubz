@@ -115,9 +115,8 @@ public static class SubtitleSync
     {
         // UTF-16 (by its byte-order mark): two bytes a character, so read as such, or no time line matched and the
         // file kept its wrong timing without a word (run 176); the mark is kept as the first character
-        var enc = srt.AsSpan().StartsWith(new byte[] { 0xFF, 0xFE }) ? new System.Text.UnicodeEncoding(false, false)
-            : srt.AsSpan().StartsWith(new byte[] { 0xFE, 0xFF }) ? new System.Text.UnicodeEncoding(true, false)
-            : (System.Text.Encoding)System.Text.Encoding.Latin1;
+        // UTF-32, and UTF-16 without a mark, too (run 289): read as Latin-1 no time line matched
+        var enc = Local.Srt.Wide(srt)?.Encoding ?? System.Text.Encoding.Latin1;
         var text = enc.GetString(srt);
         string T(System.Text.RegularExpressions.Match m)
         {

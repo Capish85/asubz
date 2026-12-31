@@ -125,7 +125,7 @@ public static class Srt
     /// <see cref="Decode"/> read as it is.</summary>
     public static bool IsUnicode(ReadOnlySpan<byte> b)
     {
-        if (b.StartsWith(new byte[] { 0xFF, 0xFE }) || b.StartsWith(new byte[] { 0xFE, 0xFF })) return true;
+        if (Wide(b) is not null) return true;
         try { StrictUtf8.GetCharCount(b); return true; } catch (DecoderFallbackException) { return false; }
     }
 
@@ -135,10 +135,27 @@ public static class Srt
     public static string Decode(byte[] b)
     {
         if (b.AsSpan().StartsWith(new byte[] { 0xEF, 0xBB, 0xBF })) return Encoding.UTF8.GetString(b, 3, b.Length - 3);
-        if (b.AsSpan().StartsWith(new byte[] { 0xFF, 0xFE })) return Encoding.Unicode.GetString(b, 2, b.Length - 2);
-        if (b.AsSpan().StartsWith(new byte[] { 0xFE, 0xFF })) return Encoding.BigEndianUnicode.GetString(b, 2, b.Length - 2);
+        if (Wide(b) is var (enc, skip)) return enc.GetString(b, skip, b.Length - skip);
         if (IsUnicode(b)) return Encoding.UTF8.GetString(b);
         return Windows1252.GetString(b);
+    }
+
+    /// <summary>UTF-16 or UTF-32, and the length of its byte-order mark (0 without one), or null. Run 289: UTF-32's mark
+    /// starts as UTF-16's does, and was read as UTF-16 (a null after every letter); and UTF-16 without a mark passed as
+    /// "valid UTF-8" (its zero bytes are), so no timing was found and the file counted as unreadable. Without a mark it
+    /// is told by its zero bytes: in UTF-16 text in a Latin script, every other byte.</summary>
+    public static (Encoding Encoding, int Mark)? Wide(ReadOnlySpan<byte> b)
+    {
+        if (b.StartsWith(new byte[] { 0xFF, 0xFE, 0, 0 })) return (new UTF32Encoding(false, false), 4);
+        if (b.StartsWith(new byte[] { 0, 0, 0xFE, 0xFF })) return (new UTF32Encoding(true, false), 4);
+        if (b.StartsWith(new byte[] { 0xFF, 0xFE })) return (Encoding.Unicode, 2);
+        if (b.StartsWith(new byte[] { 0xFE, 0xFF })) return (Encoding.BigEndianUnicode, 2);
+        if (b.Length < 16) return null;
+        int pairs = Math.Min(b.Length / 2, 4096), evenZero = 0, oddZero = 0;
+        for (var i = 0; i < pairs; i++) { if (b[2 * i] == 0) evenZero++; if (b[2 * i + 1] == 0) oddZero++; }
+        if (oddZero > pairs * 0.6 && evenZero < pairs * 0.05) return (Encoding.Unicode, 0);
+        if (evenZero > pairs * 0.6 && oddZero < pairs * 0.05) return (Encoding.BigEndianUnicode, 0);
+        return null;
     }
 
     private static Encoding Windows1252

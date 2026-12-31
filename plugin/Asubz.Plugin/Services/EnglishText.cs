@@ -353,7 +353,7 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
                     && new FileInfo(ext).Length is > 0 and < 20_000_000)
                 {
                     var bytes = await File.ReadAllBytesAsync(ext, ct).ConfigureAwait(false);
-                    if (bytes.AsSpan().StartsWith(new byte[] { 0xFF, 0xFE }) || bytes.AsSpan().StartsWith(new byte[] { 0xFE, 0xFF }))
+                    if (Srt.Wide(bytes) is not null)   // UTF-16 or UTF-32, with a mark or without (run 289)
                     {
                         // UTF-16: ffmpeg reads it in .ass but refuses a .vtt ("Invalid data found"), so the user's English
                         // subtitles couldn't be translated (run 267); it gets a UTF-8 copy
