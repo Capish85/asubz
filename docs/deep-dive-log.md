@@ -3319,3 +3319,10 @@ the model loading falls in it too): 216 videos since 27 Dec, a median of 6 s, 12
 median of 112 s to transcribe. Four took longer than half their transcription (122-855 s), the longest an mp4 whose
 audio is probably stored far from its video, so the whole file is read back and forth over the share. Rare, and the
 work still finishes; no change.
+
+## Run 301
+The cost of run 293's Check finding on a large library: the cheap tests come first (not English, made by an old
+version, made from the speech by the quality list), then the file's state (two stamps, as the rest of the Check
+already does for every file), and the video's own tracks are looked up once a video, not once a language. A video
+whose English track the new check still refuses (a Nordic track tagged English) is remade once: its new files carry
+the running version and are never flagged again, whatever the next version is called. No fault found.
