@@ -3548,3 +3548,10 @@ the settings choose (both under Automatic, Parakeet being the fallback when memo
 models of the languages on, the speaker model with speaker dashes on, the text reader with burned-in or image subtitles
 on, and the other-language models with that setting on. Cohere's rebuilt weights sit in its own folder; the voice
 detector is built into the plugin. Nothing to fix.
+
+## Run 331: model downloads
+EnsureAsync checks the free disk for what is still to come (a .part counts for what it holds) before the first byte;
+each file goes to a .part, resumes with an HTTP range, starts over when the server ignores the range or a resumed file
+doesn't verify, stops at the pinned size, is checked against its SHA-256, flushed to the disk and then renamed; a
+read that delivers nothing for the stall limit is a timeout; interruptions are retried with a growing pause; one
+download at a time. Nothing to fix.
