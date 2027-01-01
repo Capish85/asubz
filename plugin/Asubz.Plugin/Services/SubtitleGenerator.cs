@@ -419,10 +419,18 @@ public sealed class SubtitleGenerator : IDisposable
         if (library is null || cfg is not { TranslateFromSubtitles: true }) return all;
         var seen = new HashSet<string>(all.Select(f => f.Subtitle), PathCompare.Comparer);
         all.AddRange(SubtitleCheck.TranscribedDespiteSubtitles(Generated, Quality,
-                media => library.FindByPath(media, false) is { } item && HasOwnEnglishText(item),
+                media => OwnEnglishKnown(library, media),
                 typeof(SubtitleGenerator).Assembly.GetName().Version, ct)
             .Where(f => seen.Add(f.Subtitle)));
         return all;
+    }
+
+    /// <summary>A video Jellyfin can't look up, or whose streams it can't list, counts as without its own English: the
+    /// lookup that threw broke the whole check (run 329).</summary>
+    private bool OwnEnglishKnown(MediaBrowser.Controller.Library.ILibraryManager library, string media)
+    {
+        try { return library.FindByPath(media, false) is { } item && HasOwnEnglishText(item); }
+        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException) { return false; }
     }
 
     /// <summary>True when one of our subtitles for this item was made for an earlier version of the video.</summary>

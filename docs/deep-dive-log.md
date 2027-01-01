@@ -3531,3 +3531,12 @@ Remakeable, used by the Check button and the task, where a throw broke the whole
 the files, before it queued the nightly task, so a throw there left the videos without their removed subtitles until
 the next night. Now a video that can't be looked up is kept as it is, the nightly task is queued first, and the
 refreshes are guarded. Test: two findings, one lookup throws, the other is still remade.
+
+## Run 329: the remaining library lookups
+Listed every FindByPath, GetItemById, GetItemList and GetCollectionFolders. Guarded now, or inside a per-video catch:
+the row buttons, the versions, the library check, Remakeable, the clean-up refreshes, the queue's item, the subtitle
+search. The rest answer a user's own action (Generate now, Make again, Generate missing, the search dialog's
+download), where an error shows on the page. One left: the check for translations made from the speech though the
+video has its own English subtitles looked the video up and read its streams unguarded, so a throw broke the whole
+"Check made subtitles". Now such a video counts as without its own English. No new test: that check skips files the
+running version made, which is all a test build can make through this path.
