@@ -3540,3 +3540,11 @@ download), where an error shows on the page. One left: the check for translation
 video has its own English subtitles looked the video up and read its streams unguarded, so a throw broke the whole
 "Check made subtitles". Now such a video counts as without its own English. No new test: that check skips files the
 running version made, which is all a test build can make through this path.
+
+## Run 330: "Remove unused models"
+Takes the generator's lock without waiting, so it refuses while a video is being made (a model in use or downloading);
+lets go of loaded models first; deletes only whole folders directly under the models folder. Kept: the speech model
+the settings choose (both under Automatic, Parakeet being the fallback when memory or disk is short), the translation
+models of the languages on, the speaker model with speaker dashes on, the text reader with burned-in or image subtitles
+on, and the other-language models with that setting on. Cohere's rebuilt weights sit in its own folder; the voice
+detector is built into the plugin. Nothing to fix.
