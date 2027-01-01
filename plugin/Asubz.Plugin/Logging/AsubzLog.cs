@@ -109,6 +109,28 @@ public sealed class AsubzLog
         }
     }
 
+    /// <summary>The whole log for a download: the rolled files oldest first (asubz.log.3, .2, .1), then asubz.log
+    /// (run 315: "Download" gave only the last 300 lines the page shows).</summary>
+    public string All()
+    {
+        lock (_gate)
+        {
+            var dir = Path.GetDirectoryName(FilePath)!;
+            var rolled = Directory.EnumerateFiles(dir, FileName + ".*")
+                .Select(f => (Path: f, N: int.TryParse(Path.GetExtension(f).TrimStart('.'), out var n) ? n : 0))
+                .Where(x => x.N > 0).OrderByDescending(x => x.N).Select(x => x.Path).ToList();
+            if (File.Exists(FilePath)) rolled.Add(FilePath);
+            var sb = new StringBuilder();
+            foreach (var f in rolled)
+            {
+                using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var sr = new StreamReader(fs, Encoding.UTF8);
+                sb.Append(sr.ReadToEnd());
+            }
+            return sb.ToString();
+        }
+    }
+
     /// <summary>Empties the log and deletes its rolled files.</summary>
     public void Clear()
     {

@@ -3428,3 +3428,10 @@ Start (Generate now, and the first video of Make again or Generate missing) neve
 answer. The page's "ago" texts (the nightly task's last run) parse the server's time; one sent without a zone is
 read by browsers as local time, so it was off by the browser's UTC offset. The server now marks the task's time as
 UTC, and the page reads any zone-less time as UTC. Checked in node in a non-UTC zone: before, 3 hours ago showed as 4.
+
+## Run 315: left-out libraries, and the log download
+Left-out libraries are stored by id (so a renamed library stays left out), parsed in either GUID form, and a video in
+several libraries is made if any of them is on. Nothing wrong there. The log's "Download" fetched the same last 300
+lines the page shows, not much use for a bug report. It now gets the whole log: the rolled files oldest first
+(asubz.log.2, .1), then asubz.log (up to size × (backups + 1), 15 MB with the defaults). Test: the order, a half-rolled
+file left out, and the page's view still 300 lines.

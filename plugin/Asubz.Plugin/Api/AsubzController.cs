@@ -187,12 +187,12 @@ public sealed class AsubzController : ControllerBase
     /// <summary>The end of asubz.log, for the settings page.</summary>
     [HttpGet("Log")]
     [Produces("text/plain")]
-    public ActionResult<string> GetLog()
+    public ActionResult<string> GetLog([FromQuery] bool all = false)
     {
         if (Logging.AsubzLog.Instance is not { } log) return Content("(no Asubz log: Jellyfin's log folder is not known)", "text/plain");
         try
         {
-            var text = log.Tail();
+            var text = all ? log.All() : log.Tail();   // all: the whole log with its rolled files, for "Download"
             return Content(text.Length > 0 ? text : "(the log is empty)", "text/plain");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

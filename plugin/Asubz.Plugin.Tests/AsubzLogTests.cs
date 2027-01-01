@@ -109,6 +109,23 @@ public class AsubzLogTests
         Assert.Contains("after it is closed", log.Tail());
     }
 
+    [Fact]   // run 315: "Download" gave only the last 300 lines
+    public void All_gives_the_rolled_files_oldest_first_then_the_current_one()
+    {
+        var log = NewLog();
+        Assert.Equal("", log.All());
+        File.WriteAllText(log.FilePath + ".2", "oldest\n");
+        File.WriteAllText(log.FilePath + ".1", "older\n");
+        File.WriteAllText(log.FilePath + ".rolling", "half-rolled\n");   // not a numbered backup
+        for (var i = 0; i < 400; i++) log.Info("line " + i);
+        var all = log.All();
+        Assert.StartsWith("oldest\nolder\n", all);
+        Assert.Contains("line 0", all);
+        Assert.Contains("line 399", all);
+        Assert.DoesNotContain("half-rolled", all);
+        Assert.DoesNotContain("line 0\n", log.Tail() + "\n");   // the page's view stays 300 lines
+    }
+
     [Fact]
     public void Tail_returns_the_last_lines()
     {

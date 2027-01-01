@@ -1095,7 +1095,7 @@
             if (open) { q('#AsubzLogView').scrollTop = 1e9; loadLog(); }
         });
         q('#AzLogDownload').addEventListener('click', function () {
-            ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('Asubz/Log'), dataType: 'text' }).then(function (text) {
+            ApiClient.ajax({ type: 'GET', url: ApiClient.getUrl('Asubz/Log', { all: true }), dataType: 'text' }).then(function (text) {
                 var a = document.createElement('a');
                 a.href = URL.createObjectURL(new Blob([text || ''], { type: 'text/plain' }));
                 a.download = 'asubz.log'; document.body.appendChild(a); a.click();
