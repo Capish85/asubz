@@ -3595,3 +3595,11 @@ ignored. With "Wait while someone is watching" on (the default) the work itself 
 option's hint says; the Overview summary said "readied while watching" regardless. It now says "once playback
 stops" when that option is on. Whether the next episode should be made during playback is a trade-off against a
 smooth stream, left as it is.
+
+## Run 337: the SRT writer
+Lines go out in start order, empty lines inside a cue are dropped (a blank line would end the cue early), and a cue
+with no length to the millisecond is left out. Timestamp had no floor: a time before zero came out as
+"00:00:00,-200", which players reject. The timing fix clamps its results, but a line copied or shifted elsewhere had
+nothing stopping it. Times before zero are now written as zero, and a line wholly before the start then has no length
+and is left out. Test: a cue before the start is dropped, one across it starts at 00:00:00,000, and no minus sign is
+written.

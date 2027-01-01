@@ -169,7 +169,8 @@ public static class Srt
 
     public static string Timestamp(double t)
     {
-        var ms = (long)Math.Round(t * 1000, MidpointRounding.ToEven);
+        // a time before the start (a shifted or copied line) would come out as "00:00:00,-200", which players reject (run 337)
+        var ms = Math.Max(0, (long)Math.Round(t * 1000, MidpointRounding.ToEven));
         var h = ms / 3600000; ms %= 3600000;
         var m = ms / 60000; ms %= 60000;
         var s = ms / 1000; ms %= 1000;
