@@ -3571,3 +3571,11 @@ when changed. The caller turns a damaged-data error into "the download is fetche
 as JSON (or lacked a field) threw a JSON or missing-key error instead, which went past that: each video failed in
 turn and the bad download was never fetched again. Those now count as a damaged header. Test: a cut-off header gives
 the damaged-data error and leaves no .tmp.
+
+## Run 334: number settings out of range
+On the server every number is held in range where it is used: threads at most the CPU's cores, hours clamped to 0-23,
+the log size at least 1 MB and backups 0-20, the run limit in hours (run 266), a per-run limit of 0 meaning none. On
+the page, a number above int.MaxValue (a run limit of 99999999999, say) went into the settings as it was, Jellyfin
+refused the whole save, and nothing on the page said so: it kept "Unsaved changes". Numbers are now capped at
+int.MaxValue, and a save Jellyfin refuses says "Not saved" and to try again. Checked the parsing in node (huge, negative,
+text, empty).

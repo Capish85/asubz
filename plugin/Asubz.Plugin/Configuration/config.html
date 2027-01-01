@@ -662,7 +662,9 @@
         var searchTypes = 'Movie,Series,Season,Episode', qualityList = [], qualityFilter = 'all';
         function q(s) { return page.querySelector(s); }
         function all(s) { return Array.prototype.slice.call(page.querySelectorAll(s)); }
-        function intOr0(sel) { var v = parseInt(q(sel).value, 10); return isNaN(v) || v < 0 ? 0 : v; }
+        // at most int.MaxValue: a larger number made Jellyfin refuse the whole save, without a word on the page (run 334)
+        function saveFailed() { Dashboard.alert({ title: 'Not saved', message: 'Jellyfin did not take the settings; they are still on the page, so try Save again.' }); }
+        function intOr0(sel) { var v = parseInt(q(sel).value, 10); return isNaN(v) || v < 0 ? 0 : Math.min(v, 2147483647); }
         function hour(sel) { return Math.min(23, intOr0(sel)); }
         // quotes too (run 161): safe inside an attribute as well as between tags
         function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
@@ -1155,8 +1157,8 @@
                 ApiClient.updatePluginConfiguration(pluginId, c).then(function (r) {
                     saved = c;
                     Dashboard.processPluginConfigurationUpdateResult(r); dirty(false); summary(); if (then) then();
-                });
-            });
+                }, saveFailed);
+            }, saveFailed);
         }
         function submitSave() {
             save(function () {
