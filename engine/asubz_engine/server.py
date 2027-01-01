@@ -8,7 +8,7 @@ GET    /v1/health
 Optional auth: set ASUBZ_API_KEY and send header X-Api-Key.
 """
 from __future__ import annotations
-import hmac, os, queue, shutil, tempfile, threading, time, uuid, traceback
+import hmac, os, queue, re, shutil, tempfile, threading, time, uuid, traceback
 from pathlib import Path
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import PlainTextResponse
@@ -92,7 +92,7 @@ async def create(file: UploadFile = File(...), targets: str = Form("sv,es"), x_a
     _auth(x_api_key)
     tg = tuple(t for t in (x.strip() for x in targets.split(",")) if t)
     if any(t not in VALID for t in tg): raise HTTPException(400, f"targets must be from {sorted(VALID)}")
-    jid = uuid.uuid4().hex; dst = WORK / f"{jid}{Path(file.filename or 'a').suffix[:8]}"
+    jid = uuid.uuid4().hex; dst = WORK / f"{jid}{_suffix(file.filename)}"
     await run_in_threadpool(_save_upload, file, dst)   # don't block the event loop while copying a large upload
     with lock:
         _prune()
@@ -100,6 +100,12 @@ async def create(file: UploadFile = File(...), targets: str = Form("sv,es"), x_a
                          cancel=threading.Event(), language=None, srt={}, cues={}, error=None)
         q.put(jid)
     return {"id": jid}
+
+def _suffix(name: str | None) -> str:
+    """The upload's extension (".srt" means only translate), letters and digits only: a name like "a.srt:x" made an NTFS
+    alternate data stream on Windows, and its empty base file was left behind (run 320)."""
+    s = Path(name or "a").suffix
+    return s if re.fullmatch(r"\.[A-Za-z0-9]{1,7}", s) else ""
 
 def _save_upload(file: UploadFile, dst: Path):
     try:

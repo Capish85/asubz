@@ -148,3 +148,15 @@ def test_health_says_503_when_the_worker_has_stopped(monkeypatch, tmp_path):
         def is_alive(self): return False
     monkeypatch.setattr(srv, "WORKER", Dead())
     assert TestClient(srv.app).get("/v1/health").status_code == 503
+
+
+def test_upload_extension_is_plain_letters_and_digits(monkeypatch, tmp_path):
+    # run 320: "a.srt:x" wrote an NTFS alternate data stream on Windows and left an empty file
+    srv = _server(monkeypatch, tmp_path, None)
+    assert srv._suffix("Film.en.srt") == ".srt"
+    assert srv._suffix("audio.FLAC") == ".FLAC"
+    assert srv._suffix("a.srt:x") == ""
+    assert srv._suffix("a.s r t") == ""
+    assert srv._suffix("noext") == ""
+    assert srv._suffix(None) == ""
+    assert srv._suffix("a.verylongext") == ""

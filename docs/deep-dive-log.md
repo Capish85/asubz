@@ -3463,3 +3463,11 @@ left for the next run (and Jellyfin asked to read it again when it had no stream
 left out rather than stopping the run; an engine outage ends it as failed with the reason on the dashboard. A video
 deleted mid-run counts as a failure, and its entry leaves the failure list 30 days after the file is gone (NoteMoved).
 Nothing to fix.
+
+## Run 320: the engine's jobs and uploads
+A job cancelled while queued has its upload removed unprocessed; a failed or dropped upload leaves no partial file;
+uploads left by a crash are swept when the engine starts; anything a GPU library raises fails that job, not the worker;
+finished jobs are forgotten after 24 hours or when the plugin deletes them. One gap: the upload's extension came from
+the client's file name unchecked (".srt" means only translate). On Windows "a.srt:x" wrote an NTFS alternate data
+stream and left an empty file behind. Now only letters and digits, 1 to 7 of them, are kept; anything else gets no
+extension. The plugin's names (.flac, .srt) are unchanged. Engine test for the names.
