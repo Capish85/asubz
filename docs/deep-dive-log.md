@@ -3493,3 +3493,10 @@ Over the whole library the task checks each video's file, failure record, librar
 check catch and leave the video out). One unguarded call: the start-of-run clean-up of subtitles that read like
 another language looks each video up and refreshes it, and a throw there ended the run. Now it is logged and the
 video stays listed until Jellyfin's next scan. No test: the whole run has no harness, and the guard is a plain catch.
+
+## Run 324: a refused refresh counted a finished video as failed
+The refresh that tells Jellyfin about new files comes after they are written, inside the same try as the work: a
+refresh Jellyfin refused (shutting down, say) made the nightly run count the video as failed, the queue log
+"auto-processing failed" and Generate now "generating now failed", though its subtitles were there. Refresh and
+ReadAgain now never throw: a refusal is a warning in asubz.log, and Jellyfin's next scan lists the files. This also
+covers run 323's spot. Test: a provider manager that throws, both calls made, neither throws.

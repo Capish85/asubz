@@ -13,18 +13,28 @@ public sealed class ItemRefresher
 
     public ItemRefresher(IProviderManager providers, IFileSystem fs) { _providers = providers; _fs = fs; }
 
-    public void Refresh(BaseItem item) =>
-        _providers.QueueRefresh(item.Id, new MetadataRefreshOptions(new DirectoryService(_fs))
+    /// <summary>Queues the refresh. Never throws: it comes after the subtitles are written, and a refresh Jellyfin refused
+    /// counted the finished video as failed (the nightly count, the queue's "auto-processing failed"; run 324). The files
+    /// are there either way and Jellyfin's next scan lists them.</summary>
+    public void Refresh(BaseItem item) => Queue(item, new MetadataRefreshOptions(new DirectoryService(_fs))
         {
             MetadataRefreshMode = MetadataRefreshMode.Default,
             ImageRefreshMode = MetadataRefreshMode.None,
         }, RefreshPriority.High);
 
+    private void Queue(BaseItem item, MetadataRefreshOptions options, RefreshPriority priority)
+    {
+        try { _providers.QueueRefresh(item.Id, options, priority); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Logging.AsubzLog.Instance?.Warn($"Asubz: {item.Path}: Jellyfin didn't take the refresh ({e.Message}); its next scan lists the new files");
+        }
+    }
+
     /// <summary>Has Jellyfin read the video file again (its streams), keeping the metadata and images it has: Jellyfin's
     /// "search for missing metadata". For a video Jellyfin lists no streams for: the usual refresh only reads a file again
     /// when it changed, so such a video was passed over every night (run 264).</summary>
-    public void ReadAgain(BaseItem item) =>
-        _providers.QueueRefresh(item.Id, new MetadataRefreshOptions(new DirectoryService(_fs))
+    public void ReadAgain(BaseItem item) => Queue(item, new MetadataRefreshOptions(new DirectoryService(_fs))
         {
             MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
             ImageRefreshMode = MetadataRefreshMode.None,

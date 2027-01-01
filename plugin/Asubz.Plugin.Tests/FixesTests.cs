@@ -234,6 +234,20 @@ public class VersionTests
         Assert.Equal(new[] { main.Id, alt.Id, linked.Id }, ItemRefresher.WithVersions(main, lib.Object).Select(i => i.Id));
     }
 
+    [Fact]   // run 324: a refresh Jellyfin refused counted the video, its subtitles written, as failed
+    public void A_refresh_jellyfin_refuses_does_not_throw()
+    {
+        var providers = new Mock<MediaBrowser.Controller.Providers.IProviderManager>();
+        providers.Setup(p => p.QueueRefresh(It.IsAny<Guid>(), It.IsAny<MediaBrowser.Controller.Providers.MetadataRefreshOptions>(),
+            It.IsAny<MediaBrowser.Controller.Providers.RefreshPriority>())).Throws(new InvalidOperationException("shutting down"));
+        var r = new ItemRefresher(providers.Object, new Mock<MediaBrowser.Model.IO.IFileSystem>().Object);
+        var film = new Movie { Id = Guid.NewGuid(), Path = "/m/Film.mkv" };
+        r.Refresh(film);
+        r.ReadAgain(film);
+        providers.Verify(p => p.QueueRefresh(film.Id, It.IsAny<MediaBrowser.Controller.Providers.MetadataRefreshOptions>(),
+            It.IsAny<MediaBrowser.Controller.Providers.RefreshPriority>()), Times.Exactly(2));
+    }
+
     [Fact]   // run 322: one lookup that threw ended the nightly run before its first video
     public void A_version_that_cannot_be_looked_up_is_left_out()
     {
