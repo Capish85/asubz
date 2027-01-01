@@ -3500,3 +3500,10 @@ refresh Jellyfin refused (shutting down, say) made the nightly run count the vid
 "auto-processing failed" and Generate now "generating now failed", though its subtitles were there. Refresh and
 ReadAgain now never throw: a refusal is a warning in asubz.log, and Jellyfin's next scan lists the files. This also
 covers run 323's spot. Test: a provider manager that throws, both calls made, neither throws.
+
+## Run 325: writing subtitle files
+WriteSubtitleAsync writes a .tmp, flushes it to the disk, then renames it without replacing anything; a file already
+there is left as it is; a media folder that refuses the write (read-only share or volume) sends it to Jellyfin's
+metadata folder for the item; ProcessAsync's finally removes any .tmp left in either place; the record of what was
+written is saved through the guarded state file. A file that appears between the check and the rename makes the
+rename fail and the video count as failed once, which is the safe side. Nothing to fix.
