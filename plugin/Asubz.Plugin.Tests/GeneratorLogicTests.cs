@@ -322,6 +322,19 @@ public class BuiltInOnlySkipTests
     }
 
     [Fact]
+    public void Failure_messages_are_capped_per_hour_with_a_note_on_the_last()
+    {
+        // run 326: a share that drops mid-run fails every video after it, one message each
+        var n = new Notifier(new Moq.Mock<System.Net.Http.IHttpClientFactory>().Object, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        var t0 = new DateTime(2026, 12, 23, 20, 0, 0, DateTimeKind.Utc);
+        var got = Enumerable.Range(0, 15).Select(i => n.FailedDue(t0.AddMinutes(i))).ToList();
+        Assert.Equal(Enumerable.Repeat(Notifier.Due.Send, Notifier.FailedPerHour - 1), got.Take(Notifier.FailedPerHour - 1));
+        Assert.Equal(Notifier.Due.Last, got[Notifier.FailedPerHour - 1]);
+        Assert.All(got.Skip(Notifier.FailedPerHour), d => Assert.Equal(Notifier.Due.Hold, d));
+        Assert.Equal(Notifier.Due.Send, n.FailedDue(t0.AddMinutes(61)));   // the first has left the hour
+    }
+
+    [Fact]
     public void A_stop_is_told_once_per_reason_and_messages_fit_discord_without_pinging()
     {
         var s = System.Text.Json.JsonSerializer.SerializeToElement(Notifier.Body("stopped", "", "", System.Array.Empty<string>(), "not enough disk space"));

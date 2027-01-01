@@ -81,9 +81,35 @@ public sealed class Notifier
         });
     }
 
+    /// <summary>At most this many "failed" messages an hour: a share that drops mid-run fails every video after it with
+    /// the same error, one message each (Discord refuses past about 30 a minute; run 326).</summary>
+    public const int FailedPerHour = 10;
+
+    private readonly Queue<DateTime> _failed = new();
+
+    /// <summary>Send, send the last one with a note that more are held back, or hold this one back.</summary>
+    public enum Due { Send, Last, Hold }
+
+    public Due FailedDue(DateTime nowUtc)
+    {
+        lock (_failed)
+        {
+            while (_failed.Count > 0 && nowUtc - _failed.Peek() >= TimeSpan.FromHours(1)) _failed.Dequeue();
+            if (_failed.Count >= FailedPerHour) return Due.Hold;
+            _failed.Enqueue(nowUtc);
+            return _failed.Count == FailedPerHour ? Due.Last : Due.Send;
+        }
+    }
+
     public void Send(string? url, string evt, BaseItem item, IReadOnlyCollection<string> languages, string? error = null)
     {
         if (string.IsNullOrWhiteSpace(url) || EngineClient.UrlProblem(url) is not null) return;
+        var due = evt == "failed" ? FailedDue(DateTime.UtcNow) : Due.Send;
+        if (due == Due.Hold) return;
+        if (due == Due.Last)
+            // the error shortened first, so the note isn't what the length limit cuts off
+            error = (error is { Length: > 1200 } ? error[..1200] + "…" : error)
+                + " (more failures within the hour are not sent; see the settings page, Maintenance → Failed items)";
         var body = Body(evt, Label(item), item.Path, languages, error);
         _ = Task.Run(async () =>
         {

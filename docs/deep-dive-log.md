@@ -3507,3 +3507,11 @@ there is left as it is; a media folder that refuses the write (read-only share o
 metadata folder for the item; ProcessAsync's finally removes any .tmp left in either place; the record of what was
 written is saved through the guarded state file. A file that appears between the check and the rename makes the
 rename fail and the video count as failed once, which is the safe side. Nothing to fix.
+
+## Run 326: failure messages to the webhook
+"Stopped" messages were already limited to once per reason every 6 hours; "could not make subtitles" messages had no
+limit. A share that drops mid-run fails every video after it with the same error, one message each, and Discord
+refuses past about 30 a minute. Now at most 10 failure messages go out in any hour; the tenth says more are held back
+and where to see them (Maintenance → Failed items), with the error shortened so the length limit doesn't cut the
+note. "Written" messages are not limited. The settings page says so. Test: 15 failures in 15 minutes give 9 sent,
+the tenth with the note, 5 held; an hour after the first, one is sent again.
