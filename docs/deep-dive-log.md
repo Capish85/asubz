@@ -3515,3 +3515,10 @@ refuses past about 30 a minute. Now at most 10 failure messages go out in any ho
 and where to see them (Maintenance → Failed items), with the error shortened so the length limit doesn't cut the
 note. "Written" messages are not limited. The settings page says so. Test: 15 failures in 15 minutes give 9 sent,
 the tenth with the note, 5 held; an hour after the first, one is sent again.
+
+## Run 327: the page's numbers against the code
+The hints match the code for the failure limit (3), the quality bands (under 4 % good, over 8 % worth a look), the
+engine retry (every 10 minutes for 6 hours), a silent player (10 minutes), resuming (within a minute) and the new
+failure-message cap. Out of date since Cohere became the automatic choice: the overview said the first video downloads
+"about 870 MB" (Parakeet's sets), and the README asked for 1 GB of disk and 1.5 GB of RAM. Cohere is about 3 GB on
+disk and 1 GB more memory. Both now give the two figures and which one applies.

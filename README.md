@@ -43,7 +43,7 @@ Design, decisions and benchmark numbers: [DESIGN.md](DESIGN.md).
 ## Requirements
 - Jellyfin **12.x** (built against the 12.0 API, `targetAbi` 12.0.0.0) on Linux x64/arm64, Windows x64 or macOS arm64
   (Jellyfin's official Docker images included).
-- About 1 GB of free disk for the models and 1.5 GB of RAM while a film is transcribed.
+- Free disk for the models: about 1 GB with Parakeet, 3 GB with Cohere (the automatic choice with 8 GB of memory or more); RAM while a film is transcribed: about 1.5 GB with Parakeet, 2.5 GB with Cohere.
 
 ## Install
 1. Dashboard → Plugins → **Repositories** (manage repositories) → add
