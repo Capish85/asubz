@@ -92,7 +92,7 @@ public sealed class AsubzController : ControllerBase
         {
             running = t.State == MediaBrowser.Model.Tasks.TaskState.Running,
             progress = t.CurrentProgress,
-            lastEndUtc = t.LastExecutionResult?.EndTimeUtc,
+            lastEndUtc = t.LastExecutionResult is { } r ? DateTime.SpecifyKind(r.EndTimeUtc, DateTimeKind.Utc) : (DateTime?)null,   // sent with its Z
             lastStatus = t.LastExecutionResult?.Status.ToString(),
         };
     }

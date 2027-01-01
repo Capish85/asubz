@@ -671,6 +671,8 @@
         function urlProblem(u) { return /^https?:\/\/[^\s\/]+/i.test((u || '').trim()) ? null : 'The Engine URL must look like http://192.168.1.20:8765'; }
         function ago(iso) {
             if (!iso) return 'never';
+            // every time Asubz sends is UTC: one without a zone would otherwise be read as local time (run 314)
+            if (typeof iso === 'string' && /T\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(iso)) iso += 'Z';
             var s = (Date.now() - new Date(iso).getTime()) / 1000;
             if (isNaN(s)) return '';
             if (s < 90) return 'just now';

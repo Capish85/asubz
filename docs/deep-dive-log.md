@@ -3422,3 +3422,9 @@ Every listener is attached once per page load; the 5-second refresh stops when J
 handler only acts while the page is shown; saving reads the settings again first. One waste: a background browser tab
 still asked for the status every 5 seconds, and for the whole log when it was open. Now a hidden tab asks nothing and
 catches up the moment it is shown again. Checked in the local preview that the status still fills in.
+
+## Run 314: "13 hours ago" and time zones
+Start (Generate now, and the first video of Make again or Generate missing) never refuses, so no caller loses an
+answer. The page's "ago" texts (the nightly task's last run) parse the server's time; one sent without a zone is
+read by browsers as local time, so it was off by the browser's UTC offset. The server now marks the task's time as
+UTC, and the page reads any zone-less time as UTC. Checked in node in a non-UTC zone: before, 3 hours ago showed as 4.
