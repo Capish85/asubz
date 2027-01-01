@@ -3486,3 +3486,10 @@ reads the file's streams again and keeps the metadata and images. Both right. Wi
 runs over every video in the library to find other versions (1080p and 4K files shown as one film), looked each
 version up unguarded: one lookup that threw ended the run before its first video. A version that can't be looked up
 is now left out. Test: a throwing lookup for one version, the linked version still found.
+
+## Run 323: the nightly task's other per-video checks
+Over the whole library the task checks each video's file, failure record, library and missing languages: all guarded
+(File.Exists doesn't throw, the failure store's file stamp and save are guarded, the library check and the missing
+check catch and leave the video out). One unguarded call: the start-of-run clean-up of subtitles that read like
+another language looks each video up and refreshes it, and a throw there ended the run. Now it is logged and the
+video stays listed until Jellyfin's next scan. No test: the whole run has no harness, and the guard is a plain catch.

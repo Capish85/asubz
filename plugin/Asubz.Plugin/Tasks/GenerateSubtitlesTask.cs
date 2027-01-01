@@ -65,7 +65,10 @@ public sealed class GenerateSubtitlesTask : IScheduledTask
             _generator.Failures.RecordPermanent(video, why);
             _log.LogInformation("Asubz: {Path}: removed our subtitles, {Reason}", video, why);
             // Jellyfin's watcher is told to look away (QuietPaths), so the video is refreshed here to drop the subtitles
-            if (_library.FindByPath(video, false) is { } gone) _refresher.Refresh(gone);
+            // a lookup or refresh that throws only leaves the old entry listed until Jellyfin's next scan; it ended the
+            // run before its first video (run 323)
+            try { if (_library.FindByPath(video, false) is { } gone) _refresher.Refresh(gone); }
+            catch (Exception e) when (e is not OperationCanceledException) { _log.LogDebug(e, "Asubz: could not refresh {Path}", video); }
         }
 
         var candidates = _library.GetItemList(new InternalItemsQuery
