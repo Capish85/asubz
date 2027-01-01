@@ -3454,3 +3454,12 @@ The next episode is the first after the playing one's last number (a double-epis
 then episode order, across into the next season; another copy of the same episode and specials are not "next"; it
 is queued only with new videos on, its library in, not skipped for failures and missing a language, and without the
 settle wait. All right. A doc comment of WantsNextEpisode had drifted onto NextEpisode; moved back.
+
+## Run 319: the nightly task's loop
+Read GenerateSubtitlesTask end to end. Newest additions first, a season in path order; the per-run limit takes the
+newest; the run limit also ends a wait for the allowed hours (or a Pause); libraries left out and an engine switched
+during the run apply from the next video; a video stopped for someone watching is redone; a video not ready yet is
+left for the next run (and Jellyfin asked to read it again when it had no streams); one unreadable video is logged and
+left out rather than stopping the run; an engine outage ends it as failed with the reason on the dashboard. A video
+deleted mid-run counts as a failure, and its entry leaves the failure list 30 days after the file is gone (NoteMoved).
+Nothing to fix.
