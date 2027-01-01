@@ -75,7 +75,10 @@ public static class SubtitleCheck
         var res = new List<Finding>();
         foreach (var f in found)
         {
-            var item = library.FindByPath(f.Media, false);
+            // a video Jellyfin can't look up is kept as it is: the lookup that threw broke the whole check (run 328)
+            MediaBrowser.Controller.Entities.BaseItem? item;
+            try { item = library.FindByPath(f.Media, false); }
+            catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException) { item = null; }
             var candidate = item is not null && SubtitleGenerator.IsCandidate(item);
             if (WouldBeRemade(f.Lang, cfg, candidate, candidate && Libraries.Included(item!, library, cfg.ExcludedLibraries),
                     generator.Failures.ShouldSkip(f.Media, cfg.UseRemoteEngine, cfg.TranscribeOtherLanguages)))

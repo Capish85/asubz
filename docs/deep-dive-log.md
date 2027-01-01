@@ -3522,3 +3522,12 @@ engine retry (every 10 minutes for 6 hours), a silent player (10 minutes), resum
 failure-message cap. Out of date since Cohere became the automatic choice: the overview said the first video downloads
 "about 870 MB" (Parakeet's sets), and the README asked for 1 GB of disk and 1.5 GB of RAM. Cohere is about 3 GB on
 disk and 1 GB more memory. Both now give the two figures and which one applies.
+
+## Run 328: "Check and remake"
+The check reads only files that are still as Asubz wrote them, flags damage (no lines, a line ending before it starts,
+lines out of order) and files made before the guards of 0.5.8.0 or set aside by mistake before 0.6.5, and keeps those
+that wouldn't be made again (language off, library unticked, video skipped). Two unguarded library lookups: one in
+Remakeable, used by the Check button and the task, where a throw broke the whole check; one in the task after removing
+the files, before it queued the nightly task, so a throw there left the videos without their removed subtitles until
+the next night. Now a video that can't be looked up is kept as it is, the nightly task is queued first, and the
+refreshes are guarded. Test: two findings, one lookup throws, the other is still remade.

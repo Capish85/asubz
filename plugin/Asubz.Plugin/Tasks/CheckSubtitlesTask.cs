@@ -47,11 +47,13 @@ public sealed class CheckSubtitlesTask : IScheduledTask
             }
             progress.Report(100.0 * (i + 1) / Math.Max(1, found.Count));
         }
+        _log.LogInformation("Asubz: checked the subtitles Asubz made: {Removed} removed to be made again, for {Videos} video(s)", removed, videos.Count);
+        // queued first: a lookup below that threw left the videos without their removed files until the next night (run 328)
+        if (removed > 0) _tasks.QueueIfNotRunning<GenerateSubtitlesTask>();
         // the video's listing drops the removed files now, not only once the new ones are written
         foreach (var v in videos)
-            if (_library.FindByPath(v, false) is { } item) _refresher.Refresh(item);
-        _log.LogInformation("Asubz: checked the subtitles Asubz made: {Removed} removed to be made again, for {Videos} video(s)", removed, videos.Count);
-        if (removed > 0) _tasks.QueueIfNotRunning<GenerateSubtitlesTask>();
+            try { if (_library.FindByPath(v, false) is { } item) _refresher.Refresh(item); }
+            catch (Exception e) when (e is not OperationCanceledException) { _log.LogDebug(e, "Asubz: could not refresh {Path}", v); }
         return Task.CompletedTask;
     }
 }
