@@ -3442,3 +3442,9 @@ the allowed-hours check, the English-file timing fix and its kept original hold 
 video (.srt, or .sup for Blu-ray image subtitles) was read into memory whole, whatever its size, so a huge file with a
 subtitle's name would take the shared server's memory. Past 50 MB for an .srt or 1 GB for a .sup it is now skipped as
 unreadable ("too large to be a subtitle file"), and the video is transcribed instead. Test with a sparse 50 MB file.
+
+## Run 317: secrets in the logs
+Looked for the webhook address (a Discord or Slack webhook's path is its password) and the engine key in log lines.
+The notifier logs only the status code of a refusal or the network error, which names the host, not the path;
+HttpClient's own request lines are below Jellyfin's default level for System. The engine key goes in the X-Api-Key
+header, is never logged by the plugin or the engine, and the engine compares it in constant time. Nothing to fix.
