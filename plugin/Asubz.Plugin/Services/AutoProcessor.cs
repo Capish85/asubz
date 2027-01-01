@@ -111,7 +111,6 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         }
     }
 
-    /// <summary>Only with automatic work on: someone who switched that off asked for no work behind their back.</summary>
     // null in tests that build the queue without one; a helper, so the field isn't taken as maybe null after it
     private static void ReadAgain(ItemRefresher? refresher, BaseItem item) => refresher?.ReadAgain(item);
 
@@ -121,6 +120,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
     public static bool StillWanted(PluginConfiguration cfg, bool remake, bool libraryIncluded) =>
         remake || (cfg.AutoProcessNewItems && libraryIncluded);
 
+    /// <summary>Only with automatic work on: someone who switched that off asked for no work behind their back.</summary>
     public static bool WantsNextEpisode([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] PluginConfiguration? cfg) => cfg is { AutoProcessNewItems: true, QueueNextEpisode: true };
 
     /// <summary>The episode after <paramref name="ep"/> in its series (season, then episode number; specials left out).</summary>

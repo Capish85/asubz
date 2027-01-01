@@ -3448,3 +3448,9 @@ Looked for the webhook address (a Discord or Slack webhook's path is its passwor
 The notifier logs only the status code of a refusal or the network error, which names the host, not the path;
 HttpClient's own request lines are below Jellyfin's default level for System. The engine key goes in the X-Api-Key
 header, is never logged by the plugin or the engine, and the engine compares it in constant time. Nothing to fix.
+
+## Run 318: "Get the next episode ready"
+The next episode is the first after the playing one's last number (a double-episode file covers both), in season
+then episode order, across into the next season; another copy of the same episode and specials are not "next"; it
+is queued only with new videos on, its library in, not skipped for failures and missing a language, and without the
+settle wait. All right. A doc comment of WantsNextEpisode had drifted onto NextEpisode; moved back.
