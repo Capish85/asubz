@@ -3586,3 +3586,12 @@ each once (a scan sends several events per item), and past 20 in 30 minutes the 
 ItemUpdated requeues a video replaced in place (Radarr/Sonarr keep the name) only when one of our subtitles belongs to
 the old file; our own refresh after writing lands there and finds nothing. Jellyfin catches a handler's error itself,
 so neither can disturb a scan. Run 334's commit passed CI (checked once the API limit reset). Nothing to fix.
+
+## Run 336: the next episode
+When an episode starts playing, the one after it (season then number; another copy of the same episode, the rest of
+a double-episode file and specials don't count) is queued without the settle wait, if automatic work and the option
+are on, its library is ticked, it hasn't failed for good and it lacks subtitles; one lookup error is logged and
+ignored. With "Wait while someone is watching" on (the default) the work itself waits until playback stops, as the
+option's hint says; the Overview summary said "readied while watching" regardless. It now says "once playback
+stops" when that option is on. Whether the next episode should be made during playback is a trade-off against a
+smooth stream, left as it is.

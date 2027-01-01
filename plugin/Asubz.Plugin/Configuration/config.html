@@ -842,7 +842,7 @@
                 .concat((c.MoreLanguages || []).map(function (l) { return langNames[l] || l; }));
             var engine = c.UseRemoteEngine ? 'Separate GPU engine at ' + c.EngineUrl
                 : 'Built-in, on this server\'s CPU' + (health && health.builtIn ? ' (' + (health.speech === 'cohere' ? 'Cohere' : 'Parakeet') + ', ' + health.threads + ' threads)' : '');
-            var auto = c.AutoProcessNewItems ? 'Made automatically' + (c.QueueNextEpisode ? ', next episode readied while watching' : '') : 'Off (only the nightly task and Generate now)';
+            var auto = c.AutoProcessNewItems ? 'Made automatically' + (c.QueueNextEpisode ? (c.PauseWhilePlaying ? ', next episode readied once playback stops' : ', next episode readied while watching') : '') : 'Off (only the nightly task and Generate now)';
             var gate = [c.PauseWhilePlaying ? 'waits while someone watches' : '', c.UseTimeWindow ? 'only ' + ('0' + c.WindowStartHour).slice(-2) + ':00-' + ('0' + c.WindowEndHour).slice(-2) + ':00' : ''].filter(Boolean).join(', ') || 'Any time';
             var t = status && status.task;
             var rows = [
