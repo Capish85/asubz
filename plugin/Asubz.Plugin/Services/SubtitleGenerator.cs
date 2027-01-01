@@ -1279,12 +1279,18 @@ public sealed class SubtitleGenerator : IDisposable
     /// load stops the run instead of counting as a failure of every video (three runs of that marked the whole library as
     /// failed): damaged files (checked against their SHA-256) are removed so the next run downloads them again; intact
     /// ones are kept, so a different cause doesn't mean a fresh download every run (run 48).</summary>
+    /// <summary>An error that says the model's files won't load. A damaged vocab.json or config.json (the translation
+    /// models, Cohere) throws a JSON error: that wasn't one, and it failed each video instead of stopping the run (run 332).</summary>
+    public static bool ModelLoadFailed(Exception e) =>
+        e is Microsoft.ML.OnnxRuntime.OnnxRuntimeException or InvalidDataException or FormatException or System.Text.Json.JsonException
+            or KeyNotFoundException;
+
     private T Load<T>(string what, string dir, ModelStore.ModelSet set, Func<T> create)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         T made;
         try { made = LowPriority.CreateLowered(create); }
-        catch (Exception e) when (e is Microsoft.ML.OnnxRuntime.OnnxRuntimeException or InvalidDataException or FormatException)
+        catch (Exception e) when (ModelLoadFailed(e))
         {
             var damaged = ModelStore.RemoveDamaged(dir, set);
             if (set == CohereModel.Files) damaged.AddRange(CohereModel.RemoveDamagedBuilt(dir));

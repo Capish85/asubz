@@ -3555,3 +3555,11 @@ each file goes to a .part, resumes with an HTTP range, starts over when the serv
 doesn't verify, stops at the pinned size, is checked against its SHA-256, flushed to the disk and then renamed; a
 read that delivers nothing for the stall limit is a timeout; interruptions are retried with a growing pause; one
 download at a time. Nothing to fix.
+
+## Run 332: a model that won't load
+Loading a model that fails stops the run (EngineUnavailable) and removes the files that fail their SHA-256, so the next
+run fetches them again, instead of counting the failure against every video (run 48: three runs of that marked the
+whole library as failed). That held for ONNX, data and number-format errors. A damaged config.json or vocab.json (the
+translation models and Cohere parse them) throws a JSON error or a missing-field error, which went past: each video
+failed in turn. Both now count as a model that won't load. Test: the translation model's loader on a cut-off and on an
+empty config.json; a share error is still not the model's.
