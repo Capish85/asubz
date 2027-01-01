@@ -3471,3 +3471,11 @@ finished jobs are forgotten after 24 hours or when the plugin deletes them. One 
 the client's file name unchecked (".srt" means only translate). On Windows "a.srt:x" wrote an NTFS alternate data
 stream and left an empty file behind. Now only letters and digits, 1 to 7 of them, are kept; anything else gets no
 extension. The plugin's names (.flac, .srt) are unchanged. Engine test for the names.
+
+## Run 321: the plugin's side of the separate engine
+The engine job is deleted on every way out (done, failed, timed out, cancelled, a result that can't be fetched); one
+dropped status poll is retried; waiting in the engine's queue doesn't count toward the job's time limit; the engine's
+own trouble (GPU memory, models, disk) stops the run without blaming the file. One mix-up: fetching a finished job's
+subtitles in a language it didn't make answers 404 "language not produced", and every 404 was taken as "the engine no
+longer knows this job (was it restarted?)", which stops the whole run. Now that answer fails only the video (and, for
+the video's own English subtitles, falls back to sending the audio as other job failures do). Test with both 404s.

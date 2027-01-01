@@ -199,7 +199,14 @@ public sealed class EngineClient
     public Task<string> GetSrtAsync(string id, string lang, CancellationToken ct) => Transport(async () =>
     {
         using var cts = Short(ct);
-        return await _http.GetStringAsync($"v1/jobs/{id}/srt/{lang}", cts.Token).ConfigureAwait(false);
+        using var r = await _http.GetAsync($"v1/jobs/{id}/srt/{lang}", cts.Token).ConfigureAwait(false);
+        // the job is known but made no file in this language: this video's trouble, not a restarted engine, which
+        // would stop the whole run (run 321)
+        if (r.StatusCode == System.Net.HttpStatusCode.NotFound
+            && (await r.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false)).Contains("language not produced", StringComparison.Ordinal))
+            throw new InvalidOperationException($"engine job failed: it made no {Local.Languages.Name(lang)} subtitles");
+        r.EnsureSuccessStatusCode();
+        return await r.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
     }, ct);
 
     public async Task DeleteAsync(string id)

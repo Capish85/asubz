@@ -17,6 +17,23 @@ public class DeepDive8Tests
         }
     }
 
+    private sealed class NotFound(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent(body) });
+    }
+
+    [Fact]   // run 321: a language the job didn't make is the video's trouble; a job the engine forgot stops the run
+    public async Task A_missing_language_fails_the_video_and_a_forgotten_job_stops_the_run()
+    {
+        var lang = new EngineClient(new HttpClient(new NotFound("{\"detail\":\"language not produced\"}")), "http://engine:8765", "", NullLogger.Instance);
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => lang.GetSrtAsync("job", "sv", CancellationToken.None));
+        Assert.StartsWith("engine job failed", e.Message);
+        Assert.Contains("Swedish", e.Message);
+        var gone = new EngineClient(new HttpClient(new NotFound("{\"detail\":\"no such job\"}")), "http://engine:8765", "", NullLogger.Instance);
+        await Assert.ThrowsAsync<EngineUnavailableException>(() => gone.GetSrtAsync("job", "sv", CancellationToken.None));
+    }
+
     [Fact]
     public async Task Time_waiting_in_the_engine_queue_does_not_count_toward_the_job_timeout()
     {
