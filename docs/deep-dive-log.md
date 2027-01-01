@@ -3435,3 +3435,10 @@ several libraries is made if any of them is on. Nothing wrong there. The log's "
 lines the page shows, not much use for a bug report. It now gets the whole log: the rolled files oldest first
 (asubz.log.2, .1), then asubz.log (up to size × (backups + 1), 15 MB with the defaults). Test: the order, a half-rolled
 file left out, and the page's view still 300 lines.
+
+## Run 316: whole-file reads
+No TODOs left in the plugin. Of the whole-file reads, the state files, models and our own subtitles are small or ours;
+the allowed-hours check, the English-file timing fix and its kept original hold up. One gap: a subtitle file beside the
+video (.srt, or .sup for Blu-ray image subtitles) was read into memory whole, whatever its size, so a huge file with a
+subtitle's name would take the shared server's memory. Past 50 MB for an .srt or 1 GB for a .sup it is now skipped as
+unreadable ("too large to be a subtitle file"), and the video is transcribed instead. Test with a sparse 50 MB file.

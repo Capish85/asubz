@@ -294,6 +294,22 @@ public class ItalicLinesTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]   // run 316: read whole, a misnamed huge file would take the server's memory
+    public async Task A_subtitle_file_too_large_to_be_one_is_skipped_unread()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-big").FullName;
+        try
+        {
+            var srt = Path.Combine(dir, "Film.en.srt");
+            using (var f = new FileStream(srt, FileMode.Create)) f.SetLength(EnglishText.Reader.MaxSrtBytes + 1);   // sparse: no real disk
+            var (got, why) = await new EnglishText.Reader("ffmpeg", dir).ReadAsync(Path.Combine(dir, "Film.mkv"),
+                new EnglishText(null, srt, "Film.en.srt", false), null, CancellationToken.None);
+            Assert.Null(got);
+            Assert.Contains("too large to be a subtitle file", why);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }
 
 public class SubtitleEncodingTests

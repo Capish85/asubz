@@ -333,6 +333,10 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
             return await LowPriority.Run(() => ImageSubtitles.Read(Pgs.Read(sup), reader, ct)).ConfigureAwait(false);
         }
 
+        /// <summary>Limits for a subtitle file read whole: a film's SRT is well under 1 MB, a 4K Blu-ray's PGS track a few
+        /// hundred MB at most.</summary>
+        public const long MaxSrtBytes = 50L << 20, MaxSupBytes = 1L << 30;
+
         /// <summary>How often a running subtitle read checks whether it should step aside.</summary>
         public static TimeSpan YieldCheck { get; set; } = TimeSpan.FromSeconds(5);
 
@@ -340,8 +344,14 @@ public sealed partial record EnglishText(int? FileIndex, string? ExternalPath, s
         private async Task<byte[]> ExtractAsync(string mediaPath, EnglishText e, CancellationToken ct, Func<bool>? yieldWhen)
         {
             if (e.ExternalPath is { } file && Path.GetExtension(file).Equals(e.Image ? ".sup" : ".srt", StringComparison.OrdinalIgnoreCase))
+            {
+                // read whole: a huge file with a subtitle's name (a misnamed video) would take the server's memory; it is
+                // skipped like an unreadable one instead (run 316)
+                if (!file.StartsWith(@"\\.\", StringComparison.Ordinal) && new FileInfo(file).Length > (e.Image ? MaxSupBytes : MaxSrtBytes))
+                    throw new InvalidOperationException($"{Path.GetFileName(file)} is too large to be a subtitle file");
                 return e.Image ? await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false)
                                : System.Text.Encoding.UTF8.GetBytes(Srt.Decode(await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false)));
+            }
             var tmp = Path.Combine(tempFolder, $"asubz-{Guid.NewGuid():N}" + (e.Image ? ".sup" : ".srt"));
             string? utf8Copy = null;
             try
