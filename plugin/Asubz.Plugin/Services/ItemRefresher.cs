@@ -39,8 +39,16 @@ public sealed class ItemRefresher
         if (item is not Video v) yield break;
         var seen = new HashSet<Guid> { item.Id };
         foreach (var path in v.LocalAlternateVersions ?? Array.Empty<string>())
-            if (library.FindByPath(path, false) is { } alt && seen.Add(alt.Id)) yield return alt;
+            if (Quiet(() => library.FindByPath(path, false)) is { } alt && seen.Add(alt.Id)) yield return alt;
         foreach (var link in v.LinkedAlternateVersions ?? Array.Empty<LinkedChild>())
-            if (link.ItemId is { } id && seen.Add(id) && library.GetItemById(id) is { } alt) yield return alt;
+            if (link.ItemId is { } id && seen.Add(id) && Quiet(() => library.GetItemById(id)) is { } alt) yield return alt;
+    }
+
+    /// <summary>A version Jellyfin can't look up is left out: this runs over the whole library for the nightly task, and
+    /// one lookup that threw ended the run before its first video (run 322).</summary>
+    private static BaseItem? Quiet(Func<BaseItem?> find)
+    {
+        try { return find(); }
+        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException) { return null; }
     }
 }

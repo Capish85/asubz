@@ -3479,3 +3479,10 @@ own trouble (GPU memory, models, disk) stops the run without blaming the file. O
 subtitles in a language it didn't make answers 404 "language not produced", and every 404 was taken as "the engine no
 longer knows this job (was it restarted?)", which stops the whole run. Now that answer fails only the video (and, for
 the video's own English subtitles, falls back to sending the audio as other job failures do). Test with both 404s.
+
+## Run 322: the refresh after writing, and the versions lookup
+Refresh asks Jellyfin for a normal refresh of the one video (no images), which picks up the new files; ReadAgain
+reads the file's streams again and keeps the metadata and images. Both right. WithVersions, which the nightly task
+runs over every video in the library to find other versions (1080p and 4K files shown as one film), looked each
+version up unguarded: one lookup that threw ended the run before its first video. A version that can't be looked up
+is now left out. Test: a throwing lookup for one version, the linked version still found.

@@ -233,6 +233,18 @@ public class VersionTests
         lib.Setup(l => l.GetItemById(linked.Id)).Returns(linked);
         Assert.Equal(new[] { main.Id, alt.Id, linked.Id }, ItemRefresher.WithVersions(main, lib.Object).Select(i => i.Id));
     }
+
+    [Fact]   // run 322: one lookup that threw ended the nightly run before its first video
+    public void A_version_that_cannot_be_looked_up_is_left_out()
+    {
+        var linked = new Movie { Id = Guid.NewGuid(), Path = "/elsewhere/Film.mkv" };
+        var main = new Movie { Id = Guid.NewGuid(), Path = "/m/Film - 1080p.mkv", LocalAlternateVersions = new[] { "/m/Film - 4K.mkv" },
+            LinkedAlternateVersions = new[] { new LinkedChild { ItemId = linked.Id } } };
+        var lib = new Mock<ILibraryManager>();
+        lib.Setup(l => l.FindByPath("/m/Film - 4K.mkv", false)).Throws(new InvalidOperationException("database is locked"));
+        lib.Setup(l => l.GetItemById(linked.Id)).Returns(linked);
+        Assert.Equal(new[] { main.Id, linked.Id }, ItemRefresher.WithVersions(main, lib.Object).Select(i => i.Id));
+    }
 }
 
 public class RemoteEngineConfigTests
