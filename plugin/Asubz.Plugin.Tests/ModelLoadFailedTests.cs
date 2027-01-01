@@ -19,4 +19,23 @@ public class ModelLoadFailedTests
         finally { Directory.Delete(dir, true); }
         Assert.False(SubtitleGenerator.ModelLoadFailed(new IOException("the share went away")));   // not the model's files
     }
+
+    [Fact]   // run 333: a damaged safetensors header failed each video instead of being fetched again
+    public void A_damaged_cohere_download_header_counts_as_damaged_data()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-badcohere").FullName;
+        try
+        {
+            var header = System.Text.Encoding.UTF8.GetBytes("{\"enc.w\": {\"dtype\": \"BF16\", \"data_off");   // cut short
+            using (var f = File.Create(Path.Combine(dir, "model.safetensors")))
+            {
+                f.Write(BitConverter.GetBytes((long)header.Length));
+                f.Write(header);
+            }
+            var e = Assert.Throws<InvalidDataException>(() => Asubz.Plugin.Local.CohereModel.Prepare(dir));
+            Assert.Contains("damaged header", e.Message);
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

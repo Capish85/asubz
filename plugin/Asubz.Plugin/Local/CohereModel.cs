@@ -116,11 +116,20 @@ public static class CohereModel
         var header = new byte[headerLen];
         src.ReadExactly(header);
         var tensors = new Dictionary<string, (string Dtype, long From, long To)>();
-        foreach (var t in JsonDocument.Parse(header).RootElement.EnumerateObject())
+        // a header that doesn't parse is a damaged download like any other: it is removed and fetched again, where a
+        // JSON error failed each video in turn (run 333)
+        try
         {
-            if (t.Name == "__metadata__") continue;
-            var off = t.Value.GetProperty("data_offsets");
-            tensors[t.Name] = (t.Value.GetProperty("dtype").GetString()!, off[0].GetInt64(), off[1].GetInt64());
+            foreach (var t in JsonDocument.Parse(header).RootElement.EnumerateObject())
+            {
+                if (t.Name == "__metadata__") continue;
+                var off = t.Value.GetProperty("data_offsets");
+                tensors[t.Name] = (t.Value.GetProperty("dtype").GetString()!, off[0].GetInt64(), off[1].GetInt64());
+            }
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException or FormatException)
+        {
+            throw new InvalidDataException($"model.safetensors has a damaged header ({e.Message})", e);
         }
         var dataStart = 8 + headerLen;
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);

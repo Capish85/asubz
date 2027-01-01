@@ -3563,3 +3563,11 @@ whole library as failed). That held for ONNX, data and number-format errors. A d
 translation models and Cohere parse them) throws a JSON error or a missing-field error, which went past: each video
 failed in turn. Both now count as a model that won't load. Test: the translation model's loader on a cut-off and on an
 empty config.json; a share error is still not the model's.
+
+## Run 333: building Cohere's weights
+Each weight file is rebuilt from model.safetensors into a .tmp, removed on any failure (disk full, cancelled, damaged),
+checked against its recipe's SHA-256 and size, flushed and renamed; the graphs and asubz_cohere.json are written only
+when changed. The caller turns a damaged-data error into "the download is fetched again". A header that didn't parse
+as JSON (or lacked a field) threw a JSON or missing-key error instead, which went past that: each video failed in
+turn and the bad download was never fetched again. Those now count as a damaged header. Test: a cut-off header gives
+the damaged-data error and leaves no .tmp.
