@@ -3579,3 +3579,10 @@ the page, a number above int.MaxValue (a run limit of 99999999999, say) went int
 refused the whole save, and nothing on the page said so: it kept "Unsaved changes". Numbers are now capped at
 int.MaxValue, and a save Jellyfin refuses says "Not saved" and to try again. Checked the parsing in node (huge, negative,
 text, empty).
+
+## Run 335: new-video events
+ItemAdded queues a new video only with new videos on, for a real movie or episode file in a library that is ticked;
+each once (a scan sends several events per item), and past 20 in 30 minutes the rest are left for the nightly task.
+ItemUpdated requeues a video replaced in place (Radarr/Sonarr keep the name) only when one of our subtitles belongs to
+the old file; our own refresh after writing lands there and finds nothing. Jellyfin catches a handler's error itself,
+so neither can disturb a scan. Run 334's commit passed CI (checked once the API limit reset). Nothing to fix.
