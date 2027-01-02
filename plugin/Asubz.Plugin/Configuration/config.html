@@ -263,7 +263,7 @@
                     <button type="button" class="az-tab-btn" data-tab="subtitles"><i class="material-icons">translate</i>Subtitles</button>
                     <button type="button" class="az-tab-btn" data-tab="automation"><i class="material-icons">schedule</i>Automation</button>
                     <button type="button" class="az-tab-btn" data-tab="maintenance"><i class="material-icons">build</i>Maintenance<span class="az-badge az-hide" id="AzFailBadge"></span></button>
-                    <div class="az-nav-foot">Changes on Engine, Subtitles and Automation are kept once you press <b>Save</b>. <span style="opacity:.8">Ctrl+S saves too.</span></div>
+                    <div class="az-nav-foot">Changes on Engine, Subtitles, Automation and the log settings on Maintenance are kept once you press <b>Save</b>. <span style="opacity:.8">Ctrl+S saves too.</span></div>
                 </nav>
 
                 <main>
@@ -740,9 +740,9 @@
             q('#AzDiscard').classList.toggle('az-hide', !on);
             savebar();
         }
-        // the Save bar only where there is something to save (Engine, Subtitles, Automation), or anywhere while changes
-        // are unsaved: on Overview, Generate and Maintenance it was a bar saying "All changes saved" (run 340)
-        var settingsTabs = ['engine', 'subtitles', 'automation'], currentTab = 'overview';
+        // the Save bar only where there is something to save (Maintenance too: the log size and files kept), or anywhere
+        // while changes are unsaved: on Overview and Generate it was a bar saying "All changes saved" (runs 341, 342)
+        var settingsTabs = ['engine', 'subtitles', 'automation', 'maintenance'], currentTab = 'overview';
         function savebar() { q('#AzSavebar').classList.toggle('az-hide', !isDirty && settingsTabs.indexOf(currentTab) < 0); }
         function dependents() {
             var remote = q('#UseRemoteEngine').checked;

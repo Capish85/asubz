@@ -3639,3 +3639,10 @@ the web client does. Every tab looked over at desktop width and at phone width (
   Each now says it failed.
 Seen but not changed: the Maintenance badge counts the skipped items, the Overview tile all failed ones ("12 ... 4
 skipped for now"); the badge is what needs attention.
+
+## Run 342: the page after an action
+Looked over, with Jellyfin's styles, what only shows after a click: search results (wide and narrow), a check of the
+made subtitles, and the log opened. All laid out right. But the Maintenance tab holds two settings at its foot (log
+size, old log files kept), and run 341 had hidden the Save bar there: a change still brought it up, but the tab gave
+no sign that those fields are saved with the others, and the sidebar note named only Engine, Subtitles and Automation.
+The bar shows on Maintenance again, and the note names the log settings.
