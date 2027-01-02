@@ -3871,3 +3871,14 @@ Measured through the plugin's own code on the same transcripts (the features mat
 - end to end on the film's first 10 minutes: the model downloaded and checked, 15 sung words left out (4 phrases,
   the opening song), 0.1 s to load.
 The built-in engine only (the GPU engine keeps lyrics).
+
+## Run 364: lyric removal, reviewed; ♪ lines of read text left out too
+Walked through run 363's paths: a musical fetches no sound model and keeps all; a failed download or a broken model
+leaves every line; the confirmed phrases feed the credits-song step, the 3-in-30 s rule only without the model.
+One fault: with the sung words gone, their stretch was "speech without words" to the burned-in reader
+(BurnedIn.Wordless), which would have read the picture over each song for nothing. The songs left out are now
+among the stretches it skips.
+Also: subtitles made from text rather than speech (a foreign film's English subtitles, burned-in ones, a forced
+track's lines) kept their lyrics. There the marks are certain: lines marked ♪, ♫ or "# " (a dialogue dash before
+them or not) are left out, unless the video is a musical (Lyrics.WithoutMarked); a cue left empty goes, one left
+with one dashed line loses its dash. "We're #1 fans" stays. The log says how many.

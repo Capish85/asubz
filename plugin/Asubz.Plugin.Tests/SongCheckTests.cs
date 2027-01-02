@@ -19,6 +19,24 @@ public class SongCheckTests
         Assert.Equal(5, Lyrics.Without(words, new List<(double A, double B)>()).Count);
     }
 
+    [Fact]   // run 364: the lyrics of subtitles read (a foreign film's English ones, burned-in text)
+    public void Lyric_lines_of_a_text_are_left_out_and_the_dialogue_beside_them_kept()
+    {
+        var cues = new List<Cue>
+        {
+            new(1, 2, "♪ Don't they know ♪"),
+            new(3, 4, "- Where is he?\n- ♪ it's the end of the world ♪"),
+            new(5, 6, "We're #1 fans."),
+            new(7, 8, "# Happy birthday #"),
+            new(9, 10, "♪ ♪"),
+            new(11, 12, "Two lines\nof dialogue."),
+        };
+        var left = Lyrics.WithoutMarked(cues);
+        Assert.Equal(new[] { "Where is he?", "We're #1 fans.", "Two lines\nof dialogue." }, left.Select(c => c.Text));
+        Assert.Equal(3, left[0].Start);
+        Assert.Same(cues[5], left[2]);   // untouched cues stay as they are
+    }
+
     [Fact]
     public void Musicals_keep_their_songs()
     {

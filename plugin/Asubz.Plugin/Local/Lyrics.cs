@@ -26,6 +26,24 @@ public static class Lyrics
     public static List<(double A, double B)> InSongs(List<(double A, double B)> phrases) =>
         phrases.Where(p => phrases.Count(q => Math.Abs(q.A - p.A) <= SongWindow) >= SongPhrases).ToList();
 
+    /// <summary>The cues without their lyric lines (a line marked ♪, ♫ or "# ", a dialogue dash before it or not); a cue
+    /// left with nothing goes, one left with one dashed line loses its dash. A "♪ ♪" alone is music, not words: it goes
+    /// too.</summary>
+    public static List<Cue> WithoutMarked(IReadOnlyList<Cue> cues)
+    {
+        var res = new List<Cue>();
+        foreach (var c in cues)
+        {
+            var lines = c.Text.Split('\n');
+            var kept = lines.Where(l => !IsMarked(l.TrimStart().TrimStart('-').TrimStart())).ToList();
+            if (kept.Count == lines.Length) { res.Add(c); continue; }
+            if (kept.Count == 0) continue;
+            if (kept.Count == 1) kept[0] = kept[0].TrimStart().StartsWith('-') ? kept[0].TrimStart().TrimStart('-').TrimStart() : kept[0];
+            res.Add(new Cue(c.Start, c.End, string.Join('\n', kept)));
+        }
+        return res;
+    }
+
     /// <summary>The words outside the phrases (a word by its middle).</summary>
     public static List<Word> Without(IReadOnlyList<Word> words, IReadOnlyList<(double A, double B)> phrases) =>
         words.Where(w => !phrases.Any(p => (w.Start + w.End) / 2 >= p.A && (w.Start + w.End) / 2 <= p.B)).ToList();

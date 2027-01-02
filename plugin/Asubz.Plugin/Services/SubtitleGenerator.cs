@@ -1038,7 +1038,8 @@ public sealed class SubtitleGenerator : IDisposable
             }
             burned = forced.ToList();   // a copy: the burned-in lines added to it are not for the English file
             if (cfg.ReadBurnedInSubtitles && spoken is null)
-                burned.AddRange(await BurnedAsync(item, video, BurnedIn.Outside(BurnedIn.Unsure(words).Concat(BurnedIn.Wordless(heard, words)), forced.Concat(skipCues).ToList()), threads, ct).ConfigureAwait(false));
+                burned.AddRange(await BurnedAsync(item, video, BurnedIn.Outside(BurnedIn.Unsure(words).Concat(BurnedIn.Wordless(heard, words)),
+                    forced.Concat(skipCues).Concat((songs ?? new()).Select(s => new Cue(s.A, s.B, ""))).ToList()), threads, ct).ConfigureAwait(false));   // not the songs left out
             if (burned.Count > 0)
             {
                 // the speech model's guesses where the picture shows the translation are left out of the English
@@ -1058,6 +1059,18 @@ public sealed class SubtitleGenerator : IDisposable
                     _log.LogInformation("Asubz: {Path}: shot changes not looked for ({W}×{H}: too slow to decode on the CPU)", item.Path, video.Width, video.Height);
                 else if (shots is not null) cues = await ShotChangesAsync(item, cues, shots, ct).ConfigureAwait(false);
             }
+        }
+        // the lyrics of a text read (a foreign film's English subtitles, burned-in ones): its ♪ lines (run 364)
+        if (cfg.LeaveOutLyrics && !Musical(item))
+        {
+            var unsung = Lyrics.WithoutMarked(cues);
+            int Lines(List<Cue> cs) => cs.Sum(c => c.Text.Split('\n').Length);
+            if (Lines(unsung) < Lines(cues))
+            {
+                _log.LogInformation("Asubz: {Path}: {Lines} song lyric line(s) of the subtitles left out", item.Path, Lines(cues) - Lines(unsung));
+                cues = unsung;
+            }
+            forced = Lyrics.WithoutMarked(forced); burned = Lyrics.WithoutMarked(burned);   // a forced track's and the picture's too
         }
         var srts = new Dictionary<string, string>();
         var native = cues;   // the transcript in the spoken language, when it isn't English
