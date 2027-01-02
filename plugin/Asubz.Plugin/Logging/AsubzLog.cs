@@ -30,10 +30,19 @@ public sealed class AsubzLog
 
     public string FilePath { get; }
 
+    /// <summary>The largest log file the settings may ask for, in MB.</summary>
+    public const int MaxSizeMb = 100;
+
+    /// <summary>The most of the log <see cref="All"/> returns, newest kept: it is read into memory, under the lock every
+    /// line written waits on.</summary>
+    public const long DownloadLimit = 64L * 1024 * 1024;
+
     /// <summary>Limits from the settings: the file rolls to asubz.log.1 (.2, …) past <paramref name="maxSizeMb"/>.</summary>
     public void Configure(int maxSizeMb, int maxBackups)
     {
-        _maxBytes = Math.Max(1, maxSizeMb) * 1024L * 1024L;
+        // at most 100 MB a file (run 346): with no ceiling, a large size (2000) kept one file growing for good, and
+        // "Download" read all of them into memory
+        _maxBytes = Math.Clamp(maxSizeMb, 1, MaxSizeMb) * 1024L * 1024L;
         _maxBackups = Math.Clamp(maxBackups, 0, 20);
     }
 
@@ -111,7 +120,7 @@ public sealed class AsubzLog
 
     /// <summary>The whole log for a download: the rolled files oldest first (asubz.log.3, .2, .1), then asubz.log
     /// (run 315: "Download" gave only the last 300 lines the page shows).</summary>
-    public string All()
+    public string All(long limit = DownloadLimit)
     {
         lock (_gate)
         {
@@ -120,14 +129,25 @@ public sealed class AsubzLog
                 .Select(f => (Path: f, N: int.TryParse(Path.GetExtension(f).TrimStart('.'), out var n) ? n : 0))
                 .Where(x => x.N > 0).OrderByDescending(x => x.N).Select(x => x.Path).ToList();
             if (File.Exists(FilePath)) rolled.Add(FilePath);
-            var sb = new StringBuilder();
-            foreach (var f in rolled)
+            // only the newest `limit` bytes: the files are taken from the newest back, the oldest one kept perhaps from
+            // a line in its middle (run 346)
+            var parts = new List<string>();
+            long left = limit;
+            var cut = false;
+            for (var i = rolled.Count - 1; i >= 0 && left > 0; i--)
             {
-                using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var fs = new FileStream(rolled[i], FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var start = Math.Max(0, fs.Length - left);
+                left -= fs.Length - start;
+                fs.Seek(start, SeekOrigin.Begin);
                 using var sr = new StreamReader(fs, Encoding.UTF8);
-                sb.Append(sr.ReadToEnd());
+                if (start > 0) { sr.ReadLine(); cut = true; }
+                parts.Add(sr.ReadToEnd());
+                if (left <= 0 && i > 0) cut = true;
             }
-            return sb.ToString();
+            parts.Reverse();
+            var text = string.Concat(parts);
+            return cut ? $"(older lines left out: the download holds the newest {limit / 1048576} MB of the log)\n" + text : text;
         }
     }
 

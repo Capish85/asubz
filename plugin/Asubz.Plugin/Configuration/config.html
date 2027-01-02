@@ -631,8 +631,8 @@
                         <pre id="AsubzLogView" class="az-log az-hide"></pre>
                         <div class="az-grid2" style="margin-top:.8em">
                             <div class="inputContainer">
-                                <label class="inputLabel inputLabelUnfocused" for="LogMaxSizeMb">Log file size (MB)</label>
-                                <input is="emby-input" type="number" id="LogMaxSizeMb" min="1" />
+                                <label class="inputLabel inputLabelUnfocused" for="LogMaxSizeMb">Log file size (MB, 1-100)</label>
+                                <input is="emby-input" type="number" id="LogMaxSizeMb" min="1" max="100" />
                             </div>
                             <div class="inputContainer">
                                 <label class="inputLabel inputLabelUnfocused" for="LogMaxBackups">Old log files to keep</label>
@@ -1166,7 +1166,7 @@
                 c.SpeechModel = ['auto', 'parakeet', 'cohere'].indexOf(q('#SpeechModel').value) >= 0 ? q('#SpeechModel').value : 'auto';
                 c.WindowStartHour = hour('#WindowStartHour');
                 c.WindowEndHour = hour('#WindowEndHour');
-                c.LogMaxSizeMb = Math.max(1, intOr0('#LogMaxSizeMb'));
+                c.LogMaxSizeMb = Math.min(100, Math.max(1, intOr0('#LogMaxSizeMb')));
                 c.LogMaxBackups = Math.min(20, intOr0('#LogMaxBackups'));
                 // a locked dependent option keeps its value: it is only greyed out while its parent is off
                 ids.forEach(function (i) { c[i] = q('#' + i).checked; });

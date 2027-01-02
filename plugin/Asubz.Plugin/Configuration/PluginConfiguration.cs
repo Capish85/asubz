@@ -108,7 +108,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// empty for none.</summary>
     public string NotifyUrl { get; set; } = string.Empty;
 
-    /// <summary>asubz.log (in Jellyfin's log folder) rolls to asubz.log.1 past this size (MB, at least 1).</summary>
+    /// <summary>asubz.log (in Jellyfin's log folder) rolls to asubz.log.1 past this size (MB, 1-100).</summary>
     public int LogMaxSizeMb { get; set; } = 5;
 
     /// <summary>How many rolled asubz.log files to keep (0 = none).</summary>

@@ -126,6 +126,21 @@ public class AsubzLogTests
         Assert.DoesNotContain("line 0\n", log.Tail() + "\n");   // the page's view stays 300 lines
     }
 
+    [Fact]   // run 346: "Download" read every log file whole into memory, with no ceiling on their size
+    public void All_keeps_only_the_newest_part_of_a_log_past_its_limit_and_says_so()
+    {
+        var log = NewLog();
+        File.WriteAllText(log.FilePath + ".2", "oldest line\n" + new string('a', 200) + "\n");
+        File.WriteAllText(log.FilePath + ".1", "older line one\nolder line two\n");
+        File.WriteAllText(log.FilePath, "newest line\n");
+        var all = log.All(limit: 30);
+        Assert.StartsWith("(older lines left out", all);
+        Assert.EndsWith("older line two\nnewest line\n", all);
+        Assert.DoesNotContain("oldest", all);
+        Assert.DoesNotContain("older line one", all);   // cut in its middle: the partial line is dropped
+        Assert.DoesNotContain("left out", log.All());   // under the limit: whole, no note
+    }
+
     [Fact]
     public void Tail_returns_the_last_lines()
     {

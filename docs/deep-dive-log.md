@@ -3666,3 +3666,11 @@ Jellyfin's style sheets remove no focus outline, and the page sets none to none 
 frame lights up instead; a focused tab, tile or row button shows the browser's ring (checked in the preview). Every
 button that is only an icon (open in the library, remove from the list) has a title; every field has a label tied to
 it. Ctrl+S saves only while the page is shown; Enter in the search searches at once. Nothing to fix.
+
+## Run 346: log size and "Download"
+The log file size had a floor (1 MB) and no ceiling. A large one (the page took anything up to int.MaxValue) kept a
+single file growing for good, and "Download" read every log file whole into one string while holding the log's lock,
+which every line written waits on: with 2000 MB and 20 old files, tens of GB inside Jellyfin's process while all work
+stood still. The size is now 1-100 MB (clamped on the server, max on the page, named in the label), and the download
+holds the newest 64 MB at most, with a line at the top saying older lines were left out. Test: a limit of 30 bytes
+keeps the newest lines whole, drops the one it cuts into, and adds the note; under the limit nothing changes.
