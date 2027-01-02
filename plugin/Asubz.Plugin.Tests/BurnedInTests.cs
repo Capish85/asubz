@@ -286,10 +286,6 @@ public class LyricsTests
         Assert.Single(sung);
         Assert.Empty(Asubz.Plugin.Local.Lyrics.Sung(words, probs));   // one phrase alone is no song
         Assert.Equal(11, sung[0].A, 3);
-        var cues = new List<Asubz.Plugin.Local.Cue> { new(1, 2, "Where are you going?"), new(11, 13.5, "Don't let him go.") };
-        Assert.Equal(1, Asubz.Plugin.Local.Lyrics.Mark(cues, sung));
-        Assert.Equal("♪ Don't let him go. ♪", cues[1].Text);
-        Assert.Equal("Where are you going?", cues[0].Text);
     }
 
     [Fact]   // run 360: lines shouted or cried minutes apart were marked as lyrics

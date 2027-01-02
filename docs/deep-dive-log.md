@@ -3842,3 +3842,12 @@ test sounds), scoring "singing" (any singing class, vocal music, a cappella) ove
 - base (87 MB): the same but the horror film 0, not worth 14 times the download.
 Over the phrase alone (1 s at least) it didn't separate: the surrounding music is what it hears.
 Not built: it is a new model download, which waits for the user's go-ahead.
+
+## Run 362: song lyrics are no longer marked
+The user's decision after run 361: lyrics are left alone. The "♪ … ♪" marking of sung lines and its setting ("Mark
+song lyrics") are gone: too often a slow line over a score (105 phrases in the superhero film) or shouting (16 in the
+horror film) was taken for singing, and a wrong ♪ tells the viewer a line is a song. Sung lines are now plain
+subtitles, as the words were heard. What stays: the sung stretches are still found (Lyrics.Sung, with run 360's
+3-in-30 s rule), only to leave the songs over the credits out (run 355), and ♪ marks in a text that is read (a
+video's English subtitles) are still translated as before. The sound model of run 361 is not built. Subtitles made
+before keep their marks until they are made again.

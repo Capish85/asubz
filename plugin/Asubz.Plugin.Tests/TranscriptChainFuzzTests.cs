@@ -3,7 +3,7 @@ using Asubz.Plugin.Services;
 using Xunit;
 using Xunit.Abstractions;
 /// <summary>Run 184: random word streams (zero-length, overlapping, out of order, repeated starts) through the
-/// transcript chain: CueBuilder, Lyrics.Mark, ShotChanges.Snap, BurnedIn.WithBurned, CueTranslator with the guards. At
+/// transcript chain: CueBuilder, lyric marks, ShotChanges.Snap, BurnedIn.WithBurned, CueTranslator with the guards. At
 /// every stage: no crash, start before end, start order, no negative time, no empty line, two lines at most.</summary>
 public class TranscriptChainFuzzTests(ITestOutputHelper o)
 {
@@ -46,8 +46,7 @@ public class TranscriptChainFuzzTests(ITestOutputHelper o)
                 var cues = CueBuilder.Build(words); Check("build", cues, input);
                 if (cues.Count > 0)
                 {
-                    var sung = cues.Where(_ => rnd.Next(4) == 0).Select(c => (c.Start, c.End)).ToList();
-                    Lyrics.Mark(cues, sung); Check("lyrics", cues, input);
+                    foreach (var c in cues.Where(_ => rnd.Next(4) == 0)) c.Text = Lyrics.Wrap(c.Text);   // lyrics in a text read
                     var cuts = Enumerable.Range(0, rnd.Next(0, 30)).Select(_ => rnd.NextDouble() * (t + 2)).OrderBy(x => x).ToList();
                     cues = ShotChanges.Snap(cues, cuts); Check("snap", cues, input);
                     var burned = Enumerable.Range(0, rnd.Next(0, 4)).Select(_ => { var a = rnd.NextDouble() * t; return new Cue(a, a + 0.5 + rnd.NextDouble() * 3, "SIGN TEXT"); }).ToList();

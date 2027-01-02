@@ -1040,8 +1040,6 @@ public sealed class SubtitleGenerator : IDisposable
                 forced = Kept(forced, burned);
             }
             cues = CueBuilder.Build(words);
-            if (cfg.MarkSongLyrics && Lyrics.Mark(cues, sung) is var marked and > 0)
-                _log.LogInformation("Asubz: {Path}: {Count} lines marked as song lyrics", item.Path, marked);
             if (SpeakerTurns.Mark(cues, words, turns) is var dashed and > 0)
                 _log.LogInformation("Asubz: {Path}: {Count} lines given speaker dashes", item.Path, dashed);
             if (cfg.TimeToShotChanges && video is not null)

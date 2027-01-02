@@ -1,6 +1,8 @@
 namespace Asubz.Plugin.Local;
 
-/// <summary>Song lyrics in the transcript, marked "♪ … ♪" as subtitlers do. A phrase (words split at 0.6 s pauses, 7 s at
+/// <summary>Singing in the transcript, found to leave the songs over the credits out (BurnedIn.OutsideOf), and the "♪"
+/// marks of subtitle text. Sung lines are no longer marked "♪ … ♪" (run 362: too often slow speech over a score, or
+/// shouting, was taken for singing; the user chose to leave lyrics alone). A phrase (words split at 0.6 s pauses, 7 s at
 /// most) of 3+ words is taken for singing when the VAD hears hardly any speech under it (mean probability under 0.2: it
 /// is trained on speech, not on singing over music), its words are drawn out (0.07 s or more per letter; speech runs
 /// about 0.055) and it has no "!" (shouting over gunfire also scores low on the VAD). Run 108 on the nine accuracy
@@ -52,21 +54,6 @@ public static class Lyrics
         }
         Close();
         return res;
-    }
-
-    /// <summary>Cues mostly (60 %+ of their time) inside sung phrases get "♪ " and " ♪" round their text.</summary>
-    public static int Mark(List<Cue> cues, IReadOnlyList<(double A, double B)> sung)
-    {
-        var n = 0;
-        if (sung.Count == 0) return 0;
-        foreach (var c in cues)
-        {
-            var len = c.End - c.Start;
-            if (len <= 0 || IsMarked(c.Text)) continue;
-            var inside = sung.Sum(s => Math.Max(0, Math.Min(s.B, c.End) - Math.Max(s.A, c.Start)));
-            if (inside >= 0.6 * len) { c.Text = Wrap(c.Text); n++; }
-        }
-        return n;
     }
 
     /// <summary>Starts with a lyric mark: ♪, ♫ or a "#" with a space after it ("# Happy birthday #"; not "#1 fan"). Only ♪
