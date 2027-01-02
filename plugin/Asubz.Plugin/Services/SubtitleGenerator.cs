@@ -177,7 +177,10 @@ public sealed class SubtitleGenerator : IDisposable
     private const int MaxRoles = 60;
 
     /// <summary>The character names of the video's cast (an episode's and its series'), for <see cref="Names.Fix"/>.</summary>
-    private List<string> CastNames(BaseItem item)
+    private List<string> CastNames(BaseItem item) => Names.FromRoles(CastRoles(item));
+
+    /// <summary>The roles of the video's cast: the episode's own first, then the series' main cast.</summary>
+    private List<string?> CastRoles(BaseItem item)
     {
         if (_library is null) return new();
         try
@@ -189,7 +192,7 @@ public sealed class SubtitleGenerator : IDisposable
                 .Select(p => p.Role);
             var roles = Roles(_library.GetPeople(item)).ToList();
             if (item is MediaBrowser.Controller.Entities.TV.Episode { Series: { } series }) roles.AddRange(Roles(_library.GetPeople(series)).Take(30));
-            return Names.FromRoles(roles.Take(MaxRoles));
+            return roles.Take(MaxRoles).ToList();
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -1248,6 +1251,11 @@ public sealed class SubtitleGenerator : IDisposable
             {
                 throw new EngineUnavailableException($"the built-in speech engine cannot run on this platform ({Local.NativeLoader.Rid()}): {e.Message}", e);
             }
+            // the cast's names steer the decoding toward them ("Reed" heard as "Breath", 2 Jan 2027): English speech, with
+            // "Fix character names" on; set for every video, so one video's names never carry over to the next
+            var steer = !otherLanguage && Plugin.Instance?.Configuration is { FixCharacterNames: true } ? Names.ForBoost(CastRoles(item)) : new();
+            if (tr.SetNames(steer) is var steered and > 0)
+                _log.LogInformation("Asubz: {Path}: listening for {Count} character names", item.Path, steered);
             // untagged audio: a few minutes first, and a clear "not English" stops there. Run 229: 600+ untagged Japanese
             // episodes (Naruto) on the server, each transcribed whole (~2 min) before the same check skipped it
             // (Cohere only: it writes such speech in its own script; Parakeet writes Latin letters whatever it hears)

@@ -52,6 +52,11 @@ public sealed record TranscribeOptions
     /// memory against ~300 MB for 4).</summary>
     public int CohereBatch { get; init; } = 4;
 
+    /// <summary>Logit bonus for the pieces of a character name while decoding (<see cref="NameBoost"/>); 0 turns it off.</summary>
+    public float NameBonus { get; init; } = 2.0f;
+    /// <summary>The bonus for a name that is also a common word ("Reed", "Will"): smaller, so the word stays a word.</summary>
+    public float CommonNameBonus { get; init; } = 1.0f;
+
     /// <summary>See <see cref="ParakeetTdt.BlankPenalty"/>.</summary>
     public float BlankPenalty { get; init; } = 0;
     public double SilentProb { get; init; } = 1.0;
@@ -83,6 +88,16 @@ public sealed class LocalTranscriber : IDisposable
         _vad = new SileroVad(Assets.Read("silero_vad_v6.onnx"));
         if (IsCohere(modelDir)) _cohere = new CohereAsr(modelDir, Assets.Read("nemo128.onnx"), threads);
         else _parakeet = new ParakeetTdt(modelDir, Assets.Read("nemo128.onnx"), threads) { BlankPenalty = _o.BlankPenalty };
+    }
+
+    /// <summary>The video's character names (<see cref="Names.ForBoost"/>) to steer the decoding toward; none clears them.
+    /// Cohere Transcribe 2 only for now.</summary>
+    public int SetNames(IEnumerable<(string Name, bool Common)> names)
+    {
+        if (_cohere is null) return 0;
+        var list = names.Select(n => (n.Name, n.Common ? _o.CommonNameBonus : _o.NameBonus)).Where(n => n.Item2 > 0).ToList();
+        _cohere.Boost = list.Count == 0 ? null : new NameBoost(_cohere.Pieces, list);
+        return _cohere.Boost?.Count ?? 0;
     }
 
     /// <summary>One chunk → its text, its words (times from <paramref name="offset"/>) and every token's probability.</summary>

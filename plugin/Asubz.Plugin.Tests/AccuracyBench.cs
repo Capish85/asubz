@@ -49,6 +49,11 @@ public class AccuracyBench(ITestOutputHelper output)
                 File.WriteAllText(Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(wav)}.vad.json"),
                     JsonSerializer.Serialize(v.Probabilities(pcm, CancellationToken.None).Select(x => Math.Round(x, 3))));
             }
+            // <clip>.roles.txt beside the clip: the cast's roles, one a line, for steering toward the names (NameBoost)
+            var roles = Path.ChangeExtension(wav, ".roles.txt");
+            var steered = tr.SetNames(File.Exists(roles) && Environment.GetEnvironmentVariable("ASUBZ_BENCH_NAMES") != "0"
+                ? Names.ForBoost(File.ReadAllLines(roles)) : new List<(string, bool)>());
+            if (steered > 0) output.WriteLine($"{Path.GetFileName(wav)}: steering toward {steered} names");
             var sw = Stopwatch.StartNew();
             var words = tr.TranscribeWords(pcm, null, CancellationToken.None);
             output.WriteLine($"{Path.GetFileName(wav)}: {words.Count} words in {sw.Elapsed.TotalSeconds:F0} s, confidence {tr.LastConfidence:F3}, holes filled {tr.LastHolesFilled}, foreign score {tr.LastForeignScore:F2}, non-Latin {tr.LastNonLatin:F3}");

@@ -3751,3 +3751,24 @@ they were a credits song. Now, inside the credits (not the intro), a run of at l
 sung and with no gap over 2 s is kept as dialogue; the song, stray words over the music and murmur the model isn't sure
 of still go. The log line says how many were kept. Tests: a scene in the credits kept, the song, a few words and unsure
 murmur dropped; an intro dropped whatever is said in it.
+
+## Run 356: steering the speech model toward the cast's names
+The user heard a character's name written as an ordinary word ("Reed" as "Breath"). The name fixing done afterwards
+(run 107) goes by spelling, and leaves out names that are common words; neither catches that. Now Cohere Transcribe 2's
+greedy decoding is steered toward the cast's names (NameBoost, contextual biasing as NeMo's boosting tree): the names'
+spellings make a letter tree; at each step the pieces that start a name (at a word start) or go on with one begun get
+a logit bonus before the best is picked. Names come from the roles (Names.ForBoost): each part of a role with a word
+that isn't a common word ("Reed Richards", not "Invisible Woman"); common-word names get half the bonus. The
+probabilities kept are the model's own. Set for every video (English speech, "Fix character names" on), so names never
+carry over; the log says how many.
+Measured (Cohere, benchmark clips, character names from Jellyfin's cast; names = official-subtitle words that are
+cast names, found at the same place):
+- 9 TV clips: names 110 → 115 of 142, recall 93.08 → 93.19%, precision 91.87 → 92.26%.
+- Dune: Part Two: names 94 → 101 of 195; inside official lines precision 93.03 → 93.11%, recall 89.53 → 89.27% (23
+  words lost, 14 won: greedy paths shift in a few sentences, most of them the invented "Lisan al-Gaib").
+- Stronger bonuses (3, 4) gained 2 more names on TV but lost other words: 2 kept.
+- First tried: any split of a name into pieces. On Dune it looped the decoder ("I'm going to the hospital." 50 times):
+  "▁I" (for Irulan) and "▁H" (Harkonnen) got the bonus everywhere. Now a name begins only with the first piece of its
+  shortest spelling, then any split goes on, and a name is never begun again with the piece just written.
+Parakeet (the fallback on small servers) is not steered yet. Tests: the bonus tips a half-heard name but not a clear
+word, splits, no bonus for "▁" alone, the loop guards, roles to names.

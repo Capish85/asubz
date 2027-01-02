@@ -26,6 +26,12 @@ public sealed class CohereAsr : IDisposable
     private readonly double _penalty;
     private readonly Bpe _align;
 
+    /// <summary>The video's character names to steer the decoding toward (<see cref="NameBoost"/>), or null.</summary>
+    public NameBoost? Boost { get; set; }
+
+    /// <summary>The model's word pieces by id, for building a <see cref="NameBoost"/>.</summary>
+    public IReadOnlyList<string> Pieces => _pieces;
+
     public CohereAsr(string modelDir, byte[] preprocessor, int threads)
     {
         NativeLoader.Ensure();
@@ -115,6 +121,7 @@ public sealed class CohereAsr : IDisposable
     private List<(int Id, double Prob)>[] Decode(IReadOnlyList<Encoded> enc)
     {
         var tokens = enc.Select(_ => new List<(int Id, double Prob)>()).ToArray();
+        var boost = Boost; var inName = new int[enc.Count];   // each chunk's place in a name (NameBoost)
         // a chunk without audio frames stays out: in a batch its attention would see only the padding and it would
         // copy another chunk's words (alone it says nothing)
         var live = Enumerable.Range(0, enc.Count).Where(i => enc[i].Len > 0 && enc[i].Frames > 0).ToList();   // chunk of each batch row
@@ -173,6 +180,11 @@ public sealed class CohereAsr : IDisposable
                     all.Slice(r * vocab, vocab).CopyTo(row);
                     var best = 0;
                     for (var i = 1; i < vocab; i++) if (row[i] > row[best]) best = i;
+                    if (boost is not null)
+                    {
+                        var c = live[r]; var last = tokens[c].Count > 0 ? tokens[c][^1].Id : -1;
+                        best = boost.Pick(row, inName[c], best, last); inName[c] = boost.Next(inName[c], best);
+                    }
                     if (best == _eos) continue;
                     tokens[live[r]].Add((best, ParakeetTdt.Softmax(row, 0, vocab, best)));
                     keep.Add(r); next.Add(best);

@@ -46,6 +46,29 @@ public static partial class Names
 
     [GeneratedRegex(@"[\p{L}][\p{L}'\-]*")] private static partial Regex RoleWord();
 
+    /// <summary>Names to steer the decoding toward (<see cref="NameBoost"/>), from the roles: each part of a role
+    /// ("Reed Richards / Mr. Fantastic" has two) that holds a word that isn't a common word gives all its capitalised
+    /// words of 3 letters or more, the common ones marked ("Reed"). A part made only of common words ("Invisible Woman",
+    /// "The Thing") gives none: those words are heard right as words.</summary>
+    public static List<(string Name, bool Common)> ForBoost(IEnumerable<string?> roles)
+    {
+        var res = new List<(string Name, bool Common)>();
+        foreach (var role in roles)
+        {
+            if (string.IsNullOrWhiteSpace(role)) continue;
+            foreach (var part in role.Split('/', '(', ')', ','))
+            {
+                var ws = RoleWord().Matches(part).Select(m => m.Value.Trim('\'', '-'))
+                    .Where(t => t.Length >= 3 && char.IsUpper(t[0]) && Letters(t).Length >= 3).ToList();
+                bool Common(string t) => Words.Contains(Letters(t)) || t.Split('-').All(p => Words.Contains(Letters(p)));
+                if (ws.Count == 0 || ws.All(Common)) continue;
+                foreach (var t in ws)
+                    if (!res.Any(r => r.Name == t)) res.Add((t, Common(t)));
+            }
+        }
+        return res;
+    }
+
     private static int Distance(string a, string b)
     {
         var prev = new int[b.Length + 1]; var cur = new int[b.Length + 1];
