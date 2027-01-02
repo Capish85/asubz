@@ -279,7 +279,7 @@
                     </div>
                     <div class="az-quick">
                         <button type="button" id="AzRunTask"><i class="material-icons">play_arrow</i><span>Run the nightly task now<small id="AzRunTaskSub">Every video still missing subtitles</small></span></button>
-                        <button type="button" id="AzPause"><i class="material-icons" id="AzPauseIcon">pause</i><span><span id="AzPauseText">Pause background work</span><small id="AzPauseSub">The video in progress is finished</small></span></button>
+                        <button type="button" id="AzPause"><i class="material-icons" id="AzPauseIcon">pause</i><span><span id="AzPauseText">Pause background work</span><small id="AzPauseSub">Nothing new starts; a video being made is finished</small></span></button>
                         <button type="button" data-goto="generate"><i class="material-icons">search</i><span>Generate for a video<small>Movie, episode, season or show</small></span></button>
                         <button type="button" id="AzOpenLog"><i class="material-icons">receipt_long</i><span>Open the log<small>What Asubz did, step by step</small></span></button>
                     </div>
@@ -804,7 +804,7 @@
         function pauseUi(paused) {
             q('#AzPauseIcon').textContent = paused ? 'play_arrow' : 'pause';
             q('#AzPauseText').textContent = paused ? 'Resume background work' : 'Pause background work';
-            q('#AzPauseSub').textContent = paused ? 'Paused: nothing new starts' : 'The video in progress is finished';
+            q('#AzPauseSub').textContent = paused ? 'Paused: nothing new starts' : 'Nothing new starts; a video being made is finished';
             q('#AzPauseChip').querySelector('.material-icons').textContent = paused ? 'play_arrow' : 'pause';
             q('#AzPauseChip').querySelector('span').textContent = paused ? 'Resume' : 'Pause';
             q('#AzPauseChip').classList.toggle('az-on', paused);

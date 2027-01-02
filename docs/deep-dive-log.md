@@ -3654,3 +3654,9 @@ them apart by the background's brightness. One fault: the Save bar is sticky and
 found by walking up from the page, but the walk stopped below <html>. Windows Media Center sets its colour there
 (under a gradient), so nothing was found and the bar fell back to near-black on the blue page. The walk now includes
 <html>. Seen but not ours: in the light theme Jellyfin's own text boxes have almost no border.
+
+## Run 344: the page's other states
+The Overview looked over paused, with the engine unreachable, idle and working. Each shows its own banner, status
+pill and tile texts (paused: Resume in the header and on the tile; an engine fault: the engine's own error and
+"Remote" for models). One wording fault: the pause tile said "The video in progress is finished" even with nothing in
+progress. It now says "Nothing new starts; a video being made is finished", true either way.
