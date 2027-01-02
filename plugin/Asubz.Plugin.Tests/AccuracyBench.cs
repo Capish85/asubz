@@ -59,6 +59,14 @@ public class AccuracyBench(ITestOutputHelper output)
             output.WriteLine($"{Path.GetFileName(wav)}: {words.Count} words in {sw.Elapsed.TotalSeconds:F0} s, confidence {tr.LastConfidence:F3}, holes filled {tr.LastHolesFilled}, foreign score {tr.LastForeignScore:F2}, non-Latin {tr.LastNonLatin:F3}");
             File.WriteAllText(Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(wav)}.{tag}.json"),
                 JsonSerializer.Serialize(words.Select(w => new object[] { w.Start, w.End, w.Text, w.Prob })));
+            // ASUBZ_BENCH_SONGS: CED tiny's model: the sung phrases it confirms (SongCheck), for the lyrics measurements
+            if (Environment.GetEnvironmentVariable("ASUBZ_BENCH_SONGS") is { Length: > 0 } songModel)
+            {
+                using var check = new SongCheck(songModel, threads);
+                var songs = check.Confirm(tr.LastSungPhrases, pcm, CancellationToken.None);
+                output.WriteLine($"{Path.GetFileName(wav)}: {tr.LastSungPhrases.Count} sung-sounding phrases, {songs.Count} singing");
+                File.WriteAllText(Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(wav)}.{tag}.songs.json"), JsonSerializer.Serialize(songs.Select(p => new[] { p.A, p.B })));
+            }
         }
     }
 }

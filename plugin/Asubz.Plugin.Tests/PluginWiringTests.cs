@@ -150,7 +150,7 @@ public class PluginWiringTests
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Assert.True(await gen.ProcessAsync(item, null, null, CancellationToken.None));
         Console.WriteLine($"whole job {sw.Elapsed.TotalSeconds:F0} s");
-        foreach (var l in log.All.Where(l => l.Contains("shot changes") || l.Contains("transcribed") || l.Contains("words"))) Console.WriteLine(l);
+        foreach (var l in log.All.Where(l => l.Contains("shot changes") || l.Contains("sung") || l.Contains("sound model") || l.Contains("lyrics") || l.Contains("words"))) Console.WriteLine(l);
         Assert.Contains(log.All, l => l.Contains(" shot changes in ") && l.Contains("cues timed to them"));
         Assert.True(new FileInfo(Path.Combine(dir, "Sample Film (2026).en.asubz.srt")).Length > 1000);
     }

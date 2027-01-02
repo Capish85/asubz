@@ -107,7 +107,7 @@ public class NewModelDownloadTests
         var root = Directory.CreateTempSubdirectory("asubz-dl").FullName;
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };
         var store = new ModelStore(root, http, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
-        foreach (var set in new[] { ModelStore.Speaker, ModelStore.OpusEnDe, ModelStore.OpusEnNo })
+        foreach (var set in new[] { ModelStore.Speaker, ModelStore.Songs, ModelStore.OpusEnDe, ModelStore.OpusEnNo })
         {
             var dir = await store.EnsureAsync(set, null, CancellationToken.None);
             Assert.True(store.IsReady(set));
@@ -115,6 +115,8 @@ public class NewModelDownloadTests
         }
         using var t = new SpeakerTurns(Path.Combine(store.DirOf(ModelStore.Speaker), ModelStore.Speaker.Files[0].Name), 2);
         Assert.NotNull(t.Embed(new short[16000], 0, 16000));
+        using var songs = new SongCheck(Path.Combine(store.DirOf(ModelStore.Songs), ModelStore.Songs.Files[0].Name), 2);
+        Assert.True(songs.Singing(new short[16000 * 10], 2) < SongCheck.Threshold);   // silence
         Directory.Delete(root, true);
     }
 }

@@ -759,6 +759,7 @@ public sealed class SubtitleGenerator : IDisposable
         if (AutoSpeech(cfg)) sets.Add(ModelStore.Parakeet);   // the fallback when memory or disk is short
         sets.AddRange(WantedLanguages(cfg).Where(l => l != "en").Select(ModelStore.Translation));
         if (cfg.SpeakerDashes) sets.Add(ModelStore.Speaker);
+        if (cfg.LeaveOutLyrics) sets.Add(ModelStore.Songs);
         if (cfg.ReadBurnedInSubtitles || cfg.TranslateFromSubtitles) sets.Add(ModelStore.ScreenText);   // burned-in and image subtitles
         if (cfg.TranscribeOtherLanguages) { sets.Add(ModelStore.ParakeetV3); sets.AddRange(Spoken.All.Select(l => l.ToEnglish)); }
         return sets.Distinct().ToList();
@@ -974,6 +975,7 @@ public sealed class SubtitleGenerator : IDisposable
         var burned = new List<Cue>();
         List<Word> words = new(); List<(double A, double B)> heard = new(), sung = new();
         List<double> turns = new();
+        List<(double A, double B)>? songs = null;   // the sung phrases the sound model confirmed; null: not checked
         // the shot changes are looked for while the speech is transcribed; stopped whenever they go unused
         await using var shots = hardsub is null && fromText is null && cfg.TimeToShotChanges && video is not null && !ShotChangeReader.TooBig(video.Width, video.Height)
             ? new ShotChangeReader.Background(stop => ShotChangeReader.ReadAsync(_encoder.EncoderPath, item.Path, stop, _yieldWhen), ct)
@@ -981,7 +983,8 @@ public sealed class SubtitleGenerator : IDisposable
         if (hardsub is null && fromText is null)
         {
             var voices = cfg.SpeakerDashes ? await SpeakerModelAsync(item, ct).ConfigureAwait(false) : null;
-            try { (words, heard, sung, turns) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct, voices, spoken is not null).ConfigureAwait(false); }
+            var songModel = cfg.LeaveOutLyrics && !Musical(item) ? await SongModelAsync(item, ct).ConfigureAwait(false) : null;
+            try { (words, heard, sung, turns, songs) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct, voices, spoken is not null, songModel).ConfigureAwait(false); }
             catch (NotEnglishException) when (cfg.ReadBurnedInSubtitles)
             {
                 if (shots is not null) await shots.DisposeAsync().ConfigureAwait(false);   // the burned-in text needs no cuts
@@ -1019,6 +1022,13 @@ public sealed class SubtitleGenerator : IDisposable
             if (words.Count < before || inSkip > 0)
                 _log.LogInformation("Asubz: {Path}: {Words} words left out in the intro and credits ({Kept} kept as dialogue: scenes during or after the credits)",
                     item.Path, before - words.Count, inSkip - (before - words.Count));
+            if (songs is { Count: > 0 })
+            {
+                var sungWords = words.Count;
+                words = Lyrics.Without(words, songs);
+                if (words.Count < sungWords)
+                    _log.LogInformation("Asubz: {Path}: {Words} sung words left out ({Phrases} sung phrases)", item.Path, sungWords - words.Count, songs.Count);
+            }
             if (spoken is null && cfg.FixCharacterNames && CastNames(item) is { Count: > 0 } cast)   // English words only
             {
                 var fixedNames = Names.Fix(words, cast);
@@ -1210,6 +1220,30 @@ public sealed class SubtitleGenerator : IDisposable
     /// speech or it isn't English.</summary>
     /// <summary>The voice model's file, downloaded the first time; null when it can't be had (the subtitles are made
     /// without dashes then, not held up).</summary>
+    /// <summary>A musical keeps its songs: its genres (or its series') say Musical or Music.</summary>
+    public static bool Musical(BaseItem item)
+    {
+        static bool Sings(IEnumerable<string>? genres) => genres?.Any(g => g.Trim().Equals("Musical", StringComparison.OrdinalIgnoreCase)
+            || g.Trim().Equals("Music", StringComparison.OrdinalIgnoreCase)) == true;
+        return Sings(item.Genres) || (item is MediaBrowser.Controller.Entities.TV.Episode { Series: { } s } && Sings(s.Genres));
+    }
+
+    private async Task<string?> SongModelAsync(BaseItem item, CancellationToken ct)
+    {
+        try
+        {
+            if (!Models.IsReady(ModelStore.Songs))
+                _log.LogInformation("Asubz: downloading the {What} ({MB} MB), only needed once", ModelStore.Songs.What, Math.Max(1, ModelStore.Songs.TotalBytes / 1048576));
+            var dir = await Models.EnsureAsync(ModelStore.Songs, null, ct).ConfigureAwait(false);
+            return Path.Combine(dir, ModelStore.Songs.Files[0].Name);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or TimeoutException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            _log.LogWarning("Asubz: {Path}: song lyrics kept: could not download the {What} ({Error})", item.Path, ModelStore.Songs.What, e.Message);
+            return null;
+        }
+    }
+
     private async Task<string?> SpeakerModelAsync(BaseItem item, CancellationToken ct)
     {
         try
@@ -1226,8 +1260,8 @@ public sealed class SubtitleGenerator : IDisposable
         }
     }
 
-    private async Task<(List<Word> Words, List<(double A, double B)> Speech, List<(double A, double B)> Sung, List<double> Turns)> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, ModelStore.ModelSet speech, int threads, double asrShare,
-        Action<string> setTmp, IProgress<double>? progress, CancellationToken ct, string? voices = null, bool otherLanguage = false)
+    private async Task<(List<Word> Words, List<(double A, double B)> Speech, List<(double A, double B)> Sung, List<double> Turns, List<(double A, double B)>? Songs)> TranscribeAsync(BaseItem item, AudioCandidate audio, string modelDir, ModelStore.ModelSet speech, int threads, double asrShare,
+        Action<string> setTmp, IProgress<double>? progress, CancellationToken ct, string? voices = null, bool otherLanguage = false, string? songModel = null)
     {
         if (!otherLanguage && ForeignSeries(item, audio) is { } likeTheRest) throw new NotEnglishException(likeTheRest);
         if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, audio.Channels > 2 ? 2 : 1) is { } full) throw new EngineUnavailableException(full);
@@ -1254,7 +1288,7 @@ public sealed class SubtitleGenerator : IDisposable
 
         var started = DateTime.UtcNow;
         // below normal priority (Local.LowPriority): playback and transcoding come first
-        var (words, confidence, foreign, tokens, nonLatin, heard, turns) = await LowPriority.Run(() =>
+        var (words, confidence, foreign, tokens, nonLatin, heard, turns, songs) = await LowPriority.Run(() =>
         {
             LocalTranscriber tr;
             try { tr = Loaded.Get("asr", asrKey, () => Load("speech model", modelDir, speech, () => new LocalTranscriber(modelDir, threads))); }
@@ -1296,7 +1330,20 @@ public sealed class SubtitleGenerator : IDisposable
                 {
                     _log.LogWarning("Asubz: {Path}: no speaker dashes ({Error})", item.Path, e.Message);
                 }
-            return (made, tr.LastConfidence, tr.LastForeignScore, tr.LastTokenCount, tr.LastNonLatin, (tr.LastSpeech, tr.LastSung), changes);
+            // the sung phrases the sound model hears as singing, while the audio is here (run 363); a broken sound model
+            // leaves every line in
+            List<(double A, double B)>? confirmed = null;
+            if (songModel is not null && tr.LastSungPhrases.Count > 0)
+                try
+                {
+                    var check = Loaded.Get("songs", $"{songModel}|{threads}", () => Load(ModelStore.Songs.What, Path.GetDirectoryName(songModel)!, ModelStore.Songs, () => new SongCheck(songModel, threads)));
+                    confirmed = check.Confirm(tr.LastSungPhrases, pcm, ct);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    _log.LogWarning("Asubz: {Path}: song lyrics kept ({Error})", item.Path, e.Message);
+                }
+            return (made, tr.LastConfidence, tr.LastForeignScore, tr.LastTokenCount, tr.LastNonLatin, (tr.LastSpeech, tr.LastSung), changes, confirmed);
         }).ConfigureAwait(false);
         var cues = CueBuilder.Build(words);
         _log.LogInformation("Asubz: {Path}: {Cues} English cues in {Sec:F0} s ({Threads} threads, confidence {Conf}, foreign score {Foreign})", item.Path, cues.Count,
@@ -1310,7 +1357,8 @@ public sealed class SubtitleGenerator : IDisposable
             throw new NotEnglishException(why);
         }
         if (!otherLanguage && StreamPicker.LanguageUnknown(audio) && SeriesOf(item) is { } heardEnglish) _englishSeries[heardEnglish] = 0;
-        return (words, heard.LastSpeech, heard.LastSung, turns);
+        // the songs over the credits: the confirmed ones when the sound model ran
+        return (words, heard.LastSpeech, songs ?? heard.LastSung, turns, songs);
     }
 
     /// <summary>Why a video looks only partly downloaded, or null. ffmpeg reads such a file to where it ends ("File ended

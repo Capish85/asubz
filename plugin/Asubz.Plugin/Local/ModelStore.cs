@@ -256,6 +256,14 @@ public sealed class ModelStore
             new("decoder_model_merged_int8.onnx", 56847358, "d0a3aea96daa46077ad69de45b5861bdb3a9ad088df90c449c39bfb888580ad2", "onnx/decoder_model_merged_int8.onnx"),
         });
 
+    // CED tiny (Apache-2.0), AudioSet's sound classes, ONNX export by the sherpa-onnx project: confirms singing, for
+    // leaving song lyrics out (run 363)
+    public static readonly ModelSet Songs = new("ced-tiny", "sound model for song lyrics",
+        "https://huggingface.co/k2-fsa/sherpa-onnx-ced-tiny-audio-tagging-2024-04-19/resolve/efe3a5cfad74e56598d855d055006903adc00e38/", new ModelFile[]
+        {
+            new("model.int8.onnx", 6133417, "73aa22e783115f6a4ae169b36089907e07d0fd44795595eddea9c1bfc74cc945"),
+        });
+
     // WeSpeaker ResNet34-LM speaker embedding trained on VoxCeleb (WeSpeaker, Apache-2.0 code; the VoxCeleb-trained model
     // CC-BY-4.0), ONNX export by the sherpa-onnx project, for speaker dashes (run 118)
     public static readonly ModelSet Speaker = new("wespeaker-resnet34-lm", "voice model for speaker dashes",

@@ -28,6 +28,8 @@ the plugin catalog and it works, no other software needed.
   songs are left out of the transcript and rolling credits are never read as subtitles.
 - **Character names:** names the speech model mishears ("Ejamis", "Stogar") are corrected to the character names in
   Jellyfin's cast list. Translations keep names as they are.
+- **No song lyrics:** songs get no subtitles, except in musicals (genre Musical or Music). A small sound model (6 MB)
+  makes sure it is singing before a line is left out (built-in engine).
 - **Speaker dashes:** a subtitle holding two sentences said by different voices gets a dash before each, where a
   small voice model is sure (about half of such lines; built-in engine).
 - **Shot changes:** transcribed subtitles end on nearby cuts in the picture, as subtitlers time them.

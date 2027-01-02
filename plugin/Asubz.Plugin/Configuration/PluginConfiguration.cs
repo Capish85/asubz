@@ -54,6 +54,10 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Misheard character names ("Ejamis", "Stogar") are corrected to the cast's names from the metadata.</summary>
     public bool FixCharacterNames { get; set; } = true;
 
+    /// <summary>Songs get no subtitles, except in musicals (genre Musical or Music): sung phrases a sound model confirms
+    /// are left out (<see cref="Local.SongCheck"/>). Without that model nothing is left out.</summary>
+    public bool LeaveOutLyrics { get; set; } = true;
+
     /// <summary>Two sentences of one cue spoken by different voices get a dash each (<see cref="Local.SpeakerTurns"/>).</summary>
     public bool SpeakerDashes { get; set; } = true;
 

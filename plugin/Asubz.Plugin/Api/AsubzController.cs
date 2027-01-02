@@ -255,6 +255,7 @@ public sealed class AsubzController : ControllerBase
             var sets = SubtitleGenerator.WantedLanguages(cfg).Where(l => l != "en").Select(Local.ModelStore.Translation)
                 .Prepend(SubtitleGenerator.SpeechSet(cfg)).ToList();
             if (cfg.SpeakerDashes) sets.Add(Local.ModelStore.Speaker);   // fetched with the first transcription (run 128)
+            if (cfg.LeaveOutLyrics) sets.Add(Local.ModelStore.Songs);
             // fetched only when a video in another language comes (run 119), so not counted as needed
             var other = cfg.TranscribeOtherLanguages && !_generator.Models.IsReady(Local.ModelStore.ParakeetV3) ? Local.ModelStore.ParakeetV3.TotalBytes / 1048576 : 0;
             var cohere = SubtitleGenerator.UsesCohere(cfg);

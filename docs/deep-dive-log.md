@@ -3851,3 +3851,23 @@ subtitles, as the words were heard. What stays: the sung stretches are still fou
 3-in-30 s rule), only to leave the songs over the credits out (run 355), and ♪ marks in a text that is read (a
 video's English subtitles) are still translated as before. The sound model of run 361 is not built. Subtitles made
 before keep their marks until they are made again.
+
+## Run 363: song lyrics are left out, except in musicals
+The user's wish, clarified after run 362: songs in films and series that aren't musicals should get no subtitles
+at all. Leaving a line out is worse than marking it when it is wrong (it deletes dialogue), and run 361 showed the
+VAD-and-word-length test alone takes a villain speaking over the score for singing. Now each phrase that sounds sung
+(Lyrics.Phrases) is checked by CED tiny (SongCheck; 6 MB from sherpa-onnx's Hugging Face repository, pinned by
+revision and SHA-256, downloaded with the first transcription): its singing classes over 10 s from 2 s before the
+phrase, 0.03 or more. Those phrases' words are left out before the cues are built, so every language is without
+them. Musicals keep their songs (Jellyfin genre Musical or Music, the video's or its series'). No sound model (a
+failed download, a broken file): nothing is left out. The confirmed phrases also decide the songs over the
+credits (run 355); without the model the 3-in-30 s rule still does. Setting "Leave out song lyrics" (on).
+Measured through the plugin's own code on the same transcripts (the features match the numpy reference within
+0.01 dB; a cappella 0.731 as there):
+- the superhero film: 35 of its 113 sung-sounding phrases left out, all sung (the opening song, a song played twice,
+  the one over the credits, "The End of the World" after them); none of the villain's lines.
+- the horror film: 0 of 16 (all shouting).
+- the nine clips: 19 of 32, the songs of Rick and Morty, Slow Horses and Landman; none in the others.
+- end to end on the film's first 10 minutes: the model downloaded and checked, 15 sung words left out (4 phrases,
+  the opening song), 0.1 s to load.
+The built-in engine only (the GPU engine keeps lyrics).

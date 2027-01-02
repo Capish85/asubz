@@ -26,6 +26,10 @@ public static class Lyrics
     public static List<(double A, double B)> InSongs(List<(double A, double B)> phrases) =>
         phrases.Where(p => phrases.Count(q => Math.Abs(q.A - p.A) <= SongWindow) >= SongPhrases).ToList();
 
+    /// <summary>The words outside the phrases (a word by its middle).</summary>
+    public static List<Word> Without(IReadOnlyList<Word> words, IReadOnlyList<(double A, double B)> phrases) =>
+        words.Where(w => !phrases.Any(p => (w.Start + w.End) / 2 >= p.A && (w.Start + w.End) / 2 <= p.B)).ToList();
+
     /// <summary>Every phrase that sounds sung, on its own.</summary>
     public static List<(double A, double B)> Phrases(IReadOnlyList<Word> words, float[] probs, double sampleRate = 16000)
     {

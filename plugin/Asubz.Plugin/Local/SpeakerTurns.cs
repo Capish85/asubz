@@ -179,7 +179,7 @@ public sealed class SpeakerTurns : IDisposable
         return feats;
     }
 
-    private static void Fft(Complex[] a)
+    internal static void Fft(Complex[] a)
     {
         int n = a.Length;
         for (int i = 1, j = 0; i < n; i++)
