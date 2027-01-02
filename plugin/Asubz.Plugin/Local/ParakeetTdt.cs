@@ -16,6 +16,13 @@ public sealed class ParakeetTdt : IDisposable
     /// <summary>Subtracted from the blank token's logit in greedy decoding: a length reward against dropped words (NeMo's
     /// beam_beta does this for beam search). 0: plain greedy.</summary>
     public float BlankPenalty { get; set; }
+
+    /// <summary>The cast's names, steered toward in decoding (<see cref="NameBoost"/>); null: plain greedy.</summary>
+    public NameBoost? Boost { get; set; }
+
+    private string[]? _pieces;
+    /// <summary>The word pieces by id, with "▁" marking a word start as <see cref="NameBoost"/> reads them.</summary>
+    public IReadOnlyList<string> Pieces => _pieces ??= _vocab.Select(v => v is null ? "<unused>" : v.Replace(' ', '▁')).ToArray();
     private readonly int _stateLayers, _stateSize, _out1, _out2;
 
     public ParakeetTdt(string modelDir, byte[] preprocessor, int threads)
@@ -105,6 +112,7 @@ public sealed class ParakeetTdt : IDisposable
         // hold it live until a later step replaces it
         IDisposableReadOnlyCollection<DisposableNamedOnnxValue>? held = null;
         int t = 0, emitted = 0;
+        var boost = Boost; var inName = 0;   // the state in the names' letter tree; kept across blank frames
         try
         {
             while (t < encLen)
@@ -127,6 +135,7 @@ public sealed class ParakeetTdt : IDisposable
                     o.Buffer.Span.CopyTo(outs);
                     if (BlankPenalty != 0) outs[_blank] -= BlankPenalty;   // a word over "nothing here" when it is close
                     var token = ArgMax(outs, 0, _vocab.Length);
+                    token = Steer(boost, outs.AsSpan(0, _vocab.Length), ref inName, token, prev, _blank);
                     if (BlankPenalty != 0) outs[_blank] += BlankPenalty;   // confidences from the model's own scores
                     var step = ArgMax(outs, _vocab.Length, outs.Length) - _vocab.Length;
 
@@ -157,6 +166,18 @@ public sealed class ParakeetTdt : IDisposable
         double sum = 0;
         for (var i = from; i < to; i++) sum += Math.Exp(a[i] - max);
         return Math.Exp(a[idx] - max) / sum;
+    }
+
+    /// <summary>The piece written once the names are steered toward (<see cref="NameBoost"/>), and the state in their
+    /// letter tree after it. Only between words: a bonus over the blank ("nothing here") wrote names into music and
+    /// foreign speech (Dune: Part Two, 600 words more, precision 86 → 78%; run 358). A blank keeps the state: the
+    /// name may go on at a later frame.</summary>
+    public static int Steer(NameBoost? boost, ReadOnlySpan<float> logits, ref int node, int token, int prev, int blank)
+    {
+        if (boost is null || token == blank) return token;
+        token = boost.Pick(logits, node, token, prev == blank ? -1 : prev);
+        node = boost.Next(node, token);
+        return token;
     }
 
     private static int ArgMax(float[] a, int from, int to)

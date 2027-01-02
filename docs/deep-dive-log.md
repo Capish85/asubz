@@ -3787,3 +3787,17 @@ the same 241 cuts and 11 cues moved. Safeguards:
 - `-skip_frame noref` was tried: the same cuts but no faster (HEVC from x265 marks nearly all frames referenced).
 Tests: the search stops when disposed and when the job is cancelled, the cuts found are kept, a failure isn't thrown
 twice; end to end (ASUBZ_SHOTS_MEDIA) the cues are timed to cuts found alongside the speech.
+
+## Run 358: Parakeet steered toward the names too; the bonus never outvotes "nothing" or "the end"
+Parakeet (the speech model on servers under 8 GB) now gets the cast's names as Cohere does (run 356): the same
+NameBoost, on its greedy TDT decoding, with its vocabulary's word starts read as "▁". First measured with the bonus
+also against the blank ("nothing here"): names 83 → 95 of 195 on Dune: Part Two, but 600 words more and precision
+86.3 → 78.2%: names written into music and the Chakobsa scenes. Now the bonus only picks between words
+(ParakeetTdt.Steer): a blank stays a blank, and a name begun goes on across blank frames. Measured (int8 model):
+- 9 TV clips: names 110 → 114 of 142, recall 91.35 → 91.30%, precision 93.31 → 93.27%.
+- Dune: Part Two: names 83 → 91 of 195, recall 80.49 → 80.75%, precision 86.28 → 86.02%.
+The same gap was in Cohere's steering: a bonus could beat the end of the text and write a name on. Now it picks only
+between word pieces: TV the same (names 115 of 142, recall 93.19%, precision 92.26%); Dune names 101 of 195, precision
+82.91 → 83.50% (above the 83.32% without steering), recall 89.25%.
+Tests: Parakeet's blank is never outvoted, a name goes on across a blank frame, no names no change. The refactored
+decoder gave the same words and times as the measured one on all 9 clips.

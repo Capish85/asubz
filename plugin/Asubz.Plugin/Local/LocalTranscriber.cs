@@ -91,13 +91,17 @@ public sealed class LocalTranscriber : IDisposable
     }
 
     /// <summary>The video's character names (<see cref="Names.ForBoost"/>) to steer the decoding toward; none clears them.
-    /// Cohere Transcribe 2 only for now.</summary>
+    /// Both speech models.</summary>
     public int SetNames(IEnumerable<(string Name, bool Common)> names)
     {
-        if (_cohere is null) return 0;
         var list = names.Select(n => (n.Name, n.Common ? _o.CommonNameBonus : _o.NameBonus)).Where(n => n.Item2 > 0).ToList();
-        _cohere.Boost = list.Count == 0 ? null : new NameBoost(_cohere.Pieces, list);
-        return _cohere.Boost?.Count ?? 0;
+        if (_cohere is not null)
+        {
+            _cohere.Boost = list.Count == 0 ? null : new NameBoost(_cohere.Pieces, list);
+            return _cohere.Boost?.Count ?? 0;
+        }
+        _parakeet!.Boost = list.Count == 0 ? null : new NameBoost(_parakeet.Pieces, list);
+        return _parakeet.Boost?.Count ?? 0;
     }
 
     /// <summary>One chunk → its text, its words (times from <paramref name="offset"/>) and every token's probability.</summary>

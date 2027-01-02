@@ -47,6 +47,23 @@ public class NameBoostTests
         Assert.Equal(5, b.Pick(new float[] { 0, 0, 0, 1.0f, 0, 2.1f }, 0, 5, last: 3));   // not right after itself
     }
 
+    [Fact]   // run 358: Parakeet's blank ("nothing here") is never outvoted by a name
+    public void Parakeet_steers_between_words_only_and_keeps_its_place_in_a_name_across_blanks()
+    {
+        var pieces = new[] { "<blk>", "▁Re", "ed", "▁Bre", "ath" };
+        var b = new NameBoost(pieces, new[] { ("Reed", 2.0f) });
+        var node = 0;
+        Assert.Equal(0, ParakeetTdt.Steer(b, new float[] { 3.0f, 2.0f, 0, 0, 0 }, ref node, 0, 0, 0));   // blank stays
+        Assert.Equal(0, node);
+        Assert.Equal(1, ParakeetTdt.Steer(b, new float[] { 0, 2.0f, 0, 2.5f, 0 }, ref node, 3, 0, 0));   // "▁Re" over "▁Bre"
+        Assert.NotEqual(0, node);
+        var inReed = node;
+        Assert.Equal(0, ParakeetTdt.Steer(b, new float[] { 3.0f, 0, 2.0f, 0, 0 }, ref node, 0, 1, 0));   // a blank frame
+        Assert.Equal(inReed, node);
+        Assert.Equal(2, ParakeetTdt.Steer(b, new float[] { 0, 0, 1.0f, 0, 2.5f }, ref node, 4, 1, 0));   // "ed" finishes it
+        Assert.Equal(1, ParakeetTdt.Steer(null, new float[] { 0, 2.0f, 0, 2.5f, 0 }, ref node, 1, 0, 0)); // no names: as is
+    }
+
     [Fact]
     public void Roles_give_names_with_common_words_marked_and_titles_of_common_words_left_out()
     {

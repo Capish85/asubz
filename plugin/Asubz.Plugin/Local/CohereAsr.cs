@@ -180,7 +180,9 @@ public sealed class CohereAsr : IDisposable
                     all.Slice(r * vocab, vocab).CopyTo(row);
                     var best = 0;
                     for (var i = 1; i < vocab; i++) if (row[i] > row[best]) best = i;
-                    if (boost is not null)
+                    // only between word pieces: a bonus over the end of the text (or another special token) would
+                    // write a name on where the model is done (run 358)
+                    if (boost is not null && best != _eos && !_special[best])
                     {
                         var c = live[r]; var last = tokens[c].Count > 0 ? tokens[c][^1].Id : -1;
                         best = boost.Pick(row, inName[c], best, last); inName[c] = boost.Next(inName[c], best);
