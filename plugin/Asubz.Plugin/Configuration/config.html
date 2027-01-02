@@ -1202,10 +1202,15 @@
             load();
             loadHealth().then(refresh);
             loadModels();
-            clearInterval(timer); timer = setInterval(refresh, 5000);
+            // the engine is asked again once a minute: it was asked only when the page opened, so a page left open kept
+            // "Idle" after a separate engine went down, and "Models to download" after they were in (run 348)
+            var ticks = 0;
+            clearInterval(timer); timer = setInterval(function () {
+                if (++ticks % 12 === 0 && !document.hidden) loadHealth().then(refresh); else refresh();
+            }, 5000);
         });
         page.addEventListener('pagehide', function () { clearInterval(timer); timer = null; });
-        document.addEventListener('visibilitychange', function () { if (!document.hidden && timer) refresh(); });
+        document.addEventListener('visibilitychange', function () { if (!document.hidden && timer) loadHealth().then(refresh); });
     })();
     </script>
 </div>

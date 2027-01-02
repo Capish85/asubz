@@ -3681,3 +3681,10 @@ is checked first (http or https, a host). Text is cut at the services' limit wit
 switched off (a file named "@everyone" pings nobody), failures are held to 10 an hour with a note on the last, the same
 "stopped" reason is sent once in 6 hours, and an unreachable or refusing webhook is a warning in the log at most once
 an hour. The test button reports the answer or the error. Nothing to fix.
+
+## Run 348: what the open page costs, and what it misses
+The status the page asks for every 5 s is read from memory (copies of the made and failed lists, the queue, the
+task's state): no library query, no disk. But the engine was asked only when the page opened (and on Check or
+Save), so a page left open kept saying "Idle" after a separate engine went down, or "Models to download" after they
+had arrived. It is now asked once a minute while the tab is shown, and again when a hidden tab is shown. Checked in
+the preview: two engine checks in two minutes.
