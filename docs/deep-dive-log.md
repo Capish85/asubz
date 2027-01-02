@@ -3828,3 +3828,17 @@ offline on the same words and VAD (Cohere; words and VAD saved by the bench, ASU
   the official subtitles leave out). 2 in 30 s left 4 on the film, 3 in 45 s one more on TV.
 The C# rule gives the same counts as the offline one. A sound-event model (CED, run 118) could tell music apart
 better, but is a new download.
+
+## Run 361: song lyrics: what the 30 s rule leaves, and a sound model measured (not built)
+The superhero film of run 355 had 83 lines marked as lyrics; about 15 are songs (the opening song, one played twice,
+the end-credits song). The rest is a villain speaking slowly over the score, in clusters, which run 360's rule keeps.
+Its sung phrases (113): 8 in the four songs, 105 elsewhere; with the rule 5 and 67 (three lone song lines lost).
+Tried without a model: seconds per letter, VAD, word confidence and a pitch-steadiness measure (held notes) overlap
+between lyrics and the rest. CED, the AudioSet classifier of run 118 (features rebuilt in numpy and checked on its
+test sounds), scoring "singing" (any singing class, vocal music, a cappella) over 10 s from 2 s before each phrase:
+- tiny (6 MB), a phrase kept at 0.01 or more: official lyrics on the nine clips 11 of 11 kept (the other phrases 21
+  → 11, some songs the subtitles leave out); the horror film 16 → 1; the superhero film 8 of 8 song phrases kept,
+  the rest 105 → 28. About 0.1 s a phrase on the CPU.
+- base (87 MB): the same but the horror film 0, not worth 14 times the download.
+Over the phrase alone (1 s at least) it didn't separate: the surrounding music is what it hears.
+Not built: it is a new model download, which waits for the user's go-ahead.
