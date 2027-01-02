@@ -3674,3 +3674,10 @@ which every line written waits on: with 2000 MB and 20 old files, tens of GB ins
 stood still. The size is now 1-100 MB (clamped on the server, max on the page, named in the label), and the download
 holds the newest 64 MB at most, with a line at the top saying older lines were left out. Test: a limit of 30 bytes
 keeps the newest lines whole, drops the one it cuts into, and adds the note; under the limit nothing changes.
+
+## Run 347: webhook notifications
+Sent in the background, so a slow or dead webhook never holds up a video; each post gives up after 15 s. The address
+is checked first (http or https, a host). Text is cut at the services' limit without splitting an emoji, mentions are
+switched off (a file named "@everyone" pings nobody), failures are held to 10 an hour with a note on the last, the same
+"stopped" reason is sent once in 6 hours, and an unreachable or refusing webhook is a warning in the log at most once
+an hour. The test button reports the answer or the error. Nothing to fix.
