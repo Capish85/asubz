@@ -204,9 +204,9 @@ public class WorkGateTests
         var dir = Directory.CreateTempSubdirectory("asubz-now").FullName;
         var done = new Movie { Id = Guid.NewGuid(), Path = Path.Combine(dir, "Film.mkv") };
         File.WriteAllText(done.Path, "x");
-        File.WriteAllText(Path.Combine(dir, "Film.en.srt"), "1\n00:00:00,000 --> 00:00:01,000\nHi\n");   // already has English
+        File.WriteAllText(Path.Combine(dir, "Film.en.asubz.srt"), "1\n00:00:00,000 --> 00:00:01,000\nHi\n");   // already has Asubz's English
         lib.Setup(l => l.GetItemById(done.Id)).Returns(done);
-        Assert.Contains("already has subtitles", ap.GenerateNow(done.Id));
+        Assert.Contains("already has Asubz subtitles", ap.GenerateNow(done.Id));
     }
 
     [Fact]

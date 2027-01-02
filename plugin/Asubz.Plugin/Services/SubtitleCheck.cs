@@ -31,34 +31,24 @@ public static class SubtitleCheck
         return null;
     }
 
-    /// <summary>The last version whose check of a video's own English subtitles misfired: it set aside 55 real English
-    /// tracks here (Supernatural, Criminal Minds, Naruto...) as "they don't read as English" and transcribed the videos
-    /// instead (runs 290-292).</summary>
-    public static readonly Version LanguageCheckFixedAfter = new(0, 6, 4, 0);
-
-    /// <summary>Whether a subtitle file was made by a version with that misfiring check, and not by the one running
-    /// (so a remade file is never flagged again, whatever the next version is called).</summary>
-    public static bool MadeBeforeLanguageFix(GeneratedStore.Entry e, Version? running) =>
-        (e.Version is null || (Version.TryParse(e.Version, out var v) && v <= LanguageCheckFixedAfter))
-        && !(running is not null && e.Version == running.ToString());
-
-    /// <summary>Swedish and Spanish (all but English) subtitles made from the speech by such a version for a video that has
-    /// its own English text subtitles: made again, they are translated from those (run 293). The English file is left:
-    /// the video has its own. Only with "Translate from subtitles" on.</summary>
-    public static List<Finding> TranscribedDespiteSubtitles(GeneratedStore store, QualityStore quality, Func<string, bool> hasOwnEnglish,
-        Version? running, CancellationToken ct = default)
+    /// <summary>Translations (all but English) that were made from the video's own English subtitles, for a video whose
+    /// speech Asubz transcribes: made again, the whole set comes from Asubz's own English, so every Asubz file of a
+    /// video says the same (the user's choice, 2 Jan 2027). Videos whose speech can't be transcribed keep theirs: made
+    /// again they would come from the same subtitles.</summary>
+    public static List<Finding> TranslatedFromVideoSubtitles(GeneratedStore store, QualityStore quality, Func<string, bool> speechUsable,
+        CancellationToken ct = default)
     {
         var res = new List<Finding>();
         var lines = quality.Snapshot();
-        var own = new Dictionary<string, bool>(PathCompare.Comparer);
+        var usable = new Dictionary<string, bool>(PathCompare.Comparer);
         foreach (var (sub, e) in store.Snapshot())
         {
             ct.ThrowIfCancellationRequested();
-            if (e.Lang == "en" || !MadeBeforeLanguageFix(e, running)) continue;
-            if (!lines.TryGetValue(e.Media, out var q) || q.Source != "transcribed") continue;
+            if (e.Lang == "en") continue;
+            if (!lines.TryGetValue(e.Media, out var q) || q.Source != "subtitles") continue;
             if (store.Check(sub) != GeneratedStore.State.Current) continue;
-            if (!own.TryGetValue(e.Media, out var has)) own[e.Media] = has = hasOwnEnglish(e.Media);
-            if (has) res.Add(new Finding(sub, e.Media, e.Lang, "made from the speech, though the video has its own English subtitles (set aside by mistake before 0.6.5)"));
+            if (!usable.TryGetValue(e.Media, out var ok)) usable[e.Media] = ok = speechUsable(e.Media);
+            if (ok) res.Add(new Finding(sub, e.Media, e.Lang, "translated from the video's own English subtitles; made again, it comes from Asubz's own English"));
         }
         return res;
     }

@@ -318,7 +318,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
                             _log.LogInformation("Asubz: {Path}: new, has subtitles in every language the engine makes now (it doesn't make {Langs}; update it to 0.6)",
                                 item.Path, string.Join(", ", left.Select(Local.Languages.Name)));
                         else
-                            _log.LogInformation("Asubz: {Path}: new, already has subtitles in all chosen languages", item.Path);
+                            _log.LogInformation("Asubz: {Path}: new, already has Asubz subtitles in all chosen languages", item.Path);
                         lock (_burstLock) _asked.Remove(item.Id);
                         continue;
                     }
@@ -429,7 +429,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         if (root is null) return "item not found";
         items = ItemRefresher.WithVersions(root, _library).DistinctBy(i => i.Id).Where(SubtitleGenerator.IsCandidate).ToList();
         if (items.Count == 0) return "not a video file Asubz can process (only movies and episodes; no disc folders, .strm or multi-part films)";
-        if (items.All(i => _generator.Missing(i, c).Count == 0)) return "it already has subtitles in all chosen languages";
+        if (items.All(i => _generator.Missing(i, c).Count == 0)) return "it already has Asubz subtitles in all chosen languages";
         return null;
     }
 
@@ -505,7 +505,7 @@ public sealed class AutoProcessor : IHostedService, IDisposable
         var items = VideosOf(root);
         if (items.Count == 0) return new("no video file Asubz can process here (only movies and episodes; no disc folders, .strm or multi-part films)");
         var todo = items.Where(i => _generator.Missing(i, cfg).Count > 0).ToList();
-        if (todo.Count == 0) return new("every episode here already has subtitles in all chosen languages");
+        if (todo.Count == 0) return new("every episode here already has Asubz subtitles in all chosen languages");
         EngineClient? engine;
         try { engine = _generator.CreateEngine(cfg); }
         catch (EngineUnavailableException e) { return new(e.Message); }

@@ -15,14 +15,6 @@ public class DeepDive7Tests
         Assert.Equal(expected, SubtitleNaming.Normalize(input));
 
     [Fact]
-    public void An_existing_Latin_American_Spanish_subtitle_counts_as_Spanish()
-    {
-        var streams = new[] { new MediaBrowser.Model.Entities.MediaStream { Type = MediaBrowser.Model.Entities.MediaStreamType.Subtitle, Language = "es-419" } };
-        var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { GenerateEnglish = false, GenerateSwedish = false, GenerateSpanish = true };
-        Assert.Empty(SubtitleGenerator.Missing(streams, Path.Combine(Path.GetTempPath(), "nope", "Film.mkv"), cfg));
-    }
-
-    [Fact]
     public void An_en_US_track_is_picked_as_English_for_the_built_in_engine()
     {
         var dub = new AudioCandidate(1, "ger", 6, true, null, false);

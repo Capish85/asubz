@@ -352,8 +352,9 @@ public class StaleListingTests
         {
             var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "video");
             var cfg = new Asubz.Plugin.Configuration.PluginConfiguration { GenerateEnglish = false, GenerateSwedish = true, GenerateSpanish = false };
+            // since 2 Jan 2027 only files at Asubz's own path count, whatever Jellyfin lists
             var gone = new MediaBrowser.Model.Entities.MediaStream { Type = MediaBrowser.Model.Entities.MediaStreamType.Subtitle, IsExternal = true,
-                Language = "swe", Path = Path.Combine(dir, "Film.sv.srt") };
+                Language = "swe", Path = Path.Combine(dir, "Film.sv.asubz.srt") };
             Assert.Equal(new[] { "sv" }, Asubz.Plugin.Services.SubtitleGenerator.Missing(new[] { gone }, media, cfg));
             File.WriteAllText(gone.Path, "1\n00:00:01,000 --> 00:00:02,000\nHej.\n");
             Assert.Empty(Asubz.Plugin.Services.SubtitleGenerator.Missing(new[] { gone }, media, cfg));   // there: present

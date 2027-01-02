@@ -11,12 +11,17 @@ the plugin catalog and it works, no other software needed.
   2 Nano, which finds more of the dialogue, above all quiet, mumbled or shouted lines (95% of the official subtitles'
   words on our test episodes against 94%), at about twice the transcription time (35 s against 18 s for 12 minutes of audio on a 6-core CPU), ~1 GB more memory and 2.7 GB on disk; otherwise,
   and for a video when memory or disk space is short at the time, Parakeet. Either can also be picked by hand.
+- **One set, from one English:** every video gets Asubz's own subtitles in each chosen language, whatever subtitles it
+  already has. The translations are made from Asubz's own English, so all its files for a video say the same thing;
+  the video's other subtitles stay, to switch to in the player. A file of someone else's where Asubz would write
+  (only when the `.asubz` tag is off) is never overwritten, and that language is left.
 - **Invented and foreign languages:** where the speech isn't English (Dune's Chakobsa, the French scenes of a Mission:
   Impossible), the subtitles take the lines from the release's forced English subtitles (the English file too) or, when
   the film shows them only in the picture, read them from the video with PaddleOCR (a 10 MB download; translations
   only, since the English is on screen already). The speech model's guesses at
   those lines are left out. On Dune: Part Two this found 133 lines that its English subtitle file doesn't have.
-- **Foreign films with English subtitles:** a film whose speech isn't English is translated from its English subtitles.
+- **Foreign films with English subtitles:** a film whose speech the built-in engine can't transcribe gets its set from
+  its own English subtitles (the English file too, cleaned and timed).
 - **Foreign films with English burned in:** a film whose speech isn't English is checked for English subtitles in
   the picture (40 frames, about 10 s); when it has them, the whole film is read (about 4 min per hour) and translated.
 - **Intros and credits:** with Jellyfin's intro/credits markers (from an intro detection plugin), theme and credits
@@ -27,13 +32,13 @@ the plugin catalog and it works, no other software needed.
 - **Speaker dashes:** a subtitle holding two sentences said by different voices gets a dash before each, where a
   small voice model is sure (about half of such lines; built-in engine).
 - **Shot changes:** transcribed subtitles end on nearby cuts in the picture, as subtitlers time them.
-- **Subtitles from elsewhere:** a video's English subtitles are checked against the speech before they are translated;
+- **Subtitles from elsewhere:** when a foreign film's English subtitles are the source, they are checked against the speech;
   early, late or wrong-frame-rate ones are corrected in the translations, and, if you tick the box, in the .srt itself
   (the file as it was is kept as name.srt.asubz-original). Lines in italics (narration, voices off screen) and lines
   placed at the top of the picture stay so in the translations (with the GPU engine, from its version of 2026-12-26
   on); files in UTF-8, UTF-16 or the older Windows-1252 are all read.
 - **Quality list:** the plugin page lists how sure the speech model was per video, least sure first.
-- **Image subtitles:** a video whose only English subtitles are Blu-ray images (PGS) gets its translations from those,
+- **Image subtitles:** such a film whose only English subtitles are Blu-ray images (PGS) gets its set from those,
   read with the same text reader (Dune, 2021: 99.4% of the words of its text track, every line at the same time).
 - **Optional GPU engine:** a separate Python service with a Parakeet + Whisper ensemble, dialogue separation and the
   larger NLLB translation model. It also handles films whose dialogue isn't English.

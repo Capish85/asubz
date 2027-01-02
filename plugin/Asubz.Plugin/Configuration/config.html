@@ -410,15 +410,15 @@
                         <legend><i class="material-icons">source</i>Where the text comes from</legend>
                         <div class="az-opt">
                             <div class="checkboxContainer checkboxContainer-withDescription">
-                                <label><input is="emby-checkbox" type="checkbox" id="TranslateFromSubtitles" /><span>Translate from existing English subtitles</span></label>
-                                <div class="fieldDescription">When a video already has English subtitles (in the file or beside it) and only Swedish or Spanish is missing, those are translated instead of a transcript of the audio: more accurate, and faster. Blu-ray image subtitles (PGS) are read with the on-screen text reader. Built-in engine.</div>
+                                <label><input is="emby-checkbox" type="checkbox" id="TranslateFromSubtitles" /><span>Use a foreign film's English subtitles</span></label>
+                                <div class="fieldDescription">Every video gets Asubz's own set, translated from Asubz's own English, whatever subtitles it already has (those stay, to switch to). Only when the speech is in a language the built-in engine can't transcribe are the video's English subtitles (in the file or beside it) the source instead. Blu-ray image subtitles (PGS) are read with the on-screen text reader.</div>
                             </div>
                         </div>
                         <div class="az-opt az-child" data-parent="TranslateFromSubtitles">
                             <div class="checkboxContainer checkboxContainer-withDescription">
                                 <label><input is="emby-checkbox" type="checkbox" id="CheckSubtitleTiming" /><span>Check their timing first</span></label>
                                 <div class="fieldDescription">Six short stretches of audio are checked for speech, and when the English subtitles are clearly early,
-                                    late or made for another frame rate, the translations get corrected times.</div>
+                                    late or made for another frame rate, Asubz's files get corrected times.</div>
                             </div>
                         </div>
                         <div class="az-opt az-child" data-parent="CheckSubtitleTiming">

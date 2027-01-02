@@ -8,50 +8,27 @@ public class MissingLanguageTests
 {
     private static MediaStream Sub(string? lang, bool forced = false) => new() { Type = MediaStreamType.Subtitle, Language = lang, IsForced = forced };
 
-    [Fact]
-    public void Forced_and_untagged_tracks_do_not_count_as_having_the_language()
+    [Fact]   // 2 Jan 2027: every video gets Asubz's full set; subtitles from anywhere else stay there to switch to
+    public void Subtitles_from_elsewhere_do_not_count_as_having_the_language()
     {
         var dir = Directory.CreateTempSubdirectory().FullName;
         var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "");
-        var cfg = new PluginConfiguration { UseRemoteEngine = true };
-        var missing = SubtitleGenerator.Missing(new[] { Sub("eng", forced: true), Sub(null), Sub("swe") }, media, cfg);
-        Assert.Equal(new[] { "en", "es" }, missing);
-    }
-
-    [Fact]
-    public void A_track_forced_only_by_its_title_does_not_count_either()
-    {
-        var dir = Directory.CreateTempSubdirectory().FullName;
-        var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "");
-        var cfg = new PluginConfiguration { UseRemoteEngine = true };
-        var streams = new[]
+        MediaStream Ext(string lang, string suffix)
         {
-            Sub("eng"),
-            new MediaStream { Type = MediaStreamType.Subtitle, Language = "swe", Title = "Swedish (Forced)" },
-            new MediaStream { Type = MediaStreamType.Subtitle, Language = "spa", Title = "Spanish" },
-        };
-        Assert.Equal(new[] { "sv" }, SubtitleGenerator.Missing(streams, media, cfg));
-    }
-
-    [Fact]
-    public void An_es_MX_file_counts_as_Spanish_though_Jellyfin_gives_it_no_language()
-    {
-        var dir = Directory.CreateTempSubdirectory().FullName;
-        var media = Path.Combine(dir, "Futurama - S01E02 - The Series Has Landed WEBDL-1080p.mkv"); File.WriteAllText(media, "");
-        MediaStream Ext(string? lang, string suffix, string? title = null)
-        {
-            var p = Path.ChangeExtension(media, suffix + ".srt"); File.WriteAllText(p, "");   // listed files exist (run 192)
-            return new() { Type = MediaStreamType.Subtitle, Language = lang, IsExternal = true, Title = title, Path = p };
+            var p = Path.ChangeExtension(media, suffix + ".srt"); File.WriteAllText(p, "");
+            return new() { Type = MediaStreamType.Subtitle, Language = lang, IsExternal = true, Path = p };
         }
-        // as Jellyfin stored them on the server: es-MX has no language, only the title "es-MX"
-        var streams = new[] { Ext("eng", "en"), Ext(null, "es-MX", "es-MX"), Ext("swe", "sv") };
-        Assert.Empty(SubtitleGenerator.Missing(streams, media, new PluginConfiguration()));
-        // "es-MX.hi.srt" (hearing impaired): Jellyfin stores it as Hindi
-        var hi = new[] { Ext("eng", "en"), Ext("hin", "es-MX.hi", "es-MX"), Ext("swe", "sv") };
-        Assert.Empty(SubtitleGenerator.Missing(hi, media, new PluginConfiguration()));
-        // a real Hindi file stays Hindi
-        Assert.Equal(new[] { "es" }, SubtitleGenerator.Missing(new[] { Ext("eng", "en"), Ext("hin", "hi"), Ext("swe", "sv") }, media, new PluginConfiguration()));
+        var streams = new[] { Sub("eng"), Sub("swe"), Ext("eng", "en"), Ext("spa", "es") };
+        Assert.Equal(new[] { "en", "sv", "es" }, SubtitleGenerator.Missing(streams, media, new PluginConfiguration()));
+        Assert.Equal(new[] { "en", "sv", "es" }, SubtitleGenerator.Missing(Array.Empty<MediaStream>(), media, new PluginConfiguration()));
+        // without the .asubz tag a file of someone else's sits where Asubz would write: it counts, and is never overwritten
+        Assert.Equal(new[] { "sv" }, SubtitleGenerator.Missing(streams, media, new PluginConfiguration { TagGeneratedFiles = false }));
+    }
 
+    [Fact]
+    public void Subtitle_file_names_give_their_language()
+    {
+        var dir = Directory.CreateTempSubdirectory().FullName;
         Assert.Equal("es", SubtitleNaming.FromFileName(Path.Combine(dir, "Film.es-419.forced.srt"), Path.Combine(dir, "Film.mkv")));
         Assert.Equal("sv", SubtitleNaming.FromFileName(Path.Combine(dir, "Film.hi.sv_SE.srt"), Path.Combine(dir, "Film.mkv")));
         Assert.Null(SubtitleNaming.FromFileName(Path.Combine(dir, "Film.pt-BR.srt"), Path.Combine(dir, "Film.mkv")));
@@ -61,15 +38,6 @@ public class MissingLanguageTests
         Assert.Equal("en", SubtitleNaming.FromFileName(Path.Combine(dir, "Other Name.en.sdh.forced.srt"), Path.Combine(dir, "Film.mkv")));
         // an untagged file whose video name contains a language word: only the part after the video's name counts
         Assert.Null(SubtitleNaming.FromFileName(Path.Combine(dir, "The English Patient.srt"), Path.Combine(dir, "The English Patient.mkv")));
-    }
-
-    [Fact]
-    public void Built_in_engine_asks_for_all_three_languages()
-    {
-        var dir = Directory.CreateTempSubdirectory().FullName;
-        var media = Path.Combine(dir, "Film.mkv"); File.WriteAllText(media, "");
-        Assert.Equal(new[] { "en", "sv", "es" }, SubtitleGenerator.Missing(Array.Empty<MediaStream>(), media, new PluginConfiguration()));
-        Assert.Equal(new[] { "sv", "es" }, SubtitleGenerator.Missing(new[] { Sub("eng") }, media, new PluginConfiguration()));
     }
 
     [Fact]

@@ -76,12 +76,13 @@ public sealed class SubtitleGenerator : IDisposable
     private readonly MediaBrowser.Controller.MediaSegments.IMediaSegmentManager? _segments;
     private readonly ILibraryManager? _library;
 
-    /// <summary>The video's own English subtitles, read and checked (timing corrected, run 89), when they can be the
-    /// source: only translations are missing and the setting is on. Null when they can't.</summary>
+    /// <summary>The video's own English subtitles, read and checked (timing corrected, run 89), as the source when the
+    /// speech can't be transcribed (a language the built-in engine doesn't know) and the setting is on. Null otherwise:
+    /// Asubz's set is made from its own English (2 Jan 2027).</summary>
     private async Task<List<Cue>?> OwnEnglishAsync(BaseItem item, EnglishText? english, AudioCandidate audio, PluginConfiguration cfg,
         List<string> missing, string otherwise, CancellationToken ct)
     {
-        if (english is null || !cfg.TranslateFromSubtitles || missing.Contains("en") || missing.Count == 0) return null;
+        if (english is null || !cfg.TranslateFromSubtitles || missing.Count == 0) return null;
         List<Cue>? got; string why;
         using (Loaded.Use())   // the text reader of image subtitles stays loaded while it reads
             (got, why) = await EnglishReader(Threads(cfg)).ReadAsync(item.Path, english, item.RunTimeTicks, ct, _yieldWhen, () => CastNames(item)).ConfigureAwait(false);
@@ -372,28 +373,18 @@ public sealed class SubtitleGenerator : IDisposable
         }
     }
 
-    /// <summary>Languages still missing. Forced-only tracks (foreign-dialogue parts) and untagged tracks don't count.
-    /// With <paramref name="generated"/>: our own subtitles made for an older version of the video count as missing
-    /// (they get replaced), and a language whose subtitle the user deleted counts as present (not regenerated).</summary>
+    /// <summary>Languages still missing: those without a subtitle file of Asubz's own. Subtitles from anywhere else (in
+    /// the video, beside it) don't count: every video gets Asubz's full set, all from the same English, and the others
+    /// stay there to switch to (the user's choice, 2 Jan 2027). A file of another's at the path Asubz would write
+    /// counts as present (never overwritten). With <paramref name="generated"/>: our own subtitles made for an older
+    /// version of the video count as missing (they get replaced), and a language whose subtitle the user deleted counts
+    /// as present (not regenerated).</summary>
     /// <param name="deletedCounts">False: a subtitle of ours the user deleted counts as missing (asked for by hand).</param>
     public static List<string> Missing(IEnumerable<MediaStream> streams, string mediaPath, PluginConfiguration cfg,
         GeneratedStore? generated = null, string? metadataFolder = null, bool deletedCounts = true)
     {
-        var listed = (streams ?? Enumerable.Empty<MediaStream>()).Where(s => s.Type == MediaStreamType.Subtitle && !s.IsForced
-                                      // "Swedish (Forced)", "Signs & Songs", "Commentary" in the title only: not the dialogue,
-                                      // so not a reason to skip the language (run 67, as run 60 for the English source)
-                                      && !EnglishText.NotDialogue(s, mediaPath)
-                                      && !(s.IsExternal && s.Path is not null && generated?.IsOurs(s.Path) == true))   // ours: judged below
-            .Select(s => (Stream: s, Lang: SubtitleNaming.Of(s, mediaPath)))
-            .Where(x => x.Lang is not null).OrderBy(x => x.Stream.IsExternal).ToList();   // tracks in the video need no lookup
         var wanted = MakeableLanguages(cfg);
         var have = new HashSet<string>();
-        // a file deleted since Jellyfin last listed the video (Make again, the check's remake, the user) isn't there; a
-        // share that's down proves nothing (run 192). Only wanted languages are looked up, and only until one file is
-        // found, so listing a large library on a share costs few extra lookups (run 194).
-        foreach (var (st, lang) in listed)
-            if (wanted.Contains(lang!) && !have.Contains(lang!) && !(st.IsExternal && st.Path is not null && PathCompare.IsGone(st.Path)))
-                have.Add(lang!);
         foreach (var l in wanted)
             foreach (var p in OurPaths(mediaPath, l, cfg, metadataFolder))
             {
@@ -401,36 +392,49 @@ public sealed class SubtitleGenerator : IDisposable
                 // one of ours that moved with its video (folder renamed): ours again, not the user's (run 254)
                 if (st == GeneratedStore.State.Unknown && generated is not null && File.Exists(p) && generated.Adopt(p, mediaPath, l))
                     st = generated.Check(p);
+                // a file Asubz doesn't know counts only where Asubz would write (it is never overwritten): the user's
+                // own Film.en.srt beside a tagged set is someone else's subtitle, not a reason to skip English
                 if (st is GeneratedStore.State.Current or GeneratedStore.State.Edited || (st == GeneratedStore.State.Deleted && deletedCounts)
-                    || (st == GeneratedStore.State.Unknown && File.Exists(p)))
+                    || (st == GeneratedStore.State.Unknown && PathCompare.Comparer.Equals(p, SubtitleNaming.PathFor(mediaPath, l, cfg.TagGeneratedFiles,
+                        Path.GetDirectoryName(p) is { } d && !PathCompare.Comparer.Equals(d, Path.GetDirectoryName(mediaPath)) ? metadataFolder : null)) && File.Exists(p)))
                     have.Add(l);
             }
         return wanted.Where(l => !have.Contains(l)).ToList();
     }
 
-    /// <summary>Whether the video has its own English text subtitles (a track or a file beside it, not ours): run 293.</summary>
-    public bool HasOwnEnglishText(BaseItem item) => EnglishText.Pick(_sources.GetMediaStreams(item.Id), item.Path, Generated) is { Image: false };
-
     /// <summary>The check's findings: damaged or outdated files (<see cref="SubtitleCheck.Review"/>), and translations made
-    /// from the speech though the video has its own English subtitles (<see cref="SubtitleCheck.TranscribedDespiteSubtitles"/>).</summary>
+    /// from the video's own English subtitles though the speech can be transcribed (<see cref="SubtitleCheck.TranslatedFromVideoSubtitles"/>).</summary>
     public List<SubtitleCheck.Finding> CheckFindings(MediaBrowser.Controller.Library.ILibraryManager? library, PluginConfiguration? cfg, CancellationToken ct)
     {
         var all = SubtitleCheck.Review(Generated, ct);
-        if (library is null || cfg is not { TranslateFromSubtitles: true }) return all;
+        if (library is null || cfg is null) return all;
         var seen = new HashSet<string>(all.Select(f => f.Subtitle), PathCompare.Comparer);
-        all.AddRange(SubtitleCheck.TranscribedDespiteSubtitles(Generated, Quality,
-                media => OwnEnglishKnown(library, media),
-                typeof(SubtitleGenerator).Assembly.GetName().Version, ct)
+        all.AddRange(SubtitleCheck.TranslatedFromVideoSubtitles(Generated, Quality, media => SpeechUsableKnown(library, media, cfg), ct)
             .Where(f => seen.Add(f.Subtitle)));
         return all;
     }
 
-    /// <summary>A video Jellyfin can't look up, or whose streams it can't list, counts as without its own English: the
-    /// lookup that threw broke the whole check (run 329).</summary>
-    private bool OwnEnglishKnown(MediaBrowser.Controller.Library.ILibraryManager library, string media)
+    /// <summary>Whether Asubz would transcribe this video's speech (so its own English is the source): English or
+    /// untagged audio, speech the multilingual model knows, or any speech with the GPU engine. A video Jellyfin can't
+    /// look up counts as no: the lookup that threw broke the whole check (run 329).</summary>
+    private bool SpeechUsableKnown(MediaBrowser.Controller.Library.ILibraryManager library, string media, PluginConfiguration cfg)
     {
-        try { return library.FindByPath(media, false) is { } item && HasOwnEnglishText(item); }
+        try { return library.FindByPath(media, false) is { } item && SpeechUsable(item, _sources.GetMediaStreams(item.Id), cfg); }
         catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException) { return false; }
+    }
+
+    /// <summary>As the job decides it (<see cref="ProcessAsync"/>): the audio track the engine would take, and whether its
+    /// speech is transcribed.</summary>
+    public static bool SpeechUsable(BaseItem item, IReadOnlyList<MediaStream> streams, PluginConfiguration cfg)
+    {
+        if (cfg.UseRemoteEngine) return true;
+        var numbering = streams.Select(s => (s.Index, s.IsExternal)).ToList();
+        var audio = StreamPicker.Pick(streams.Where(s => s.Type == MediaStreamType.Audio && !s.IsExternal).Select(s =>
+            new AudioCandidate(StreamPicker.FileIndex(s.Index, numbering), s.Language, s.Channels ?? 2, s.IsDefault, s.Title, false)).ToList(), "en");
+        if (audio is null) return false;
+        var released = StreamPicker.LanguageUnknown(audio) ? StreamPicker.ReleaseLanguage(item.Path) : null;
+        var english = released is null && (StreamPicker.LanguageUnknown(audio) || StreamPicker.IsLanguage(audio, "en"));
+        return english || (cfg.TranscribeOtherLanguages && SpokenLanguage(item, audio) is not null);
     }
 
     /// <summary>True when one of our subtitles for this item was made for an earlier version of the video.</summary>
@@ -499,9 +503,9 @@ public sealed class SubtitleGenerator : IDisposable
                 notEnglish = cfg.TranscribeOtherLanguages && SpokenLanguage(item, audio) is null
                     ? $"{what}; the built-in engine doesn't transcribe this language (the GPU engine handles every language)"
                     : $"{what}; the built-in engine only transcribes English (the GPU engine handles other languages)";
-                // a foreign film's own English subtitles are translated without any speech (550 videos here, run 113)
-                // and speech in a European language the multilingual model knows is transcribed (run 119)
-                if (!cfg.ReadBurnedInSubtitles && !(english is not null && cfg.TranslateFromSubtitles && !missing.Contains("en"))
+                // speech in a European language the multilingual model knows is transcribed (run 119), and failing that
+                // a foreign film's own English subtitles are the source (550 videos here, run 113)
+                if (!cfg.ReadBurnedInSubtitles && !(english is not null && cfg.TranslateFromSubtitles)
                     && !(cfg.TranscribeOtherLanguages && SpokenLanguage(item, audio) is not null))
                 {
                     Failures.RecordPermanent(item.Path, notEnglish, ListedSubtitleFiles(streams));
@@ -524,7 +528,7 @@ public sealed class SubtitleGenerator : IDisposable
                 var before = PathCompare.Stamp(item.Path);
                 var srts = engine is null
                     ? await BuiltInAsync(item, audio, cfg, missing, english, f => tmp = f, progress, ct, notEnglish).ConfigureAwait(false)
-                    : await RemoteAsync(item, audio, engine, cfg, missing, english, f => tmp = f, progress, ct).ConfigureAwait(false);
+                    : await RemoteAsync(item, audio, engine, cfg, missing, f => tmp = f, progress, ct).ConfigureAwait(false);
 
                 // replaced meanwhile (Sonarr upgraded it during the work): these subtitles belong to the old file, but
                 // were recorded against the new one and never made again (run 280). Made from the new file later
@@ -847,9 +851,10 @@ public sealed class SubtitleGenerator : IDisposable
         var skip = await IntroCreditsAsync(item, cfg).ConfigureAwait(false);
         var skipCues = skip.Select(s => new Cue(s.A, s.B, "")).ToList();
         List<Cue>? hardsub = null;
-        // the video's own English subtitles, when only translations are missing: written by people, so a better source
-        // than a transcript, and no speech model needed
-        var fromText = await OwnEnglishAsync(item, english, audio, cfg, missing, notEnglish is null ? "; transcribing" : "", ct).ConfigureAwait(false);
+        // the video's own English subtitles only when there is no speech to transcribe: speech in a language the
+        // built-in engine doesn't know. Otherwise the whole set comes from Asubz's own transcript (2 Jan 2027)
+        var speechUsable = notEnglish is null || (cfg.TranscribeOtherLanguages && SpokenLanguage(item, audio) is not null);
+        var fromText = speechUsable ? null : await OwnEnglishAsync(item, english, audio, cfg, missing, "", ct).ConfigureAwait(false);
 
         // speech that isn't English, and no English subtitles to translate: only English subtitles burned into the
         // picture can be used, looked for before any model is downloaded
@@ -1019,8 +1024,8 @@ public sealed class SubtitleGenerator : IDisposable
             _log.LogInformation("Asubz: {Path}: translated from {Lang} to English in {Sec:F0} s", item.Path, spoken.Name, (DateTime.UtcNow - started).TotalSeconds);
         }
         // burned-in lines are on screen in English already; a forced track's lines are not, and the foreign dialogue
-        // has no English otherwise (run 223: they went into the translations only). Only a transcript is English
-        // written here (the video's own English subtitles are never the source of an English file)
+        // has no English otherwise (run 223: they went into the translations only). The English file is the transcript,
+        // or, for speech that can't be transcribed, the video's own English subtitles cleaned and timed (2 Jan 2027)
         if (missing.Contains("en")) srts["en"] = Srt.Write(EnglishFile(cues, hardsub is null && fromText is null ? forced : new List<Cue>()));
         if (burned.Count > 0) cues = BurnedIn.WithBurned(cues, burned);
 
@@ -1318,35 +1323,9 @@ public sealed class SubtitleGenerator : IDisposable
     }
 
     private async Task<Dictionary<string, string>> RemoteAsync(BaseItem item, AudioCandidate audio, EngineClient engine, PluginConfiguration cfg,
-        List<string> missing, EnglishText? english, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
+        List<string> missing, Action<string> setTmp, IProgress<double>? progress, CancellationToken ct)
     {
-        // the video's own English subtitles go to the engine instead of the audio: only translated there (engine 0.6+;
-        // an older engine fails the job, and the audio is sent as before)
-        if (await OwnEnglishAsync(item, english, audio, cfg, missing, "; sending the audio", ct).ConfigureAwait(false) is { } own)
-        {
-            var text = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.srt");
-            try
-            {
-                // italic and placement tags only for an engine that keeps them: an older one would translate them as
-                // text (runs 169, 175)
-                var styles = await engine.HasFeatureAsync("styles", ct).ConfigureAwait(false);
-                await File.WriteAllTextAsync(text, Srt.Write(styles ? own : own.Select(c => new Cue(c.Start, c.End, Placement.Plain(c.Text))).ToList()),
-                    new System.Text.UTF8Encoding(false), ct).ConfigureAwait(false);
-                var tid = await SubmitKnownAsync(engine, item, text, missing, ct).ConfigureAwait(false);
-                TryDelete(text);
-                await engine.WaitAsync(tid, TimeSpan.FromMinutes(Math.Max(5, cfg.JobTimeoutMinutes)), s => progress?.Report(5 + 90 * s.Progress), ct).ConfigureAwait(false);
-                var translated = new Dictionary<string, string>();
-                try { foreach (var lang in missing) translated[lang] = await engine.GetSrtAsync(tid, lang, ct).ConfigureAwait(false); }
-                finally { await engine.DeleteAsync(tid).ConfigureAwait(false); }
-                _log.LogInformation("Asubz: {Path}: the engine translated the video's English subtitles", item.Path);
-                return translated;
-            }
-            catch (InvalidOperationException e) when (e.Message.StartsWith("engine job failed", StringComparison.Ordinal))
-            {
-                _log.LogInformation("Asubz: {Path}: the engine could not translate the subtitles ({Error}); sending the audio (update the engine to 0.6)", item.Path, e.Message);
-            }
-            finally { TryDelete(text); }
-        }
+        // always the audio: the GPU engine transcribes every language, so the set is made from its own English
         if (TempShortfall(FreeBytes(TempFolder), item.RunTimeTicks, 1) is { } full) throw new EngineUnavailableException(full);
         var flac = Path.Combine(TempFolder, $"asubz-{Guid.NewGuid():N}.flac");
         setTmp(flac);

@@ -34,8 +34,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Add ".asubz" to generated file names so they are recognisable (and never confused with human subs).</summary>
     public bool TagGeneratedFiles { get; set; } = true;
 
-    /// <summary>When a video has English subtitles (in the file or beside it) and only translations are missing, the
-    /// built-in engine translates those instead of transcribing the audio.</summary>
+    /// <summary>When the speech is in a language the built-in engine can't transcribe, the video's own English subtitles
+    /// (in the file or beside it) are the source of Asubz's set. Otherwise the set always comes from Asubz's own English
+    /// (2 Jan 2027).</summary>
     public bool TranslateFromSubtitles { get; set; } = true;
 
     /// <summary>Before those English subtitles are translated, their timing is checked against the speech in the audio

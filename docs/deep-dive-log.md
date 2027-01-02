@@ -3710,3 +3710,19 @@ is down is checked before anything is queued. The episodes go in watching order 
 multi-version episode once; the first starts now, the others are queued as asked (kept through retries, run 312).
 Working out what is missing reads the library's stream list and asks only whether files exist, which can't throw on a
 share that is down. Nothing to fix.
+
+## Run 352: one set, from Asubz's own English (the user's choice)
+A film whose Swedish and Spanish had been translated from its own English track had subtitles missing at the start,
+and its Asubz files didn't match each other: the English came from elsewhere. The user chose: every video gets
+Asubz's full set, whatever subtitles it already has, all translated from Asubz's own English; the others stay to
+switch to. Now:
+- only Asubz's own files count as having a language. A file Asubz doesn't know counts only at the path Asubz would
+  write (the .asubz tag off), so it is never overwritten; a user's Film.en.srt beside a tagged set no longer stops
+  the English (the other-tag path was looked at as well, which would have kept most videos from their English).
+- the video's own English subtitles are the source only when the speech can't be transcribed (a language the built-in
+  engine doesn't know); then the English file is made from them too, so the set is whole. The GPU engine, which
+  transcribes every language, always gets the audio.
+- "Check and remake subtitles" lists translations made from a video's own English where the speech is transcribed;
+  made again, they come from Asubz's own English. The check for translations wrongly transcribed before 0.6.5 is gone.
+- the setting is now "Use a foreign film's English subtitles"; page, README and messages say so.
+The GPU-engine tests now send a few seconds of tone, as the engine always gets audio. 707 tests pass.
