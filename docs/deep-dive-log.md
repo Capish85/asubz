@@ -3702,3 +3702,11 @@ null is dropped. A save that fails keeps the state in memory and never fails the
 errors only: a value JSON can't hold (NaN or infinity in the quality record) throws from the serializer, and would
 have gone up through the video just made. None is made today (the share is only taken with words to count), but the
 save now holds to its promise for those too. Test: a NaN entry stays in memory, the file is left as it was, no .tmp.
+
+## Run 351: "Generate missing" given the wrong thing
+Anything but a season or show is refused with a reason (one video: use Generate now); an id not in the library is
+"item not found"; a show with nothing Asubz can process, or with every episode done, says so; a separate engine that
+is down is checked before anything is queued. The episodes go in watching order (specials last), each version of a
+multi-version episode once; the first starts now, the others are queued as asked (kept through retries, run 312).
+Working out what is missing reads the library's stream list and asks only whether files exist, which can't throw on a
+share that is down. Nothing to fix.
