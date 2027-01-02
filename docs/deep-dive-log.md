@@ -3688,3 +3688,9 @@ task's state): no library query, no disk. But the engine was asked only when the
 Save), so a page left open kept saying "Idle" after a separate engine went down, or "Models to download" after they
 had arrived. It is now asked once a minute while the tab is shown, and again when a hidden tab is shown. Checked in
 the preview: two engine checks in two minutes.
+
+## Run 349: the minute's engine check
+Since run 348 the open page asks the engine once a minute. A separate engine that doesn't answer holds the request
+for up to 60 s (the short timeout), so checks could overlap. The engine client comes from Jellyfin's HTTP client pool
+(no socket per check). A check now starts only once the last one is answered. In the preview, with an engine taking
+90 s: two checks in four minutes, never two at once.

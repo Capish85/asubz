@@ -1204,9 +1204,13 @@
             loadModels();
             // the engine is asked again once a minute: it was asked only when the page opened, so a page left open kept
             // "Idle" after a separate engine went down, and "Models to download" after they were in (run 348)
-            var ticks = 0;
+            var ticks = 0, healthBusy = false;
             clearInterval(timer); timer = setInterval(function () {
-                if (++ticks % 12 === 0 && !document.hidden) loadHealth().then(refresh); else refresh();
+                // one check at a time: a separate engine that doesn't answer holds one for up to 60 s (run 349)
+                if (++ticks % 12 === 0 && !document.hidden && !healthBusy) {
+                    healthBusy = true;
+                    loadHealth().then(function () { healthBusy = false; refresh(); });
+                } else refresh();
             }, 5000);
         });
         page.addEventListener('pagehide', function () { clearInterval(timer); timer = null; });
