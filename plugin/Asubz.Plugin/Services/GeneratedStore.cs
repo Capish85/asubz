@@ -78,7 +78,9 @@ internal static class StoreFile
             File.Move(tmp, file, overwrite: true);
             return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        // not only the disk: a value JSON can't hold (NaN, infinity) throws from the serializer, which went up through
+        // the video that had just been made (run 350)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException)
         {
             try { File.Delete(tmp); } catch (Exception) { /* best effort */ }
             return false;

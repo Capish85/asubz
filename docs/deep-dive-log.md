@@ -3694,3 +3694,11 @@ Since run 348 the open page asks the engine once a minute. A separate engine tha
 for up to 60 s (the short timeout), so checks could overlap. The engine client comes from Jellyfin's HTTP client pool
 (no socket per check). A check now starts only once the last one is answered. In the preview, with an engine taking
 90 s: two checks in four minutes, never two at once.
+
+## Run 350: how the records are saved
+The made, failed and quality records are saved under their store's lock, written whole and flushed to a .tmp,
+the file before kept as .bak, then renamed over; a damaged file is kept as .bad and the .bak read instead; an entry of
+null is dropped. A save that fails keeps the state in memory and never fails the finished video. That held for disk
+errors only: a value JSON can't hold (NaN or infinity in the quality record) throws from the serializer, and would
+have gone up through the video just made. None is made today (the share is only taken with words to count), but the
+save now holds to its promise for those too. Test: a NaN entry stays in memory, the file is left as it was, no .tmp.
