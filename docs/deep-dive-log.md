@@ -3625,3 +3625,17 @@ checkboxContainer, which carries the tile's padding; the others were bare labels
 replaced the left room Jellyfin's label keeps for the box. All of them are now wrapped the same way, and the rule
 for bare labels is gone. The local preview doesn't load Jellyfin's checkbox styles, so this is to be confirmed on the
 server.
+
+## Run 341: the settings page, rendered with Jellyfin's own styles
+The local preview used stand-in styles, which is how the checkbox bug of run 340 got past it. It now loads the web
+client's main, form and dark theme style sheets from the server (read only) and upgrades the emby-* elements the way
+the web client does. Every tab looked over at desktop width and at phone width (the headless browser can't go below
+482 px wide; only the tab strip, which scrolls, is wider there). Found and fixed:
+- Nightly task: "Stop a run after (hours)" wraps to two lines, so its box sat lower than "Max items per run"'s. The
+  paired fields now share label, box and hint rows (CSS subgrid, where supported).
+- The Save bar ("All changes saved") showed on Overview, Generate and Maintenance, which have nothing to save. It now
+  shows on Engine, Subtitles and Automation, and on any tab while changes are unsaved.
+- A search that failed left the last results up without a word; the quality and failed-items lists stayed empty.
+  Each now says it failed.
+Seen but not changed: the Maintenance badge counts the skipped items, the Overview tile all failed ones ("12 ... 4
+skipped for now"); the badge is what needs attention.

@@ -89,6 +89,12 @@
         #AsubzConfigPage .az-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 1.2em; align-items: start; }
         #AsubzConfigPage .az-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1em; }
         @media (max-width: 560px) { #AsubzConfigPage .az-grid2, #AsubzConfigPage .az-cols { grid-template-columns: 1fr; } }
+        /* the two fields side by side share their label, box and hint rows: a label on two lines ("Stop a run after
+           (hours)") put its box lower than the other's (run 340) */
+        @supports (grid-template-rows: subgrid) {
+            #AsubzConfigPage .az-grid2 > .inputContainer { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-content: start; }
+            #AsubzConfigPage .az-grid2 > .inputContainer > .inputLabel { align-self: end; }
+        }
 
         /* ── options: a setting per row, dependent ones indented and dimmed while their parent is off ── */
         #AsubzConfigPage .az-opt { padding: .55em 0 .5em; border-top: 1px solid rgba(127,127,127,.12); }
@@ -711,6 +717,7 @@
             all('.az-tab-btn').forEach(function (x) { x.classList.toggle('az-active', x.getAttribute('data-tab') === tab); });
             all('.az-tab').forEach(function (p) { p.classList.toggle('az-active', p.getAttribute('data-tab') === tab); });
             try { sessionStorage.setItem('asubz.tab', tab); } catch (x) { }
+            currentTab = tab; savebar();
             if (tab === 'maintenance') { loadFailures(); loadQuality(); }
             if (tab === 'generate') setTimeout(function () { q('#AsubzSearch').focus(); }, 50);
         }
@@ -731,7 +738,12 @@
             q('#AzDirty').classList.toggle('az-on', on);
             q('#AzSavebar').classList.toggle('az-changed', on);
             q('#AzDiscard').classList.toggle('az-hide', !on);
+            savebar();
         }
+        // the Save bar only where there is something to save (Engine, Subtitles, Automation), or anywhere while changes
+        // are unsaved: on Overview, Generate and Maintenance it was a bar saying "All changes saved" (run 340)
+        var settingsTabs = ['engine', 'subtitles', 'automation'], currentTab = 'overview';
+        function savebar() { q('#AzSavebar').classList.toggle('az-hide', !isDirty && settingsTabs.indexOf(currentTab) < 0); }
         function dependents() {
             var remote = q('#UseRemoteEngine').checked;
             q('#AzRemoteFields').classList.toggle('az-hide', !remote);
@@ -923,6 +935,8 @@
                             '<button type="button" class="az-mini asubzRemake" data-id="' + esc(i.Id) + '" data-name="' + esc(label) + '"><i class="material-icons">refresh</i>Make again</button>' +
                             '<a class="az-mini" href="' + detailsLink(i.Id) + '" title="Open in the library"><i class="material-icons">open_in_new</i></a></div></div>';
                     }).join('') : '<div class="az-row-empty">Nothing found for "' + esc(term) + '".</div>';
+                }, function () {   // a failed search said nothing and left the last results (run 340)
+                    if (mine === searchSeq) out.innerHTML = '<div class="az-row-empty">The search failed; try again.</div>';
                 });
         }
         q('#AsubzSearch').addEventListener('input', function () { clearTimeout(searchTimer); searchTimer = setTimeout(searchNow, 300); });
@@ -987,7 +1001,8 @@
                 : '<div class="az-row-empty">' + (qualityList.length ? 'None worth a look.' : 'Nothing transcribed yet.') + '</div>';
         }
         function loadQuality() {
-            ApiClient.getJSON(ApiClient.getUrl('Asubz/Quality')).then(function (list) { qualityList = list || []; renderQuality(); });
+            ApiClient.getJSON(ApiClient.getUrl('Asubz/Quality')).then(function (list) { qualityList = list || []; renderQuality(); },
+                function () { q('#AsubzQuality').innerHTML = '<div class="az-row-empty">Could not load the list.</div>'; q('#AzQualCount').textContent = ''; });
         }
         q('#AzQualFilter').addEventListener('click', function (e) {
             var b = e.target.closest ? e.target.closest('[data-q]') : null; if (!b) return;
@@ -1005,7 +1020,7 @@
                         '<button type="button" class="az-mini az-danger asubzForgetOne" data-path="' + esc(f.Path) + '" title="Remove from the list: tried again on the next run"><i class="material-icons">close</i></button></div></div>';
                 }).join('') : '<div class="az-row-empty">None. Everything Asubz tried worked.</div>';
                 q('#AsubzClear').classList.toggle('az-hide', !list.length);
-            });
+            }, function () { q('#AsubzFailures').innerHTML = '<div class="az-row-empty">Could not load the list.</div>'; });
         }
         q('#AsubzClear').addEventListener('click', function () {
             q('#AsubzClearResult').textContent = '';
@@ -1181,6 +1196,7 @@
             theme();
             try { setDesc(localStorage.getItem('asubz.desc') !== '0'); } catch (x) { setDesc(true); }
             try { var t = sessionStorage.getItem('asubz.tab'); if (t) showTab(t); } catch (x) { }
+            savebar();
             load();
             loadHealth().then(refresh);
             loadModels();
