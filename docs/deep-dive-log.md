@@ -3603,3 +3603,10 @@ with no length to the millisecond is left out. Timestamp had no floor: a time be
 nothing stopping it. Times before zero are now written as zero, and a line wholly before the start then has no length
 and is left out. Test: a cue before the start is dropped, one across it starts at 00:00:00,000, and no minus sign is
 written.
+
+## Run 338: reading subtitle files
+Decode takes UTF-8 with or without a mark, UTF-16 and UTF-32 by their marks or UTF-16 by its zero bytes, and falls
+back to Windows-1252 for older files. Read takes CRLF, CR or LF, missing or wrong block numbers, "." or "," before
+the milliseconds and one or two digits of them (".5" is half a second), blank lines inside a block, and a line of
+dialogue that is only a number; only ASCII digits are read, so other scripts' digits can't throw. Sorting keeps the
+file's order for cues that start together, and the check task reads the file unsorted. Nothing to fix.
