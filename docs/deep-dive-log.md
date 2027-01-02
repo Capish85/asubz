@@ -3772,3 +3772,18 @@ cast names, found at the same place):
   shortest spelling, then any split goes on, and a name is never begun again with the piece just written.
 Parakeet (the fallback on small servers) is not steered yet. Tests: the bonus tips a half-heard name but not a clear
 word, splits, no bonus for "▁" alone, the loop guards, roles to names.
+
+## Run 357: shot changes looked for while the speech is transcribed
+On the server a 2.7-hour 1080p HEVC film spent 746 s finding shot changes after 385 s of transcription: ffmpeg decodes
+every frame, one after the other with the speech. Now the cuts are looked for (ShotChangeReader.Background) from the
+moment the transcription starts; the cues are timed to them once the words are in. Both share the CPU: on 10 minutes of
+that film, 48 s of cuts and 30 s of speech one after the other finish in 58 s side by side; the whole job 74 → 54 s,
+the same 241 cuts and 11 cues moved. Safeguards:
+- Disposed at the end of the job, the search is stopped whenever it goes unused: the job failed or was cancelled,
+  or the speech wasn't English and burned-in subtitles are read instead (stopped before the OCR starts).
+- The transcription goes on when someone starts watching (only the ffmpeg steps yield); a search that yielded then
+  is redone after the transcription, so the words are never thrown away for it, and the job yields only if they
+  are still watching, as before.
+- `-skip_frame noref` was tried: the same cuts but no faster (HEVC from x265 marks nearly all frames referenced).
+Tests: the search stops when disposed and when the job is cancelled, the cuts found are kept, a failure isn't thrown
+twice; end to end (ASUBZ_SHOTS_MEDIA) the cues are timed to cuts found alongside the speech.

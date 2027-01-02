@@ -40,11 +40,11 @@ public class PluginWiringTests
         }
     }
 
-    private static ServiceProvider Services(Mock<ILibraryManager> lib, Mock<IMediaSourceManager> src, string ffmpeg)
+    private static ServiceProvider Services(Mock<ILibraryManager> lib, Mock<IMediaSourceManager> src, string ffmpeg, ILoggerProvider? log = null)
     {
         var enc = new Mock<IMediaEncoder>(); enc.SetupGet(e => e.EncoderPath).Returns(ffmpeg);
         var sc = new ServiceCollection();
-        sc.AddLogging(b => b.AddProvider(Microsoft.Extensions.Logging.Abstractions.NullLoggerProvider.Instance));
+        sc.AddLogging(b => b.AddProvider(log ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerProvider.Instance));
         sc.AddHttpClient();
         sc.AddSingleton(lib.Object); sc.AddSingleton(src.Object); sc.AddSingleton(enc.Object);
         sc.AddSingleton(new Mock<MediaBrowser.Controller.Providers.IProviderManager>().Object);   // provided by Jellyfin
@@ -109,6 +109,50 @@ public class PluginWiringTests
         Assert.Equal(100, reported[^1]);
         // second run: nothing left to do, nothing overwritten
         Assert.False(await gen.ProcessAsync(item, gen.CreateEngine(cfg)!, null, CancellationToken.None));
+    }
+
+    private sealed class Lines : ILoggerProvider, ILogger
+    {
+        public readonly System.Collections.Concurrent.ConcurrentQueue<string> All = new();
+        public ILogger CreateLogger(string categoryName) => this;
+        public void Dispose() { }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            All.Enqueue(formatter(state, exception));
+    }
+
+    /// <summary>Run 357: a video's shot changes are looked for while its speech is transcribed, and the cues are timed to
+    /// them (ASUBZ_SHOTS_MEDIA: a 1080p video with English speech).</summary>
+    [EnvFact("ASUBZ_COHERE_OFFICIAL_DIR", "ASUBZ_SHOTS_MEDIA")]
+    public async Task Shot_changes_found_alongside_the_speech_time_the_cues()
+    {
+        var dir = Directory.CreateTempSubdirectory("asubz-shots").FullName;
+        var media = Path.Combine(dir, "Sample Film (2026).mkv");
+        File.Copy(Environment.GetEnvironmentVariable("ASUBZ_SHOTS_MEDIA")!, media);
+        var item = new Movie { Id = Guid.NewGuid(), Path = media };
+        var src = new Mock<IMediaSourceManager>();
+        src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaStream>
+        {
+            new() { Type = MediaStreamType.Video, Index = 0, Width = 1920, Height = 1080, Codec = "hevc" },
+            new() { Type = MediaStreamType.Audio, Index = 1, Channels = 6, IsDefault = true, Language = "eng" },
+        });
+        var cfg = new PluginConfiguration { GenerateSwedish = false, GenerateSpanish = false, SpeakerDashes = false, SpeechModel = "cohere", ReadBurnedInSubtitles = false };
+        Assert.True(cfg.TimeToShotChanges);
+        EnsurePlugin(cfg);
+        var log = new Lines();
+        using var sp = Services(new Mock<ILibraryManager>(), src, "ffmpeg", log);
+        var gen = sp.GetRequiredService<SubtitleGenerator>();
+        var cohere = gen.Models.DirOf(CohereModel.Files);
+        Directory.CreateDirectory(cohere);
+        foreach (var f in Directory.GetFiles(Environment.GetEnvironmentVariable("ASUBZ_COHERE_OFFICIAL_DIR")!))
+            File.Copy(f, Path.Combine(cohere, Path.GetFileName(f)), overwrite: true);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(await gen.ProcessAsync(item, null, null, CancellationToken.None));
+        Console.WriteLine($"whole job {sw.Elapsed.TotalSeconds:F0} s");
+        foreach (var l in log.All.Where(l => l.Contains("shot changes") || l.Contains("transcribed") || l.Contains("words"))) Console.WriteLine(l);
+        Assert.Contains(log.All, l => l.Contains(" shot changes in ") && l.Contains("cues timed to them"));
+        Assert.True(new FileInfo(Path.Combine(dir, "Sample Film (2026).en.asubz.srt")).Length > 1000);
     }
 
     /// <summary>Run 137: the default "automatic" speech model on a machine with 8 GB or more is Cohere Transcribe 2 Nano,

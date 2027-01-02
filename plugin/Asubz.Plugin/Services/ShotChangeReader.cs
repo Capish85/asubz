@@ -40,6 +40,38 @@ public static partial class ShotChangeReader
         _ = reader.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
     }
 
+    /// <summary>Shot changes looked for while the speech is transcribed (run 357: 10 minutes of 1080p HEVC, 48 s for the
+    /// cuts and 30 s for the speech one after the other, 58 s side by side). Disposing stops ffmpeg when the cuts are
+    /// not wanted after all (the job failed, was cancelled or read burned-in subtitles instead).</summary>
+    public sealed class Background : IAsyncDisposable
+    {
+        private readonly CancellationTokenSource _stop;
+        public Task<List<double>> Cuts { get; }
+        private readonly DateTime _started = DateTime.UtcNow;
+
+        /// <summary>How long ffmpeg took, once <see cref="Cuts"/> is done.</summary>
+        public TimeSpan Took { get; private set; }
+
+        public Background(Func<CancellationToken, Task<List<double>>> read, CancellationToken ct)
+        {
+            _stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var token = _stop.Token;
+            Cuts = Task.Run(async () =>
+            {
+                try { return await read(token).ConfigureAwait(false); }
+                finally { Took = DateTime.UtcNow - _started; }
+            }, CancellationToken.None);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (!Cuts.IsCompleted) _stop.Cancel();
+            try { await Cuts.ConfigureAwait(false); }
+            catch { /* not wanted, or already seen by the job */ }
+            _stop.Dispose();
+        }
+    }
+
     /// <param name="yieldWhen">Looked at every few seconds: when true, ffmpeg is stopped and <see cref="YieldException"/> thrown.</param>
     public static async Task<List<double>> ReadAsync(string ffmpeg, string video, CancellationToken ct, Func<bool>? yieldWhen = null)
     {

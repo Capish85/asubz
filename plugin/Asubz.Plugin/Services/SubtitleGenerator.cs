@@ -156,15 +156,23 @@ public sealed class SubtitleGenerator : IDisposable
 
     /// <summary>Cue edges moved onto the video's shot changes (<see cref="ShotChanges"/>). Never fails the video: when the
     /// cuts can't be found, the cues stay as they are.</summary>
-    private async Task<List<Cue>> ShotChangesAsync(BaseItem item, List<Cue> cues, CancellationToken ct)
+    private async Task<List<Cue>> ShotChangesAsync(BaseItem item, List<Cue> cues, ShotChangeReader.Background shots, CancellationToken ct)
     {
         try
         {
-            var started = DateTime.UtcNow;
-            var cuts = await ShotChangeReader.ReadAsync(_encoder.EncoderPath, item.Path, ct, _yieldWhen).ConfigureAwait(false);
+            List<double> cuts; TimeSpan took;
+            try { cuts = await shots.Cuts.ConfigureAwait(false); took = shots.Took; }
+            catch (YieldException)
+            {
+                // someone watched while the speech was transcribed (which goes on at low priority): looked for now, and
+                // the job yields only if they are still watching, as before the cuts were looked for alongside
+                var started = DateTime.UtcNow;
+                cuts = await ShotChangeReader.ReadAsync(_encoder.EncoderPath, item.Path, ct, _yieldWhen).ConfigureAwait(false);
+                took = DateTime.UtcNow - started;
+            }
             var snapped = ShotChanges.Snap(cues, cuts);
             _log.LogInformation("Asubz: {Path}: {Cuts} shot changes in {Sec:F0} s; {Moved} cues timed to them", item.Path, cuts.Count,
-                (DateTime.UtcNow - started).TotalSeconds, snapped.Zip(cues).Count(p => p.First.Start != p.Second.Start || p.First.End != p.Second.End));
+                took.TotalSeconds, snapped.Zip(cues).Count(p => p.First.Start != p.Second.Start || p.First.End != p.Second.End));
             return snapped;
         }
         catch (Exception e) when (e is not OperationCanceledException and not YieldException)
@@ -966,12 +974,17 @@ public sealed class SubtitleGenerator : IDisposable
         var burned = new List<Cue>();
         List<Word> words = new(); List<(double A, double B)> heard = new(), sung = new();
         List<double> turns = new();
+        // the shot changes are looked for while the speech is transcribed; stopped whenever they go unused
+        await using var shots = hardsub is null && fromText is null && cfg.TimeToShotChanges && video is not null && !ShotChangeReader.TooBig(video.Width, video.Height)
+            ? new ShotChangeReader.Background(stop => ShotChangeReader.ReadAsync(_encoder.EncoderPath, item.Path, stop, _yieldWhen), ct)
+            : null;
         if (hardsub is null && fromText is null)
         {
             var voices = cfg.SpeakerDashes ? await SpeakerModelAsync(item, ct).ConfigureAwait(false) : null;
             try { (words, heard, sung, turns) = await TranscribeAsync(item, audio, dirs[speech], speech, threads, asrShare, setTmp, progress, ct, voices, spoken is not null).ConfigureAwait(false); }
             catch (NotEnglishException) when (cfg.ReadBurnedInSubtitles)
             {
+                if (shots is not null) await shots.DisposeAsync().ConfigureAwait(false);   // the burned-in text needs no cuts
                 hardsub = await HardsubAsync(item, video, threads, skip, ct).ConfigureAwait(false);
                 if (hardsub is null) throw;
             }
@@ -1035,7 +1048,7 @@ public sealed class SubtitleGenerator : IDisposable
             {
                 if (ShotChangeReader.TooBig(video.Width, video.Height))
                     _log.LogInformation("Asubz: {Path}: shot changes not looked for ({W}×{H}: too slow to decode on the CPU)", item.Path, video.Width, video.Height);
-                else cues = await ShotChangesAsync(item, cues, ct).ConfigureAwait(false);
+                else if (shots is not null) cues = await ShotChangesAsync(item, cues, shots, ct).ConfigureAwait(false);
             }
         }
         var srts = new Dictionary<string, string>();
