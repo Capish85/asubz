@@ -3646,3 +3646,11 @@ made subtitles, and the log opened. All laid out right. But the Maintenance tab 
 size, old log files kept), and run 341 had hidden the Save bar there: a change still brought it up, but the tab gave
 no sign that those fields are saved with the others, and the sidebar note named only Engine, Subtitles and Automation.
 The bar shows on Maintenance again, and the note names the log settings.
+
+## Run 343: Jellyfin's other themes
+The page looked over in all six of the web client's themes (dark, light, Apple TV, Blue Radiance, Purple Haze,
+Windows Media Center), with their style sheets from the server. Light and dark pages both read well; the page tells
+them apart by the background's brightness. One fault: the Save bar is sticky and takes the page's background colour,
+found by walking up from the page, but the walk stopped below <html>. Windows Media Center sets its colour there
+(under a gradient), so nothing was found and the bar fell back to near-black on the blue page. The walk now includes
+<html>. Seen but not ours: in the light theme Jellyfin's own text boxes have almost no border.

@@ -699,8 +699,10 @@
 
         // the theme behind the page (dark or light): sticky bars and the save bar take its colour
         function theme() {
+            // up to <html> itself: the Windows Media Center theme sets its colour there (under a gradient), and stopping
+            // below it gave the Save bar a black background on the blue page (run 343)
             var el = page, bg = '';
-            while (el && el !== document.documentElement) {
+            while (el) {
                 var c = getComputedStyle(el).backgroundColor;
                 if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) { bg = c; break; }
                 el = el.parentElement;
