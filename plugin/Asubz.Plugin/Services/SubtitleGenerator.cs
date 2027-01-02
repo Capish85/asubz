@@ -414,6 +414,17 @@ public sealed class SubtitleGenerator : IDisposable
         return all;
     }
 
+    /// <summary>Translations of ours, unchanged, made from the video's own English subtitles, when this job makes the
+    /// English from the speech: they are made with it (<see cref="ProcessAsync"/>).</summary>
+    public List<string> Outdated(BaseItem item, IReadOnlyList<MediaStream> streams, PluginConfiguration cfg, List<string> missing)
+    {
+        if (!missing.Contains("en") || !Quality.Snapshot().TryGetValue(item.Path, out var q) || q.Source != "subtitles"
+            || !SpeechUsable(item, streams, cfg)) return new();
+        var meta = MetadataFolder(item);
+        return MakeableLanguages(cfg).Where(l => l != "en" && !missing.Contains(l)
+            && OurPaths(item.Path, l, cfg, meta).Any(p => Generated.Check(p) == GeneratedStore.State.Current)).ToList();
+    }
+
     /// <summary>Whether Asubz would transcribe this video's speech (so its own English is the source): English or
     /// untagged audio, speech the multilingual model knows, or any speech with the GPU engine. A video Jellyfin can't
     /// look up counts as no: the lookup that threw broke the whole check (run 329).</summary>
@@ -478,6 +489,11 @@ public sealed class SubtitleGenerator : IDisposable
             // without them a subtitle the user deleted was made again, and one in the metadata folder was redone each time
             var missing = Missing(streams, item.Path, cfg, Generated, MetadataFolder(item));
             if (missing.Count == 0) return false;
+            // the English is made from the speech now, but translations of ours came from the video's own English: they
+            // are made again with it, or the set would disagree (and the quality record, now "transcribed", would hide
+            // them from the check). Seen: "Generate now" made only the English of a film (2 Jan 2027)
+            var replace = Outdated(item, streams, cfg, missing);
+            missing.AddRange(replace);
             // the other worker may also have just skipped it (not English, no speech) while this one waited: without this
             // the same video was transcribed whole a second time to be skipped again (run 251)
             if (Failures.ShouldSkip(item.Path, engine is not null, cfg.TranscribeOtherLanguages)) return false;
@@ -541,6 +557,9 @@ public sealed class SubtitleGenerator : IDisposable
                     // every line dropped (translations that came back blank, lines with no length): an empty file is
                     // what the check calls damaged, and remaking it gave the same file again (run 276)
                     if (Srt.Read(srt, sort: false).Count == 0) { empty.Add(lang); continue; }
+                    if (replace.Contains(lang))   // only now, with the new one ready: a job that fails keeps the old
+                        foreach (var p in OurPaths(item.Path, lang, cfg, MetadataFolder(item)))
+                            if (Generated.RemoveForRemake(p)) _log.LogInformation("Asubz: replacing {Path}, translated from the video's own English", p);
                     var dest = await WriteSubtitleAsync(item, lang, srt, cfg, ct).ConfigureAwait(false);
                     if (dest is not null) { written.Add(dest); madeLangs.Add(lang); }
                 }

@@ -3734,3 +3734,12 @@ run" still bound the large queue the change makes; a foreign film whose own Engl
 before (burned-in English looked for first); a video with the .asubz tag off and its own Film.en.srt gets only the
 translations, made from Asubz's transcript. Lookups per video are fewer than before: a file Asubz doesn't know is
 only looked for at the path it would write.
+
+## Run 354: a new English leaves old translations behind
+Seen on the server right after 0.7.0.0: "Generate now" on a film whose Swedish and Spanish had been translated from
+its own English track made only what was missing, the English, now from the speech. The translations stayed as they
+were, so the set disagreed, and the job's quality record ("transcribed") replaced the one ("subtitles") that
+"Check and remake" goes by, so they would never have been found. Now a job that makes the English from the speech
+also makes again our unchanged translations that came from the video's English; the old file is removed only once
+the new one is ready, so a job that fails keeps it. Edited files stay; a film whose speech can't be transcribed keeps
+its set. Test: which languages are taken along, for each of those cases.
