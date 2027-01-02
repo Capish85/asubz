@@ -3610,3 +3610,10 @@ back to Windows-1252 for older files. Read takes CRLF, CR or LF, missing or wron
 the milliseconds and one or two digits of them (".5" is half a second), blank lines inside a block, and a line of
 dialogue that is only a number; only ASCII digits are read, so other scripts' digits can't throw. Sorting keeps the
 file's order for cues that start together, and the check task reads the file unsorted. Nothing to fix.
+
+## Run 339: cleaning temporary files
+At server start, files in Jellyfin's temp folder are removed only if they carry Asubz's own names (asubz-<id> or
+asubz-sync-<id> with a real id), are audio or subtitles (.wav, .flac, .srt, .sup) and weren't written in the last
+12 hours; a file in use is left. A failed job deletes its own files, trying again for a few seconds while a virus
+scanner holds one. The .asubz-tmp beside an English file being retimed is written whole and then renamed over it;
+one left by a crash is overwritten by the next correction, and Jellyfin doesn't list it. Nothing to fix.
