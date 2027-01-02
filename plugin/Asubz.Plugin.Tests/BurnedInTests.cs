@@ -282,13 +282,22 @@ public class LyricsTests
             W(11, 0.6, "Don't"), W(11.7, 0.5, "let"), W(12.3, 0.6, "him"), W(13, 0.5, "go."),                 // sung
             W(15, 0.6, "Move!"), W(15.7, 0.6, "Get"), W(16.4, 0.6, "down!"),                                  // shouted over noise
         };
-        var sung = Asubz.Plugin.Local.Lyrics.Sung(words, probs);
+        var sung = Asubz.Plugin.Local.Lyrics.Phrases(words, probs);
         Assert.Single(sung);
+        Assert.Empty(Asubz.Plugin.Local.Lyrics.Sung(words, probs));   // one phrase alone is no song
         Assert.Equal(11, sung[0].A, 3);
         var cues = new List<Asubz.Plugin.Local.Cue> { new(1, 2, "Where are you going?"), new(11, 13.5, "Don't let him go.") };
         Assert.Equal(1, Asubz.Plugin.Local.Lyrics.Mark(cues, sung));
         Assert.Equal("♪ Don't let him go. ♪", cues[1].Text);
         Assert.Equal("Where are you going?", cues[0].Text);
+    }
+
+    [Fact]   // run 360: lines shouted or cried minutes apart were marked as lyrics
+    public void Only_sung_phrases_close_together_make_a_song()
+    {
+        var song = new List<(double A, double B)> { (100, 104), (105, 109), (112, 115), (300, 303), (600, 603), (610, 612) };
+        Assert.Equal(new[] { 100.0, 105, 112 }, Asubz.Plugin.Local.Lyrics.InSongs(song).Select(p => p.A));
+        Assert.Empty(Asubz.Plugin.Local.Lyrics.InSongs(new List<(double A, double B)>()));
     }
 
     [Fact]

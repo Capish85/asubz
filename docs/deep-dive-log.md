@@ -3816,3 +3816,15 @@ decoder gave the same words and times as the measured one on all 9 clips.
 - The shot-change search alongside the speech (run 357): every way out of the job was walked through (failed,
   cancelled, burned-in subtitles read instead, a foreign-language transcript, someone watching); each either uses the
   cuts or stops ffmpeg. Fine.
+
+## Run 360: shouting and crying were marked as song lyrics
+From the server's log: a handheld-camera horror film (English throughout, barely any music) had "15 lines marked as
+song lyrics", all shouted or cried into the woods ("♪ Josh, where are you? ♪", "♪ I am so sorry. ♪"), minutes
+apart: far-off voices score low on the VAD and draw their words out, as singing does. A song is sung phrases close
+together, so now a phrase counts only with 3 of them (itself too) starting within 30 s (Lyrics.InSongs). Measured
+offline on the same words and VAD (Cohere; words and VAD saved by the bench, ASUBZ_BENCH_VADDUMP):
+- the film: 16 sung phrases → 0.
+- 9 TV clips: the 11 phrases on official lyrics all stay; the others 21 → 12 (run 108 found some of those to be a song
+  the official subtitles leave out). 2 in 30 s left 4 on the film, 3 in 45 s one more on TV.
+The C# rule gives the same counts as the offline one. A sound-event model (CED, run 118) could tell music apart
+better, but is a new download.

@@ -10,7 +10,22 @@ public static class Lyrics
 {
     public const string Note = "♪";
 
-    public static List<(double A, double B)> Sung(IReadOnlyList<Word> words, float[] probs, double sampleRate = 16000)
+    /// <summary>A song is sung phrases close together: each phrase counts only with <see cref="SongPhrases"/> of them (itself
+    /// too) starting within <see cref="SongWindow"/> seconds. Run 360: a handheld-camera horror film had 15 lines marked,
+    /// each shouted or cried into the woods ("♪ Josh, where are you? ♪"), minutes apart; now none. On the nine clips the
+    /// 11 phrases on official lyrics all stay, the others 21 → 12 (some of them songs the official subtitles leave out).</summary>
+    public const int SongPhrases = 3;
+    public const double SongWindow = 30;
+
+    /// <summary>The sung phrases that are part of a song (<see cref="SongPhrases"/>).</summary>
+    public static List<(double A, double B)> Sung(IReadOnlyList<Word> words, float[] probs, double sampleRate = 16000) =>
+        InSongs(Phrases(words, probs, sampleRate));
+
+    public static List<(double A, double B)> InSongs(List<(double A, double B)> phrases) =>
+        phrases.Where(p => phrases.Count(q => Math.Abs(q.A - p.A) <= SongWindow) >= SongPhrases).ToList();
+
+    /// <summary>Every phrase that sounds sung, on its own.</summary>
+    public static List<(double A, double B)> Phrases(IReadOnlyList<Word> words, float[] probs, double sampleRate = 16000)
     {
         var res = new List<(double, double)>();
         if (probs.Length == 0) return res;
