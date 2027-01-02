@@ -64,6 +64,19 @@ public class NameBoostTests
         Assert.Equal(1, ParakeetTdt.Steer(null, new float[] { 0, 2.0f, 0, 2.5f, 0 }, ref node, 1, 0, 0)); // no names: as is
     }
 
+    [Fact]   // run 359: from a server's most-listed roles
+    public void Words_that_describe_a_role_are_not_names()
+    {
+        var names = Names.ForBoost(new[] { "Young Bill Randa", "Narrator (voice)", "Older Peyton Sawyer", "Herself - Host" }).Select(n => n.Name).ToList();
+        Assert.Contains("Randa", names);
+        Assert.Contains("Peyton", names);
+        Assert.DoesNotContain("Young", names);
+        Assert.DoesNotContain("Narrator", names);
+        Assert.DoesNotContain("Older", names);
+        Assert.DoesNotContain("Host", names);
+        Assert.DoesNotContain("Narrator", Names.FromRoles(new[] { "Narrator (voice)", "Young Bill Randa" }));   // nor fixed into
+    }
+
     [Fact]
     public void Roles_give_names_with_common_words_marked_and_titles_of_common_words_left_out()
     {

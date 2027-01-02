@@ -37,7 +37,7 @@ public static partial class Names
             {
                 var t = raw.Trim('\'', '-');
                 if (t.Length < 4 || !char.IsUpper(t[0]) || Letters(t).Length < 4) continue;
-                if (Words.Contains(Letters(t)) || t.Split('-').All(p => Words.Contains(Letters(p)))) continue;
+                if (Words.Contains(Letters(t)) || t.Split('-').All(p => Words.Contains(Letters(p))) || Describing.Contains(Letters(t))) continue;
                 if (!res.Contains(t)) res.Add(t);
             }
         }
@@ -46,10 +46,18 @@ public static partial class Names
 
     [GeneratedRegex(@"[\p{L}][\p{L}'\-]*")] private static partial Regex RoleWord();
 
+    /// <summary>Role words that describe, lower case: never steered toward as names.</summary>
+    private static readonly HashSet<string> Describing = new(StringComparer.Ordinal)
+    {
+        "young", "younger", "old", "older", "elder", "elderly", "little", "teen", "teenage", "adult", "baby", "kid", "child",
+        "narrator", "voice", "host", "announcer", "uncredited", "archive", "footage", "self", "himself", "herself",
+    };
+
     /// <summary>Names to steer the decoding toward (<see cref="NameBoost"/>), from the roles: each part of a role
     /// ("Reed Richards / Mr. Fantastic" has two) that holds a word that isn't a common word gives all its capitalised
     /// words of 3 letters or more, the common ones marked ("Reed"). A part made only of common words ("Invisible Woman",
-    /// "The Thing") gives none: those words are heard right as words.</summary>
+    /// "The Thing") gives none: those words are heard right as words. Words that say what the role is, not who
+    /// ("Young Bill Randa", "Narrator", "Older Sam"), are left out (run 359: a server's 400 most-listed roles).</summary>
     public static List<(string Name, bool Common)> ForBoost(IEnumerable<string?> roles)
     {
         var res = new List<(string Name, bool Common)>();
@@ -59,7 +67,7 @@ public static partial class Names
             foreach (var part in role.Split('/', '(', ')', ','))
             {
                 var ws = RoleWord().Matches(part).Select(m => m.Value.Trim('\'', '-'))
-                    .Where(t => t.Length >= 3 && char.IsUpper(t[0]) && Letters(t).Length >= 3).ToList();
+                    .Where(t => t.Length >= 3 && char.IsUpper(t[0]) && Letters(t).Length >= 3 && !Describing.Contains(Letters(t))).ToList();
                 bool Common(string t) => Words.Contains(Letters(t)) || t.Split('-').All(p => Words.Contains(Letters(p)));
                 if (ws.Count == 0 || ws.All(Common)) continue;
                 foreach (var t in ws)

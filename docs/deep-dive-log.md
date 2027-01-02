@@ -3801,3 +3801,18 @@ between word pieces: TV the same (names 115 of 142, recall 93.19%, precision 92.
 82.91 → 83.50% (above the 83.32% without steering), recall 89.25%.
 Tests: Parakeet's blank is never outvoted, a name goes on across a blank frame, no names no change. The refactored
 decoder gave the same words and times as the measured one on all 9 clips.
+
+## Run 359: bug hunt in runs 356–358
+- Role words that describe rather than name were names to steer toward and fix into: the 400 roles listed most on
+  the server gave "Young" (from "Young Bill Randa") and "Narrator" (from "Narrator (voice)"). Now left out, with
+  "Older", "Little", "Teen", "Host", "Announcer", "Voice", "Self" and the like, in both the steering and the name fixing
+  (Names.Describing). Crew jobs ("Producer", "Screenplay") never got in: only actors' roles are read.
+- Capitals: names that are common words (Will, Bill) get half the bonus on their capitalised piece, and the benchmark
+  scores words without case, so a "will" → "Will" would not show. Checked against the outputs with and without
+  steering: 23 of 12,850 words on the TV clips and 27 on Dune: Part Two changed only in case, none of them a cast
+  name; they follow a sentence break that moved ("baggage" → "Baggage"). Nothing to fix.
+- The transcriber is shared between videos: its names are set (or cleared) at the start of every transcription,
+  before the language probe of untagged audio, and it has no other user. Fine.
+- The shot-change search alongside the speech (run 357): every way out of the job was walked through (failed,
+  cancelled, burned-in subtitles read instead, a foreign-language transcript, someone watching); each either uses the
+  cuts or stops ffmpeg. Fine.
