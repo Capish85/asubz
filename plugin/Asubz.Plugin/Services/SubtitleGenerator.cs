@@ -1028,6 +1028,9 @@ public sealed class SubtitleGenerator : IDisposable
                 words = Lyrics.Without(words, songs);
                 if (words.Count < sungWords)
                     _log.LogInformation("Asubz: {Path}: {Words} sung words left out ({Phrases} sung phrases)", item.Path, sungWords - words.Count, songs.Count);
+                // a concert or music video that isn't tagged as music: nothing but songs. Skipped, not failed: an empty
+                // file is never written, and a failure would have it transcribed again on every run (run 365)
+                if (words.Count == 0 && forced.Count == 0) throw new SkipItemException("nothing but singing (song lyrics are left out; genre Musical or Music keeps them)");
             }
             if (spoken is null && cfg.FixCharacterNames && CastNames(item) is { Count: > 0 } cast)   // English words only
             {
@@ -1065,6 +1068,7 @@ public sealed class SubtitleGenerator : IDisposable
         {
             var unsung = Lyrics.WithoutMarked(cues);
             int Lines(List<Cue> cs) => cs.Sum(c => c.Text.Split('\n').Length);
+            if (unsung.Count == 0 && cues.Count > 0) throw new SkipItemException("the subtitles are nothing but song lyrics, which are left out");
             if (Lines(unsung) < Lines(cues))
             {
                 _log.LogInformation("Asubz: {Path}: {Lines} song lyric line(s) of the subtitles left out", item.Path, Lines(cues) - Lines(unsung));

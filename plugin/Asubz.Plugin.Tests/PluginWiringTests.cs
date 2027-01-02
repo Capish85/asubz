@@ -155,6 +155,48 @@ public class PluginWiringTests
         Assert.True(new FileInfo(Path.Combine(dir, "Sample Film (2026).en.asubz.srt")).Length > 1000);
     }
 
+    /// <summary>Run 365: sung lines are left out of a film, and a musical keeps them (ASUBZ_SONG_MEDIA: the opening song of
+    /// a film, 1:07-1:21, whose last line is sung as clearly as speech and so stays; ASUBZ_CED_DIR: CED tiny's model).</summary>
+    [EnvFact("ASUBZ_COHERE_OFFICIAL_DIR", "ASUBZ_SONG_MEDIA", "ASUBZ_CED_DIR")]
+    public async Task Sung_lines_are_left_out_of_a_film_and_a_musical_keeps_them()
+    {
+        foreach (var musical in new[] { false, true })
+        {
+            var dir = Directory.CreateTempSubdirectory("asubz-song").FullName;
+            var media = Path.Combine(dir, "Sample Film (2026).mkv");
+            File.Copy(Environment.GetEnvironmentVariable("ASUBZ_SONG_MEDIA")!, media);
+            var item = new Movie { Id = Guid.NewGuid(), Path = media, Genres = musical ? new[] { "Musical" } : new[] { "Action" } };
+            var src = new Mock<IMediaSourceManager>();
+            src.Setup(s => s.GetMediaStreams(item.Id)).Returns(new List<MediaStream>
+            {
+                new() { Type = MediaStreamType.Audio, Index = 0, Channels = 2, IsDefault = true, Language = "eng" },
+            });
+            var cfg = new PluginConfiguration { GenerateSwedish = false, GenerateSpanish = false, SpeakerDashes = false, SpeechModel = "cohere", ReadBurnedInSubtitles = false };
+            Assert.True(cfg.LeaveOutLyrics);
+            EnsurePlugin(cfg);
+            var log = new Lines();
+            using var sp = Services(new Mock<ILibraryManager>(), src, "ffmpeg", log);
+            var gen = sp.GetRequiredService<SubtitleGenerator>();
+            var cohere = gen.Models.DirOf(CohereModel.Files);
+            Directory.CreateDirectory(cohere);
+            foreach (var f in Directory.GetFiles(Environment.GetEnvironmentVariable("ASUBZ_COHERE_OFFICIAL_DIR")!))
+                File.Copy(f, Path.Combine(cohere, Path.GetFileName(f)), overwrite: true);
+            var songs = gen.Models.DirOf(ModelStore.Songs);
+            Directory.CreateDirectory(songs);
+            var ced = Environment.GetEnvironmentVariable("ASUBZ_CED_DIR")!;
+            File.Copy(Path.Combine(ced, File.Exists(Path.Combine(ced, "model.int8.onnx")) ? "model.int8.onnx" : "tiny.model.int8.onnx"), Path.Combine(songs, ModelStore.Songs.Files[0].Name), overwrite: true);
+            var made = await gen.ProcessAsync(item, null, null, CancellationToken.None);
+            foreach (var l in log.All.Where(l => l.Contains("sung") || l.Contains("skipped"))) Console.WriteLine(l);
+            var srtPath = Path.Combine(dir, "Sample Film (2026).en.asubz.srt");
+            if (File.Exists(srtPath)) Console.WriteLine(File.ReadAllText(srtPath));
+            Assert.True(made, gen.Failures.Snapshot().TryGetValue(media, out var why) ? why.LastError : "no failure recorded");
+            var text = File.ReadAllText(srtPath);
+            Assert.Equal(!musical, !text.Contains("Don't they know", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(!musical, log.All.Any(l => l.Contains("sung words left out")));
+            Assert.Contains("anymore", text);   // heard as clearly as speech: not a candidate, kept
+        }
+    }
+
     /// <summary>Run 137: the default "automatic" speech model on a machine with 8 GB or more is Cohere Transcribe 2 Nano,
     /// end to end (ASUBZ_COHERE_OFFICIAL_DIR: the official files, with the rebuilt weights to skip the rebuild).</summary>
     [EnvFact("ASUBZ_COHERE_OFFICIAL_DIR", "ASUBZ_TEST_MEDIA")]

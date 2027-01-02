@@ -3882,3 +3882,17 @@ Also: subtitles made from text rather than speech (a foreign film's English subt
 track's lines) kept their lyrics. There the marks are certain: lines marked ♪, ♫ or "# " (a dialogue dash before
 them or not) are left out, unless the video is a musical (Lyrics.WithoutMarked); a cue left empty goes, one left
 with one dashed line loses its dash. "We're #1 fans" stays. The log says how many.
+
+## Run 365: the settings page after the lyrics changes; a video of nothing but songs
+- Settings page: the page tests (every saved setting exists, every element the script uses is on the page) pass
+  with "Leave out song lyrics"; "Mark song lyrics" is gone from the page and the configuration.
+- A concert or music video not tagged Musical or Music could lose every line. An empty file is never written and
+  was recorded as a failure, so the whole video would have been transcribed again on every run. Now it is skipped
+  ("nothing but singing", remembered until the file changes), unless a forced track gives it lines; the same for a
+  text source that is nothing but ♪ lines.
+- Near the end of the audio the sound model's 10 s window was cut short and heard less of the music; it now slides
+  back to stay 10 s (no phrase of the benchmark sets lies there, so their measurements stand).
+- Measured end to end on a film's opening song (14 s): the two lines the VAD hears as singing are left out, a musical
+  keeps them. The last line, sung as clearly as speech, is not a candidate (VAD 0.29 over the 0.2 gate) and stays.
+  The gate stays: it keeps dialogue spoken over a song from ever reaching the sound model, which hears the music
+  around it.

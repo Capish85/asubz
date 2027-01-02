@@ -47,8 +47,11 @@ public sealed class SongCheck : IDisposable
     /// <summary>The singing score of the 10 s from 2 s before <paramref name="start"/>.</summary>
     public float Singing(short[] pcm, double start)
     {
-        int a = Math.Clamp((int)(Math.Max(0, start - Before) * Rate), 0, pcm.Length);
-        int b = Math.Clamp((int)((Math.Max(0, start - Before) + Window) * Rate), a, pcm.Length);
+        // a full 10 s where the audio has them: near its end the window slides back (a short window hears too little of
+        // the music: run 365, a song's last line in a 14 s clip scored under the threshold)
+        var from = Math.Max(0, Math.Min(start - Before, pcm.Length / (double)Rate - Window));
+        int a = Math.Clamp((int)(from * Rate), 0, pcm.Length);
+        int b = Math.Clamp((int)((from + Window) * Rate), a, pcm.Length);
         if (b - a < NFft) return 0;
         var x = new float[b - a];
         for (var i = 0; i < x.Length; i++) x[i] = pcm[a + i] / 32768f;
