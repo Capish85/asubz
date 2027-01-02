@@ -3660,3 +3660,9 @@ The Overview looked over paused, with the engine unreachable, idle and working. 
 pill and tile texts (paused: Resume in the header and on the tile; an engine fault: the engine's own error and
 "Remote" for models). One wording fault: the pause tile said "The video in progress is finished" even with nothing in
 progress. It now says "Nothing new starts; a video being made is finished", true either way.
+
+## Run 345: keyboard and labels
+Jellyfin's style sheets remove no focus outline, and the page sets none to none except inside the search box, whose
+frame lights up instead; a focused tab, tile or row button shows the browser's ring (checked in the preview). Every
+button that is only an icon (open in the library, remove from the list) has a title; every field has a label tied to
+it. Ctrl+S saves only while the page is shown; Enter in the search searches at once. Nothing to fix.
