@@ -3726,3 +3726,11 @@ switch to. Now:
   made again, they come from Asubz's own English. The check for translations wrongly transcribed before 0.6.5 is gone.
 - the setting is now "Use a foreign film's English subtitles"; page, README and messages say so.
 The GPU-engine tests now send a few seconds of tone, as the engine always gets audio. 707 tests pass.
+
+## Run 353: the new set's edges
+The Subtitles tab still said a language that already has a subtitle is skipped; since 0.7.0.0 every video gets
+Asubz's set whatever it has, so the hint says that now. Looked over: the nightly task's time limit and "Max items per
+run" still bound the large queue the change makes; a foreign film whose own English can't be read is skipped as
+before (burned-in English looked for first); a video with the .asubz tag off and its own Film.en.srt gets only the
+translations, made from Asubz's transcript. Lookups per video are fewer than before: a file Asubz doesn't know is
+only looked for at the path it would write.
