@@ -198,7 +198,7 @@
 
         /* ── languages ── */
         #AsubzConfigPage .az-langgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: .5em; margin-top: .5em; }
-        #AsubzConfigPage .az-langgrid .checkboxContainer, #AsubzConfigPage .az-langgrid > label { margin: 0; padding: .45em .7em; border-radius: 9px;
+        #AsubzConfigPage .az-langgrid .checkboxContainer { margin: 0; padding: .45em .7em; border-radius: 9px;
             border: 1px solid var(--az-line); background: var(--az-card); }
         #AsubzConfigPage .az-langgrid .az-main { border-color: rgba(153,69,240,.4); }
         #AsubzConfigPage .az-subhead { font-size: .78em; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; opacity: .6; margin: 1.1em 0 .1em; }
@@ -388,13 +388,13 @@
                             (non-forced) subtitle is skipped, and existing files are never overwritten.</div>
                         <div class="az-subhead">More languages</div>
                         <div id="MoreLanguages" class="az-langgrid">
-                            <label><input is="emby-checkbox" type="checkbox" data-lang="no" /><span>Norwegian</span></label>
-                            <label><input is="emby-checkbox" type="checkbox" data-lang="da" /><span>Danish</span></label>
-                            <label><input is="emby-checkbox" type="checkbox" data-lang="fi" /><span>Finnish</span></label>
-                            <label><input is="emby-checkbox" type="checkbox" data-lang="de" /><span>German</span></label>
-                            <label><input is="emby-checkbox" type="checkbox" data-lang="fr" /><span>French</span></label>
-                            <label><input is="emby-checkbox" type="checkbox" data-lang="nl" /><span>Dutch</span></label>
-                            <label><input is="emby-checkbox" type="checkbox" data-lang="it" /><span>Italian</span></label>
+                            <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" data-lang="no" /><span>Norwegian</span></label></div>
+                            <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" data-lang="da" /><span>Danish</span></label></div>
+                            <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" data-lang="fi" /><span>Finnish</span></label></div>
+                            <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" data-lang="de" /><span>German</span></label></div>
+                            <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" data-lang="fr" /><span>French</span></label></div>
+                            <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" data-lang="nl" /><span>Dutch</span></label></div>
+                            <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" data-lang="it" /><span>Italian</span></label></div>
                         </div>
                         <div class="az-hint">Also translated from the English; each downloads its own translation model (about 110 MB; Norwegian 350 MB).</div>
                     </fieldset>
@@ -1074,8 +1074,9 @@
                 var skip = ['music', 'books', 'photos', 'playlists', 'boxsets', 'livetv', 'musicvideos'];
                 var list = (folders || []).filter(function (f) { return skip.indexOf((f.CollectionType || '').toLowerCase()) < 0; });
                 q('#AsubzLibraries').innerHTML = list.length ? '<div class="az-langgrid">' + list.map(function (f) {
-                    return '<label><input is="emby-checkbox" type="checkbox" class="asubzLib" data-id="' + esc(f.ItemId) + '"' +
-                        (excluded.indexOf(f.ItemId) < 0 ? ' checked' : '') + ' /><span>' + esc(f.Name) + '</span></label>';
+                    // in a checkboxContainer like the languages: a bare label took the tile's padding, and its box sat on the name (run 340)
+                    return '<div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" class="asubzLib" data-id="' + esc(f.ItemId) + '"' +
+                        (excluded.indexOf(f.ItemId) < 0 ? ' checked' : '') + ' /><span>' + esc(f.Name) + '</span></label></div>';
                 }).join('') + '</div>' : '<div class="az-hint">No movie or TV libraries found.</div>';
                 libsLoaded = true;
             }, function () { q('#AsubzLibraries').textContent = 'Could not list the libraries.'; });

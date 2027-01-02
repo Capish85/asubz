@@ -3617,3 +3617,11 @@ asubz-sync-<id> with a real id), are audio or subtitles (.wav, .flac, .srt, .sup
 12 hours; a file in use is left. A failed job deletes its own files, trying again for a few seconds while a virus
 scanner holds one. The .asubz-tmp beside an English file being retimed is written whole and then renamed over it;
 one left by a crash is overwritten by the next correction, and Jellyfin doesn't list it. Nothing to fix.
+
+## Run 340: checkboxes drawn over their names
+Seen on the server (screenshots from the user): under "More languages" and in the Libraries list, each box sat on
+top of the first letters of its name. The three main languages were fine. Those are wrapped in Jellyfin's
+checkboxContainer, which carries the tile's padding; the others were bare labels, and the tile padding put on them
+replaced the left room Jellyfin's label keeps for the box. All of them are now wrapped the same way, and the rule
+for bare labels is gone. The local preview doesn't load Jellyfin's checkbox styles, so this is to be confirmed on the
+server.
