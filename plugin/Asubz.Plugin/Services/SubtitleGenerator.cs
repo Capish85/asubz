@@ -198,21 +198,24 @@ public sealed class SubtitleGenerator : IDisposable
         }
     }
 
-    /// <summary>Intro and credits stretches (seconds) as Jellyfin's media segments mark them; empty when none are known.</summary>
-    private async Task<List<(double A, double B)>> IntroCreditsAsync(BaseItem item, PluginConfiguration cfg)
+    /// <summary>Intro and credits stretches (seconds) as Jellyfin's media segments mark them, and the credits alone (where
+    /// a film's scenes during and after the credits are spoken); empty when none are known.</summary>
+    private async Task<(List<(double A, double B)> All, List<(double A, double B)> Credits)> IntroCreditsAsync(BaseItem item, PluginConfiguration cfg)
     {
-        if (!cfg.SkipIntrosAndCredits || _segments is null || _library is null) return new();
+        if (!cfg.SkipIntrosAndCredits || _segments is null || _library is null) return (new(), new());
         try
         {
             var segs = await _segments.GetSegmentsAsync(item, new[] { Jellyfin.Database.Implementations.Enums.MediaSegmentType.Intro,
                 Jellyfin.Database.Implementations.Enums.MediaSegmentType.Outro }, _library.GetLibraryOptions(item), true).ConfigureAwait(false);
-            return segs.Select(s => (TimeSpan.FromTicks(s.StartTicks).TotalSeconds, TimeSpan.FromTicks(s.EndTicks).TotalSeconds))
-                .Where(s => s.Item2 > s.Item1).ToList();
+            var spans = segs.Select(s => (A: TimeSpan.FromTicks(s.StartTicks).TotalSeconds, B: TimeSpan.FromTicks(s.EndTicks).TotalSeconds,
+                    Credits: s.Type == Jellyfin.Database.Implementations.Enums.MediaSegmentType.Outro))
+                .Where(s => s.B > s.A).ToList();
+            return (spans.Select(s => (s.A, s.B)).ToList(), spans.Where(s => s.Credits).Select(s => (s.A, s.B)).ToList());
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             _log.LogDebug("Asubz: {Path}: no intro/credits markers ({Error})", item.Path, e.Message);
-            return new();
+            return (new(), new());
         }
     }
 
@@ -867,7 +870,7 @@ public sealed class SubtitleGenerator : IDisposable
         var streams = _sources.GetMediaStreams(item.Id);
         var video = streams.FirstOrDefault(s => s.Type == MediaStreamType.Video && !s.IsExternal);
         // intros and credits (Jellyfin's markers): theme songs and rolling credits are not dialogue
-        var skip = await IntroCreditsAsync(item, cfg).ConfigureAwait(false);
+        var (skip, credits) = await IntroCreditsAsync(item, cfg).ConfigureAwait(false);
         var skipCues = skip.Select(s => new Cue(s.A, s.B, "")).ToList();
         List<Cue>? hardsub = null;
         // the video's own English subtitles only when there is no speech to transcribe: speech in a language the
@@ -995,8 +998,11 @@ public sealed class SubtitleGenerator : IDisposable
         else
         {
             var before = words.Count;
-            words = BurnedIn.OutsideOf(words, skip);
-            if (words.Count < before) _log.LogInformation("Asubz: {Path}: {Words} words left out in the intro and credits", item.Path, before - words.Count);
+            var inSkip = words.Count(w => BurnedIn.Inside(w, skip));
+            words = BurnedIn.OutsideOf(words, skip, credits, sung);
+            if (words.Count < before || inSkip > 0)
+                _log.LogInformation("Asubz: {Path}: {Words} words left out in the intro and credits ({Kept} kept as dialogue: scenes during or after the credits)",
+                    item.Path, before - words.Count, inSkip - (before - words.Count));
             if (spoken is null && cfg.FixCharacterNames && CastNames(item) is { Count: > 0 } cast)   // English words only
             {
                 var fixedNames = Names.Fix(words, cast);

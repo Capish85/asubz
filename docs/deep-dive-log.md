@@ -3743,3 +3743,11 @@ were, so the set disagreed, and the job's quality record ("transcribed") replace
 also makes again our unchanged translations that came from the video's English; the old file is removed only once
 the new one is ready, so a job that fails keeps it. Edited files stay; a film whose speech can't be transcribed keeps
 its set. Test: which languages are taken along, for each of those cases.
+
+## Run 355: scenes during and after the credits
+On the server, a 2026 superhero film lost 409 transcribed words "in the intro and credits". Its only marker (Intro
+Skipper) was the credits: the last 9 minutes, which hold the mid- and post-credits scenes. Those were left out as if
+they were a credits song. Now, inside the credits (not the intro), a run of at least 6 words heard surely (0.6+), not
+sung and with no gap over 2 s is kept as dialogue; the song, stray words over the music and murmur the model isn't sure
+of still go. The log line says how many were kept. Tests: a scene in the credits kept, the song, a few words and unsure
+murmur dropped; an intro dropped whatever is said in it.

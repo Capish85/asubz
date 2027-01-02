@@ -317,6 +317,34 @@ public static class BurnedIn
         return kept.Count * 2 < words.Count ? words.ToList() : kept;
     }
 
+    public static bool Inside(Word w, IReadOnlyList<(double A, double B)> spans) =>
+        spans.Any(s => s.A <= (w.Start + w.End) / 2 && (w.Start + w.End) / 2 < s.B);
+
+    /// <summary>Words needed in a row for speech inside the credits to count as a scene's dialogue.</summary>
+    public const int CreditsDialogueWords = 6;
+
+    /// <summary>As <see cref="OutsideOf(IReadOnlyList{Word}, IReadOnlyList{ValueTuple{double, double}})"/>, but inside the
+    /// <paramref name="credits"/> a run of at least <see cref="CreditsDialogueWords"/> words heard surely (no gap over
+    /// 2 s) and not sung is kept: a film's scenes during and after the credits are dialogue, not a credits song (seen: a
+    /// 2026 film lost 409 words of its mid- and post-credits scenes, 2 Jan 2027).</summary>
+    public static List<Word> OutsideOf(IReadOnlyList<Word> words, IReadOnlyList<(double A, double B)> spans,
+        IReadOnlyList<(double A, double B)> credits, IReadOnlyList<(double A, double B)> sung)
+    {
+        if (spans.Count == 0) return words.ToList();
+        var keep = new bool[words.Count];
+        for (var i = 0; i < words.Count;)
+        {
+            bool Spoken(int k) => Inside(words[k], credits) && words[k].Prob >= 0.6 && !Inside(words[k], sung);
+            if (!Spoken(i)) { i++; continue; }
+            var j = i + 1;
+            while (j < words.Count && Spoken(j) && words[j].Start - words[j - 1].End <= 2.0) j++;
+            if (j - i >= CreditsDialogueWords) for (var k = i; k < j; k++) keep[k] = true;
+            i = j;
+        }
+        var kept = words.Where((w, i) => keep[i] || !Inside(w, spans)).ToList();
+        return kept.Count * 2 < words.Count ? words.ToList() : kept;
+    }
+
     /// <summary>Where a video is probed for English subtitles burned in throughout: <paramref name="count"/> moments from
     /// 8 to 88 % of the way through (past the opening titles, before the credits).</summary>
     /// <summary>Share of probe frames that must show English. A test clip with English on screen 31 % of the time gave 9 of
